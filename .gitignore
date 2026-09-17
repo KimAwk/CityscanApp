@@ -1,0 +1,27 @@
+# Node.js
+node_modules/
+npm-debug.log
+
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Flutter
+mobile/build/
+mobile/.dart_tool/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+
+# Bien moi truong - CHUA MAT KHAU, KHONG BAO GIO day len
+.env
+*.env
+
+# Dataset nang va ket qua train
+datasets/
+runs/
+*.pt
+
+# He dieu hanh / IDE
+.DS_Store
+.idea/
