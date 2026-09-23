@@ -1,0 +1,163 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:geolocator/geolocator.dart';
+import '../services/api_service.dart';
+
+class ReportScreen extends StatefulWidget {
+  final String userId;
+  const ReportScreen({super.key, required this.userId});
+
+  @override
+  State<ReportScreen> createState() => _ReportScreenState();
+}
+
+class _ReportScreenState extends State<ReportScreen> {
+  final _descriptionController = TextEditingController();
+  final _addressController = TextEditingController();
+  String _selectedCategory = 'pothole';
+  File? _image;
+  double? _latitude;
+  double? _longitude;
+  bool _loading = false;
+  String _message = '';
+
+  final Map<String, String> _categories = {
+    'pothole': 'Ổ gà',
+    'flood': 'Ngập nước',
+    'landslide': 'Sụt lở',
+    'fallen_tree': 'Cây đổ',
+    'other': 'Khác',
+  };
+
+  // Chụp ảnh
+  Future<void> _pickImage() async {
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(source: ImageSource.camera);
+    if (picked != null) {
+      setState(() => _image = File(picked.path));
+    }
+  }
+
+  // Lấy vị trí GPS
+  Future<void> _getLocation() async {
+    setState(() => _message = 'Đang lấy vị trí...');
+    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
+      setState(() => _message = 'Vui lòng bật GPS');
+      return;
+    }
+    LocationPermission permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    final pos = await Geolocator.getCurrentPosition();
+    setState(() {
+      _latitude = pos.latitude;
+      _longitude = pos.longitude;
+      _message = 'Đã lấy vị trí: $_latitude, $_longitude';
+    });
+  }
+
+  // Gửi phản ánh
+  Future<void> _submit() async {
+    if (_image == null) {
+      setState(() => _message = 'Vui lòng chụp ảnh');
+      return;
+    }
+    if (_latitude == null || _longitude == null) {
+      setState(() => _message = 'Vui lòng lấy vị trí GPS');
+      return;
+    }
+
+    setState(() { _loading = true; _message = ''; });
+
+    final result = await ApiService.createReport(
+      categoryCode: _selectedCategory,
+      description: _descriptionController.text.trim(),
+      latitude: _latitude!,
+      longitude: _longitude!,
+      addressText: _addressController.text.trim(),
+      userId: widget.userId,
+      imagePath: _image!.path,
+    );
+
+    setState(() {
+      _loading = false;
+      _message = result['success']
+          ? '✅ Gửi phản ánh thành công!'
+          : '❌ ${result['message']}';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Gửi phản ánh'),
+        backgroundColor: Colors.blue,
+        foregroundColor: Colors.white,
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Loại vấn đề:', style: TextStyle(fontWeight: FontWeight.bold)),
+            DropdownButton<String>(
+              value: _selectedCategory,
+              isExpanded: true,
+              items: _categories.entries
+                  .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
+                  .toList(),
+              onChanged: (v) => setState(() => _selectedCategory = v!),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _descriptionController,
+              decoration: const InputDecoration(labelText: 'Mô tả', border: OutlineInputBorder()),
+              maxLines: 2,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _addressController,
+              decoration: const InputDecoration(labelText: 'Địa chỉ', border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 12),
+            _image == null
+                ? const Text('Chưa có ảnh')
+                : Image.file(_image!, height: 150),
+            ElevatedButton.icon(
+              onPressed: _pickImage,
+              icon: const Icon(Icons.camera_alt),
+              label: const Text('Chụp ảnh'),
+            ),
+            const SizedBox(height: 8),
+            ElevatedButton.icon(
+              onPressed: _getLocation,
+              icon: const Icon(Icons.location_on),
+              label: const Text('Lấy vị trí GPS'),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: _loading ? null : _submit,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.blue,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                ),
+                child: _loading
+                    ? const CircularProgressIndicator(color: Colors.white)
+                    : const Text('Gửi phản ánh'),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(_message, style: const TextStyle(fontSize: 16)),
+          ],
+        ),
+      ),
+    );
+  }
+}

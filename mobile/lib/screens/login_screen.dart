@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import 'report_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -29,7 +30,12 @@ class _LoginScreenState extends State<LoginScreen> {
       _loading = false;
       if (result['success']) {
         final user = result['data']['user'];
-        _message = 'Xin chào ${user['full_name']}!';
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ReportScreen(userId: user['id']),
+          ),
+        );
       } else {
         _message = result['message'];
       }

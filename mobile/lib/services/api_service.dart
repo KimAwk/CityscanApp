@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 class ApiService {
   // Địa chỉ backend: 10.0.2.2 = localhost của máy tính, nhìn từ máy ảo Android
@@ -38,6 +39,42 @@ class ApiService {
       return {'success': true, 'data': data};
     } else {
       return {'success': false, 'message': data['message'] ?? 'Đăng ký thất bại'};
+    }
+  }
+      // GỬI PHẢN ÁNH (kèm ảnh + GPS)
+  static Future<Map<String, dynamic>> createReport({
+    required String categoryCode,
+    required String description,
+    required double latitude,
+    required double longitude,
+    required String addressText,
+    required String userId,
+    required String imagePath,
+  }) async {
+    final uri = Uri.parse('$baseUrl/reports');
+    final request = http.MultipartRequest('POST', uri);
+
+    request.fields['category_code'] = categoryCode;
+    request.fields['description'] = description;
+    request.fields['latitude'] = latitude.toString();
+    request.fields['longitude'] = longitude.toString();
+    request.fields['address_text'] = addressText;
+    request.fields['user_id'] = userId;
+
+    request.files.add(await http.MultipartFile.fromPath(
+      'images',
+      imagePath,
+      contentType: MediaType('image', 'jpeg'),
+    ));
+
+    final streamed = await request.send();
+    final response = await http.Response.fromStream(streamed);
+    final data = jsonDecode(response.body);
+
+    if (response.statusCode == 201) {
+      return {'success': true, 'data': data};
+    } else {
+      return {'success': false, 'message': data['message'] ?? 'Gửi thất bại'};
     }
   }
 }
