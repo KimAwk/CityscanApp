@@ -77,4 +77,32 @@ class ApiService {
       return {'success': false, 'message': data['message'] ?? 'Gửi thất bại'};
     }
   }
+    // LẤY DANH SÁCH PHẢN ÁNH CHỜ DUYỆT
+  static Future<List<dynamic>> getPendingReports() async {
+    final response = await http.get(Uri.parse('$baseUrl/reports/admin/pending'));
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body);
+    } else {
+      return [];
+    }
+  }
+
+  // XÁC NHẬN PHẢN ÁNH
+  static Future<bool> confirmReport(String id, int priority) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/reports/admin/$id/confirm'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'final_priority': priority}),
+    );
+    return response.statusCode == 200;
+  }
+
+  // TỪ CHỐI PHẢN ÁNH
+  static Future<bool> rejectReport(String id) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/reports/admin/$id/reject'),
+      headers: {'Content-Type': 'application/json'},
+    );
+    return response.statusCode == 200;
+  }
 }
