@@ -9,4 +9,9 @@ router.post('/', upload.array('images', 3), reportController.createReport);
 // Lấy phản ánh cho bản đồ
 router.get('/map', reportController.getMapReports);
 
+// Admin
+router.get('/admin/pending', reportController.getPendingReports);
+router.post('/admin/:id/confirm', reportController.confirmReport);
+router.post('/admin/:id/reject', reportController.rejectReport);
+
 module.exports = router;
