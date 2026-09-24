@@ -105,4 +105,14 @@ class ApiService {
     );
     return response.statusCode == 200;
   }
+
+    // LẤY PHẢN ÁNH ĐÃ DUYỆT (cho bản đồ)
+  static Future<List<dynamic>> getMapReports() async {
+    final response = await http.get(Uri.parse('$baseUrl/reports/map'));
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body);
+    } else {
+      return [];
+    }
+  }
 }

@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:geolocator/geolocator.dart';
 import '../services/api_service.dart';
 import 'admin_screen.dart';
+import 'map_screen.dart';
 
 class ReportScreen extends StatefulWidget {
   final String userId;
@@ -98,7 +99,16 @@ class _ReportScreenState extends State<ReportScreen> {
         title: const Text('Gửi phản ánh'),
         backgroundColor: Colors.blue,
         foregroundColor: Colors.white,
-        actions: [
+         actions: [
+          IconButton(
+            icon: const Icon(Icons.map),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const MapScreen()),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.admin_panel_settings),
             onPressed: () {
