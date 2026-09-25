@@ -1,4 +1,5 @@
 const Report = require('../models/Report');
+const { analyzeImage, tinhDiemTinCay } = require('../services/aiService');
 
 // TẠO PHẢN ÁNH MỚI
 exports.createReport = async (req, res) => {
@@ -11,6 +12,7 @@ exports.createReport = async (req, res) => {
 
     const imagePaths = req.files ? req.files.map(file => `/uploads/${file.filename}`) : [];
 
+    // Tạo report trước với trạng thái pending_ai
     const report = await Report.create({
       user_id,
       category_code,
@@ -24,6 +26,7 @@ exports.createReport = async (req, res) => {
       status: 'pending_ai'
     });
 
+    // Trả về ngay cho người dùng (không bắt họ chờ AI)
     res.status(201).json({
       message: 'Gửi phản ánh thành công',
       report: {
@@ -33,8 +36,28 @@ exports.createReport = async (req, res) => {
         images: report.images
       }
     });
+
+    // Sau khi đã trả lời, chạy AI ở nền (không chặn người dùng)
+    if (imagePaths.length > 0) {
+      const aiResult = await analyzeImage(imagePaths[0]);
+      const { score, reason } = tinhDiemTinCay(aiResult, category_code);
+
+      await Report.findByIdAndUpdate(report._id, {
+        ai_predicted_category: aiResult ? (aiResult.detections[0]?.label || null) : null,
+        ai_confidence_score: score,
+        ai_reason: reason,
+        status: 'pending_review'
+      });
+      console.log(`✅ AI đã chấm report ${report._id}: điểm ${score}`);
+    } else {
+      // Không có ảnh thì chuyển thẳng sang chờ duyệt
+      await Report.findByIdAndUpdate(report._id, { status: 'pending_review' });
+    }
   } catch (error) {
-    res.status(500).json({ message: 'Lỗi server', error: error.message });
+    console.error('Lỗi createReport:', error.message);
+    if (!res.headersSent) {
+      res.status(500).json({ message: 'Lỗi server', error: error.message });
+    }
   }
 };
 

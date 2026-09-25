@@ -6,7 +6,7 @@ import os
 app = Flask(__name__)
 CORS(app)
 
-model = YOLO('yolov8n.pt')
+model = YOLO('pothole_model.pt')
 print("✅ Model đã sẵn sàng")
 
 @app.route('/', methods=['GET'])
@@ -23,7 +23,7 @@ def predict():
         temp_path = 'temp_image.jpg'
         file.save(temp_path)
 
-        results = model(temp_path)
+        results = model(temp_path, conf=0.25)
 
         detections = []
         for r in results:

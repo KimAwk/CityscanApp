@@ -89,8 +89,12 @@ class _AdminScreenState extends State<AdminScreen> {
                               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                             ),
                             const SizedBox(height: 4),
-                            Text('Mô tả: ${r['description'] ?? ''}'),
-                            Text('Địa chỉ: ${r['address_text'] ?? ''}'),
+                            Text(
+                              'Điểm AI: ${r['ai_confidence_score'] != null ? (r['ai_confidence_score'] as num).toStringAsFixed(2) : "chưa có"}',
+                              style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blue),
+                            ),
+                            if (r['ai_reason'] != null)
+                              Text('Lý do: ${r['ai_reason']}', style: const TextStyle(fontStyle: FontStyle.italic, fontSize: 12)),
                             const SizedBox(height: 8),
                             if (imageUrl != null)
                               Image.network(imageUrl, height: 120,

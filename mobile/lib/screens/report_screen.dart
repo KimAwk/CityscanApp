@@ -1,10 +1,13 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart' as fp;
 import 'package:geolocator/geolocator.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
 import '../services/api_service.dart';
 import 'admin_screen.dart';
 import 'map_screen.dart';
+
 
 class ReportScreen extends StatefulWidget {
   final String userId;
@@ -32,13 +35,61 @@ class _ReportScreenState extends State<ReportScreen> {
     'other': 'Khác',
   };
 
-  // Chụp ảnh
-  Future<void> _pickImage() async {
+  // Lấy ảnh từ camera hoặc thư viện
+  Future<void> _pickImage(ImageSource source) async {
     final picker = ImagePicker();
-    final picked = await picker.pickImage(source: ImageSource.camera);
+    final picked = await picker.pickImage(source: source);
     if (picked != null) {
       setState(() => _image = File(picked.path));
     }
+  }
+
+  // Chọn ảnh từ file manager (bất kỳ thư mục nào trong thiết bị)
+  Future<void> _pickFromFiles() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.image,
+    );
+    if (result != null && result.files.single.path != null) {
+      setState(() => _image = File(result.files.single.path!));
+    }
+  }
+
+  // Menu chọn nguồn ảnh
+  void _showImageSourceMenu() {
+    showModalBottomSheet(
+      context: context,
+      builder: (_) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt),
+              title: const Text('Chụp ảnh'),
+              onTap: () {
+                Navigator.pop(context);
+                _pickImage(ImageSource.camera);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library),
+              title: const Text('Chọn từ thư viện'),
+              onTap: () {
+                Navigator.pop(context);
+                _pickImage(ImageSource.gallery);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.folder),
+              title: const Text('Chọn từ file'),
+              onTap: () {
+                Navigator.pop(context);
+                _pickFromFiles();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   // Lấy vị trí GPS
@@ -64,7 +115,7 @@ class _ReportScreenState extends State<ReportScreen> {
   // Gửi phản ánh
   Future<void> _submit() async {
     if (_image == null) {
-      setState(() => _message = 'Vui lòng chụp ảnh');
+      setState(() => _message = 'Vui lòng thêm ảnh');
       return;
     }
     if (_latitude == null || _longitude == null) {
@@ -99,7 +150,7 @@ class _ReportScreenState extends State<ReportScreen> {
         title: const Text('Gửi phản ánh'),
         backgroundColor: Colors.blue,
         foregroundColor: Colors.white,
-         actions: [
+        actions: [
           IconButton(
             icon: const Icon(Icons.map),
             onPressed: () {
@@ -150,9 +201,9 @@ class _ReportScreenState extends State<ReportScreen> {
                 ? const Text('Chưa có ảnh')
                 : Image.file(_image!, height: 150),
             ElevatedButton.icon(
-              onPressed: _pickImage,
-              icon: const Icon(Icons.camera_alt),
-              label: const Text('Chụp ảnh'),
+              onPressed: _showImageSourceMenu,
+              icon: const Icon(Icons.add_a_photo),
+              label: const Text('Thêm ảnh'),
             ),
             const SizedBox(height: 8),
             ElevatedButton.icon(
