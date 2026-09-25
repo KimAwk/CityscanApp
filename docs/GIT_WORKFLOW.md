@@ -19,3 +19,12 @@
 ## Quy ước commit
 - Viết ngắn gọn, rõ việc, tiếng Việt không dấu.
 - Ví dụ: "Them API dang nhap", "Sua loi hien thi ban do"
+
+**!pip install roboflow
+
+from roboflow import Roboflow
+rf = Roboflow(api_key="iRFZHE3A3UJvL9rPh2o1")
+project = rf.workspace("quang-dieu-tran").project("pothole-detection-ml2lx-1azyy")
+version = project.version(1)
+dataset = version.download("yolov8")**
+                
