@@ -6,7 +6,7 @@ import os
 app = Flask(__name__)
 CORS(app)
 
-model = YOLO('pothole_model.pt')
+model = YOLO('cityscan_model.pt')
 print("✅ Model đã sẵn sàng")
 
 @app.route('/', methods=['GET'])

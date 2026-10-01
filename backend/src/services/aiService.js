@@ -41,7 +41,10 @@ function tinhDiemTinCay(aiResult, categoryCode) {
 
   // Map loại người dùng khai sang nhãn AI (model hiện chỉ có Pothole)
   const mapCategory = {
-    'pothole': 'Pothole',
+    'pothole': 'pothole',
+    'flood': 'flood',
+    'landslide': 'landslide',
+    'fallen_tree': 'fallen_tree',
   };
   const expectedLabel = mapCategory[categoryCode];
 

@@ -1,13 +1,10 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:file_picker/file_picker.dart' as fp;
 import 'package:geolocator/geolocator.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import '../services/api_service.dart';
 import 'admin_screen.dart';
 import 'map_screen.dart';
-
 
 class ReportScreen extends StatefulWidget {
   final String userId;
@@ -44,16 +41,6 @@ class _ReportScreenState extends State<ReportScreen> {
     }
   }
 
-  // Chọn ảnh từ file manager (bất kỳ thư mục nào trong thiết bị)
-  Future<void> _pickFromFiles() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.image,
-    );
-    if (result != null && result.files.single.path != null) {
-      setState(() => _image = File(result.files.single.path!));
-    }
-  }
-
   // Menu chọn nguồn ảnh
   void _showImageSourceMenu() {
     showModalBottomSheet(
@@ -76,14 +63,6 @@ class _ReportScreenState extends State<ReportScreen> {
               onTap: () {
                 Navigator.pop(context);
                 _pickImage(ImageSource.gallery);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.folder),
-              title: const Text('Chọn từ file'),
-              onTap: () {
-                Navigator.pop(context);
-                _pickFromFiles();
               },
             ),
           ],
