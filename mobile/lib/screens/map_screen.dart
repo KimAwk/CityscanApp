@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import '../config.dart';
 import '../services/api_service.dart';
 
 class MapScreen extends StatefulWidget {
@@ -40,7 +41,7 @@ class _MapScreenState extends State<MapScreen> {
   // Khi bấm vào pin, hiện thông tin phản ánh
   void _showReportInfo(dynamic report) {
     final imageUrl = report['image_url'] != null
-        ? 'http://10.0.2.2:3000${report['image_url']}'
+        ? AppConfig.imageUrl(report['image_url'])
         : null;
     showModalBottomSheet(
       context: context,

@@ -4,7 +4,9 @@ const { analyzeImage, tinhDiemTinCay } = require('../services/aiService');
 // TẠO PHẢN ÁNH MỚI
 exports.createReport = async (req, res) => {
   try {
-    const { category_code, description, latitude, longitude, address_text, user_id } = req.body;
+    const { category_code, description, latitude, longitude, address_text } = req.body;
+    // Người gửi lấy từ token đăng nhập, KHÔNG lấy từ form (tránh giả mạo người khác)
+    const user_id = req.user._id;
 
     if (!category_code || !latitude || !longitude) {
       return res.status(400).json({ message: 'Thiếu loại vấn đề hoặc tọa độ' });

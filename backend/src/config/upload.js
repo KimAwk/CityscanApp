@@ -1,5 +1,9 @@
 const multer = require('multer');
 const path = require('path');
+const fs = require('fs');
+
+// Tự tạo thư mục uploads nếu chưa có (vd: máy vừa clone repo, uploads không nằm trong Git)
+fs.mkdirSync('uploads', { recursive: true });
 
 // Nơi lưu ảnh và cách đặt tên
 const storage = multer.diskStorage({
@@ -18,7 +22,9 @@ const fileFilter = (req, file, cb) => {
   if (file.mimetype.startsWith('image/')) {
     cb(null, true);
   } else {
-    cb(new Error('Chỉ chấp nhận file ảnh'), false);
+    const err = new Error('Chỉ chấp nhận file ảnh');
+    err.status = 400; // lỗi do người gửi, không phải lỗi server
+    cb(err, false);
   }
 };
 

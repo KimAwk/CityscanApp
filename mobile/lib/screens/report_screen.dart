@@ -2,13 +2,13 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
+import '../app_navigator.dart';
 import '../services/api_service.dart';
-import 'admin_screen.dart';
 import 'map_screen.dart';
 
+// Màn chính của tài khoản user: gửi phản ánh
 class ReportScreen extends StatefulWidget {
-  final String userId;
-  const ReportScreen({super.key, required this.userId});
+  const ReportScreen({super.key});
 
   @override
   State<ReportScreen> createState() => _ReportScreenState();
@@ -110,9 +110,9 @@ class _ReportScreenState extends State<ReportScreen> {
       latitude: _latitude!,
       longitude: _longitude!,
       addressText: _addressController.text.trim(),
-      userId: widget.userId,
       imagePath: _image!.path,
     );
+    if (!mounted) return;
 
     setState(() {
       _loading = false;
@@ -140,13 +140,9 @@ class _ReportScreenState extends State<ReportScreen> {
             },
           ),
           IconButton(
-            icon: const Icon(Icons.admin_panel_settings),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const AdminScreen()),
-              );
-            },
+            icon: const Icon(Icons.logout),
+            tooltip: 'Đăng xuất',
+            onPressed: () => AppNavigator.logout(),
           ),
         ],
       ),

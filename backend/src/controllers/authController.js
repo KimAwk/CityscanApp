@@ -9,14 +9,32 @@ const taoToken = (userId) => {
   });
 };
 
+// Thông tin người dùng trả về cho app (không bao giờ trả mật khẩu)
+const thongTinUser = (user) => ({
+  id: user._id,
+  username: user.username,
+  full_name: user.full_name,
+  role: user.role
+});
+
 // ĐĂNG KÝ
 exports.register = async (req, res) => {
   try {
-    const { username, password, full_name } = req.body;
+    const username = (req.body.username || '').trim();
+    const password = req.body.password || '';
+    const full_name = (req.body.full_name || '').trim();
 
     // Kiểm tra đủ thông tin
     if (!username || !password || !full_name) {
       return res.status(400).json({ message: 'Vui lòng nhập đủ thông tin' });
+    }
+    if (!/^[a-zA-Z0-9_.]{3,30}$/.test(username)) {
+      return res.status(400).json({
+        message: 'Tên đăng nhập 3-30 ký tự, chỉ gồm chữ không dấu, số, dấu _ hoặc .'
+      });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ message: 'Mật khẩu phải có ít nhất 6 ký tự' });
     }
 
     // Kiểm tra username đã tồn tại chưa
@@ -29,22 +47,17 @@ exports.register = async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
-    // Tạo người dùng mới
+    // Tạo người dùng mới. Role luôn là 'user', KHÔNG lấy role từ request
     const user = await User.create({
       username,
       password: hashedPassword,
-      full_name
+      full_name,
+      role: 'user'
     });
 
-    // Trả về token + thông tin (không trả mật khẩu)
     res.status(201).json({
       token: taoToken(user._id),
-      user: {
-        id: user._id,
-        username: user.username,
-        full_name: user.full_name,
-        role: user.role
-      }
+      user: thongTinUser(user)
     });
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
@@ -54,19 +67,18 @@ exports.register = async (req, res) => {
 // ĐĂNG NHẬP
 exports.login = async (req, res) => {
   try {
-    const { username, password } = req.body;
+    const username = (req.body.username || '').trim();
+    const password = req.body.password || '';
 
     if (!username || !password) {
       return res.status(400).json({ message: 'Vui lòng nhập đủ thông tin' });
     }
 
-    // Tìm người dùng
     const user = await User.findOne({ username });
     if (!user) {
       return res.status(400).json({ message: 'Sai tên đăng nhập hoặc mật khẩu' });
     }
 
-    // So sánh mật khẩu
     const dungMatKhau = await bcrypt.compare(password, user.password);
     if (!dungMatKhau) {
       return res.status(400).json({ message: 'Sai tên đăng nhập hoặc mật khẩu' });
@@ -74,14 +86,15 @@ exports.login = async (req, res) => {
 
     res.json({
       token: taoToken(user._id),
-      user: {
-        id: user._id,
-        username: user.username,
-        full_name: user.full_name,
-        role: user.role
-      }
+      user: thongTinUser(user)
     });
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }
+};
+
+// LẤY THÔNG TIN TÀI KHOẢN ĐANG ĐĂNG NHẬP
+// App gọi khi mở lại để kiểm tra token còn hạn và lấy role mới nhất
+exports.me = async (req, res) => {
+  res.json({ user: thongTinUser(req.user) });
 };

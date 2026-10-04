@@ -5,12 +5,18 @@ const connectDB = require('./config/database');
 const authRoutes = require('./routes/authRoutes');
 const categoryRoutes = require('./routes/categoryRoutes');
 const reportRoutes = require('./routes/reportRoutes');
+const userRoutes = require('./routes/userRoutes');
+
+// Thiếu JWT_SECRET thì token ký/kiểm tra sai hết, dừng luôn cho dễ phát hiện
+if (!process.env.JWT_SECRET) {
+  console.error('❌ Thiếu JWT_SECRET trong file .env');
+  process.exit(1);
+}
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
-app.use('/api/reports', reportRoutes);
 
 app.use('/uploads', express.static('uploads'));
 
@@ -24,6 +30,15 @@ app.get('/', (req, res) => {
 // Các route
 app.use('/api/auth', authRoutes);
 app.use('/api/categories', categoryRoutes);
+app.use('/api/reports', reportRoutes);
+app.use('/api/users', userRoutes);
+
+// Bắt lỗi chung (vd: ảnh quá 5MB, không phải file ảnh) để trả JSON thay vì trang lỗi HTML
+app.use((err, req, res, next) => {
+  console.error('Lỗi:', err.message);
+  const status = err.name === 'MulterError' ? 400 : (err.status || 500);
+  res.status(status).json({ message: err.message || 'Lỗi server' });
+});
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
