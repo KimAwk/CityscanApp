@@ -20,11 +20,9 @@
 - Viết ngắn gọn, rõ việc, tiếng Việt không dấu.
 - Ví dụ: "Them API dang nhap", "Sua loi hien thi ban do"
 
-**!pip install roboflow
-
-from roboflow import Roboflow
-rf = Roboflow(api_key="iRFZHE3A3UJvL9rPh2o1")
-project = rf.workspace("quang-dieu-tran").project("pothole-detection-ml2lx-1azyy")
-version = project.version(1)
-dataset = version.download("yolov8")**
-                
+## Những thứ KHÔNG đưa lên Git
+- File `.env` (mật khẩu MongoDB, JWT secret, Roboflow API key). Mỗi máy tự tạo theo `backend/.env.example`.
+- Model `.pt`: gửi cho nhau qua Drive/Zalo, đặt vào `ai-service/`.
+- Dataset `ai-service/dataset/`: tải lại bằng `python download_dataset.py` (cần `ROBOFLOW_API_KEY` trong `ai-service/.env`).
+- Ảnh người dùng gửi trong `backend/uploads/`.
+- Không bao giờ dán API key hay mật khẩu vào file tài liệu hay code.

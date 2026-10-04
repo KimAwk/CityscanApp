@@ -14,13 +14,19 @@ mobile/.flutter-plugins
 mobile/.flutter-plugins-dependencies
 
 # Bien moi truong - CHUA MAT KHAU, KHONG BAO GIO day len
+# (file mau .env.example thi VAN duoc day len)
 .env
 *.env
 
 # Dataset nang va ket qua train
+# Dataset tai lai bang: python ai-service/download_dataset.py
+ai-service/dataset/
 datasets/
 runs/
 *.pt
+
+# Anh nguoi dung gui len khi test (thu muc tu tao khi chay backend)
+backend/uploads/
 
 # He dieu hanh / IDE
 .DS_Store

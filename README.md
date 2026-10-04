@@ -12,7 +12,7 @@ CityScan cho phép người dân phản ánh các vấn đề đô thị (ổ g�
 - **Backend:** Node.js / Express
 - **Database:** MongoDB (MongoDB Atlas)
 - **AI Service:** Python, YOLO (Computer Vision)
-- **Bản đồ:** Google Maps
+- **Bản đồ:** OpenStreetMap (flutter_map)
 
 ## Cấu trúc dự án
 
@@ -20,6 +20,35 @@ CityScan cho phép người dân phản ánh các vấn đề đô thị (ổ g�
 - `backend/` — API server Node.js/Express
 - `ai-service/` — Dịch vụ AI nhận diện và chấm điểm (Python)
 - `docs/` — Tài liệu thiết kế và khóa luận
+
+## Chạy dự án trên máy mới
+
+Những thứ không có trong Git, phải lấy riêng:
+
+1. `backend/.env`: copy từ `backend/.env.example` rồi điền chuỗi kết nối MongoDB và `JWT_SECRET` (hỏi thành viên còn lại, 2 máy phải dùng giống nhau).
+2. `ai-service/cityscan_model.pt`: lấy từ thành viên đã train (Drive/Zalo).
+3. `ai-service/dataset/` (chỉ cần khi train lại): tạo `ai-service/.env` theo `ai-service/.env.example` rồi chạy `python download_dataset.py`.
+
+Chạy 3 phần, mỗi phần một cửa sổ terminal:
+
+```
+# 1. AI service
+cd ai-service
+venv\Scripts\activate
+python app.py
+
+# 2. Backend
+cd backend
+npm install
+npm run dev
+
+# 3. App
+cd mobile
+flutter pub get
+flutter run
+```
+
+Lần đầu dùng database mới: `npm run seed:categories` (tạo các loại vấn đề) và `npm run seed:admin` (đặt tài khoản KimAnh làm admin), chạy trong thư mục `backend`.
 
 ## Thành viên
 
