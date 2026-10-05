@@ -11,6 +11,9 @@ router.post('/', verifyToken, upload.array('images', 3), reportController.create
 // Lấy phản ánh cho bản đồ (công khai: chỉ trả sự cố đã duyệt)
 router.get('/map', reportController.getMapReports);
 
+// [PHIÊN 6] Báo cáo của tôi (phải đăng nhập)
+router.get('/mine', verifyToken, reportController.getMyReports);
+
 // Admin: phải đăng nhập VÀ có role admin
 router.get('/admin/pending', verifyToken, requireAdmin, reportController.getPendingReports);
 router.post('/admin/:id/confirm', verifyToken, requireAdmin, reportController.confirmReport);

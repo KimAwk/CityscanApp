@@ -230,6 +230,18 @@ class ApiService {
     } catch (_) {}
     return [];
   }
+  
+  // [PHIÊN 6] BÁO CÁO CỦA TÔI. Trả null nếu lỗi
+  static Future<List<dynamic>?> getMyReports() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/reports/mine'), headers: await _headers())
+          .timeout(_timeout);
+      _checkAuth(response);
+      if (response.statusCode == 200) return _decode(response);
+    } catch (_) {}
+    return null;
+  }
 
   // DANH SÁCH TÀI KHOẢN (admin)
   static Future<List<dynamic>?> getUsers() async {

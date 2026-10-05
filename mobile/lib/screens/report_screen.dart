@@ -8,6 +8,7 @@ import '../services/api_service.dart';
 import '../services/address_service.dart';
 import 'location_picker_screen.dart';
 import 'map_screen.dart';
+import 'my_reports_screen.dart';
 
 
 // [PHIÊN 4] Câu hỏi theo từng loại sự cố
@@ -321,6 +322,15 @@ class _ReportScreenState extends State<ReportScreen> {
         backgroundColor: Colors.blue,
         foregroundColor: Colors.white,
         actions: [
+          // [PHIÊN 6] Báo cáo của tôi
+          IconButton(
+            icon: const Icon(Icons.history),
+            tooltip: 'Báo cáo của tôi',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const MyReportsScreen()),
+            ),
+          ),
           IconButton(
             icon: const Icon(Icons.map),
             onPressed: () {

@@ -41,3 +41,12 @@ const Map<String, String> kAnswerNames = {
   'chan_duong': 'Chắn đường',
   'vuong_dien': 'Vướng dây điện',
 };
+
+// [PHIÊN 6] Icon theo loại sự cố (hiện trên pin bản đồ và bộ lọc)
+const Map<String, IconData> kCategoryIcons = {
+  'pothole': Icons.trip_origin,
+  'flood': Icons.water,
+  'landslide': Icons.landslide,
+  'fallen_tree': Icons.park,
+  'other': Icons.report,
+};

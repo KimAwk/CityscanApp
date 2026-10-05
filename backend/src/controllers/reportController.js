@@ -159,6 +159,9 @@ exports.getMapReports = async (req, res) => {
         longitude: i.location.coordinates[0],
         report_count: soLuotDaDuyet[String(i._id)] || 0,
         status: i.status,
+        severity: i.severity, // [PHIÊN 5] mức admin chốt, Phiên 6 dùng để tô màu pin
+        ai_severity: i.ai_severity, // [PHIÊN 6] dùng khi sự cố cũ chưa có mức chốt
+        address_text: r?.address_text || '',
         priority_score: null,
         image_url: r?.images?.[0] || null,
         description: r?.description || ''
@@ -241,6 +244,34 @@ exports.rejectReport = async (req, res) => {
     }
 
     res.json({ message: 'Đã loại báo cáo', report });
+  } catch (error) {
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+};
+
+// [PHIÊN 6] BÁO CÁO CỦA TÔI: các report mình đã gửi + trạng thái sự cố chứa nó
+exports.getMyReports = async (req, res) => {
+  try {
+    const reports = await Report.find({ user_id: req.user._id })
+      .sort({ created_at: -1 })
+      .limit(100)
+      .populate('incident_id', 'status severity report_count')
+      .lean();
+
+    res.json(reports.map(r => ({
+      id: r._id,
+      category_code: r.category_code,
+      status: r.status,
+      reject_reason: r.reject_reason,
+      image_url: r.images?.[0] || null,
+      address_text: r.address_text,
+      description: r.description,
+      created_at: r.created_at,
+      // Thông tin của sự cố chứa report này (null nếu report cũ chưa gắn sự cố)
+      incident_status: r.incident_id?.status || null,
+      severity: r.incident_id?.severity || null,
+      report_count: r.incident_id?.report_count || null
+    })));
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }
