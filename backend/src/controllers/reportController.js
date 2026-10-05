@@ -126,7 +126,14 @@ exports.createReport = async (req, res) => {
 // [PHIÊN 3] LẤY SỰ CỐ ĐÃ DUYỆT CHO BẢN ĐỒ (1 sự cố = 1 pin)
 exports.getMapReports = async (req, res) => {
   try {
-    const incidents = await Incident.find({ status: 'approved' }).lean();
+        // [PHIÊN 5] Hiện sự cố đã duyệt + sự cố vừa xử lý xong trong 3 ngày gần đây
+    const BA_NGAY = 3 * 24 * 60 * 60 * 1000;
+    const incidents = await Incident.find({
+      $or: [
+        { status: 'approved' },
+        { status: 'resolved', resolved_at: { $gte: new Date(Date.now() - BA_NGAY) } }
+      ]
+    }).lean();
     const ids = incidents.map(i => i._id);
 
     // Lấy report đã xác nhận MỚI NHẤT của mỗi sự cố, để hiện ảnh và mô tả trên pin
@@ -209,12 +216,17 @@ exports.confirmReport = async (req, res) => {
   }
 };
 
-// TỪ CHỐI PHẢN ÁNH
+// [PHIÊN 5] LOẠI 1 BÁO CÁO trong sự cố (bắt buộc lý do). Body: { "reason": "..." }
 exports.rejectReport = async (req, res) => {
   try {
+    const reason = (req.body?.reason || '').trim();
+    if (reason.length < 5) {
+      return res.status(400).json({ message: 'Vui lòng nhập lý do (ít nhất 5 ký tự)' });
+    }
+
     const report = await Report.findByIdAndUpdate(
       req.params.id,
-      { status: 'rejected' },
+      { status: 'rejected', reject_reason: reason, reviewed_by: req.user._id },
       { new: true }
     );
 
@@ -222,13 +234,13 @@ exports.rejectReport = async (req, res) => {
       return res.status(404).json({ message: 'Không tìm thấy phản ánh' });
     }
 
-    // [PHIÊN 3] Report bị từ chối thì không tính lượt báo của người đó nữa
+    // Report bị từ chối thì không tính lượt báo của người đó nữa
     if (report.incident_id) {
       await goNguoiBao(report.incident_id, report.user_id);
-      await tinhLaiMucAI(report.incident_id); // [PHIÊN 4] bỏ report này ra khi tính mức
+      await tinhLaiMucAI(report.incident_id); // bỏ report này ra khi tính mức
     }
 
-    res.json({ message: 'Đã từ chối phản ánh', report });
+    res.json({ message: 'Đã loại báo cáo', report });
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }

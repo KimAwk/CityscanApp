@@ -1,0 +1,43 @@
+import 'package:flutter/material.dart';
+
+// Tên hiển thị và màu dùng chung cho nhiều màn hình
+
+const Map<String, String> kCategoryNames = {
+  'pothole': 'Ổ gà',
+  'flood': 'Ngập nước',
+  'landslide': 'Sụt lở',
+  'fallen_tree': 'Cây đổ',
+  'other': 'Khác',
+};
+
+// 4 mức độ, từ nhẹ đến nặng (khớp với backend)
+const List<String> kSeverityLevels = ['low', 'medium', 'high', 'danger'];
+
+const Map<String, String> kSeverityNames = {
+  'low': 'Thấp',
+  'medium': 'Trung bình',
+  'high': 'Cao',
+  'danger': 'Nguy hiểm',
+};
+
+// Xanh lá -> vàng -> cam -> đỏ
+const Map<String, Color> kSeverityColors = {
+  'low': Color(0xFF2E7D32),
+  'medium': Color(0xFFF9A825),
+  'high': Color(0xFFEF6C00),
+  'danger': Color(0xFFC62828),
+};
+
+// Mã câu trả lời (Phiên 4) -> chữ hiển thị cho admin
+const Map<String, String> kAnswerNames = {
+  'le': 'Sát lề',
+  'giua_lan': 'Giữa làn xe chạy',
+  'mat_ca': 'Ngập tới mắt cá chân',
+  'nua_banh': 'Ngập nửa bánh xe máy',
+  'yen_xe': 'Ngập tới yên xe trở lên',
+  'khong_chan': 'Không chắn đường',
+  'mot_phan': 'Chắn một phần đường',
+  'chan_het': 'Chắn hết đường',
+  'chan_duong': 'Chắn đường',
+  'vuong_dien': 'Vướng dây điện',
+};

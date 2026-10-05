@@ -62,6 +62,8 @@ const reportSchema = new mongoose.Schema({
   },
     // [PHIÊN 4] Giải thích vì sao ra mức đó (admin xem ở Phiên 5)
   ai_severity_reason: { type: String, default: null },
+    // [PHIÊN 5] Lý do admin từ chối (người gửi xem ở màn "Báo cáo của tôi")
+  reject_reason: { type: String, default: null },
   reviewed_by: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',

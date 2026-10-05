@@ -36,6 +36,9 @@ const incidentSchema = new mongoose.Schema({
 
   last_reported_at: { type: Date, default: Date.now },
   reject_reason: { type: String, default: null },
+    // [PHIÊN 5] Admin nào duyệt/từ chối, lúc nào
+  reviewed_by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  reviewed_at: { type: Date, default: null },
   resolved_at: { type: Date, default: null }
 }, {
   timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' }

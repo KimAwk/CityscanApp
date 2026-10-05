@@ -149,50 +149,77 @@ class ApiService {
     }
   }
 
-  // LẤY DANH SÁCH PHẢN ÁNH CHỜ DUYỆT (admin)
-  static Future<List<dynamic>> getPendingReports() async {
+  // ===== [PHIÊN 5] ADMIN: DUYỆT THEO SỰ CỐ =====
+
+  // Danh sách sự cố. tab: 'pending' (chờ duyệt) hoặc 'approved' (đang chờ xử lý)
+  // Trả null nếu lỗi (khác với danh sách rỗng)
+  static Future<List<dynamic>?> getAdminIncidents(String tab) async {
     try {
       final response = await http
-          .get(Uri.parse('$baseUrl/reports/admin/pending'), headers: await _headers())
+          .get(Uri.parse('$baseUrl/incidents/admin?tab=$tab'), headers: await _headers())
           .timeout(_timeout);
       _checkAuth(response);
       if (response.statusCode == 200) return _decode(response);
     } catch (_) {}
-    return [];
+    return null;
   }
 
-  // XÁC NHẬN PHẢN ÁNH (admin)
-  static Future<bool> confirmReport(String id, int priority) async {
+  // Chi tiết 1 sự cố: { incident: {...}, reports: [...] }
+  static Future<Map<String, dynamic>?> getIncidentDetail(String id) async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/incidents/admin/$id'), headers: await _headers())
+          .timeout(_timeout);
+      _checkAuth(response);
+      if (response.statusCode == 200) {
+        return Map<String, dynamic>.from(_decode(response));
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  // Gọi 1 thao tác của admin (POST), trả về { success, message }
+  static Future<Map<String, dynamic>> _postAdmin(
+      String duongDan, Map<String, dynamic> body, String loiMacDinh) async {
     try {
       final response = await http
           .post(
-            Uri.parse('$baseUrl/reports/admin/$id/confirm'),
+            Uri.parse('$baseUrl$duongDan'),
             headers: await _headers(),
-            body: jsonEncode({'final_priority': priority}),
+            body: jsonEncode(body),
           )
           .timeout(_timeout);
       _checkAuth(response);
-      return response.statusCode == 200;
+      final data = _decode(response);
+      return {
+        'success': response.statusCode == 200,
+        'message': _message(data, loiMacDinh),
+      };
     } catch (_) {
-      return false;
+      return {'success': false, 'message': _loiKetNoi};
     }
   }
 
-  // TỪ CHỐI PHẢN ÁNH (admin)
-  static Future<bool> rejectReport(String id) async {
-    try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/reports/admin/$id/reject'),
-            headers: await _headers(),
-          )
-          .timeout(_timeout);
-      _checkAuth(response);
-      return response.statusCode == 200;
-    } catch (_) {
-      return false;
-    }
-  }
+  // Duyệt sự cố: chốt mức độ, sửa loại nếu cần
+  static Future<Map<String, dynamic>> approveIncident(
+          String id, String severity, String? categoryCode) =>
+      _postAdmin(
+        '/incidents/admin/$id/approve',
+        {'severity': severity, if (categoryCode != null) 'category_code': categoryCode},
+        'Duyệt thất bại',
+      );
+
+  // Từ chối cả sự cố (bắt buộc lý do)
+  static Future<Map<String, dynamic>> rejectIncident(String id, String reason) =>
+      _postAdmin('/incidents/admin/$id/reject', {'reason': reason}, 'Từ chối thất bại');
+
+  // Đánh dấu đã xử lý
+  static Future<Map<String, dynamic>> resolveIncident(String id) =>
+      _postAdmin('/incidents/admin/$id/resolve', {}, 'Cập nhật thất bại');
+
+  // Loại 1 báo cáo trong sự cố (bắt buộc lý do)
+  static Future<Map<String, dynamic>> rejectReport(String id, String reason) =>
+      _postAdmin('/reports/admin/$id/reject', {'reason': reason}, 'Loại báo cáo thất bại');
 
   // LẤY PHẢN ÁNH ĐÃ DUYỆT (cho bản đồ)
   static Future<List<dynamic>> getMapReports() async {
