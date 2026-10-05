@@ -1,0 +1,56 @@
+const Incident = require('../models/Incident');
+const layBanKinh = require('../config/mergeRadius');
+
+// Sự cố còn "mở" thì mới gộp vào. Đã từ chối / đã xử lý / hết hạn thì báo mới sẽ tạo sự cố mới
+const TRANG_THAI_MO = ['pending_review', 'approved'];
+
+// Tìm sự cố cùng loại, đang mở, GẦN NHẤT trong bán kính gộp
+exports.timSuCoGan = async (category_code, longitude, latitude) => {
+  return Incident.findOne({
+    category_code,
+    status: { $in: TRANG_THAI_MO },
+    location: {
+      $near: {
+        $geometry: { type: 'Point', coordinates: [longitude, latitude] },
+        $maxDistance: layBanKinh(category_code) // đơn vị: mét
+      }
+    }
+  });
+};
+
+// Gắn 1 người báo vào sự cố có sẵn, hoặc tạo sự cố mới
+// Trả về { incident, laMoi }
+exports.ganHoacTaoMoi = async ({ category_code, longitude, latitude, user_id }) => {
+  const suCo = await exports.timSuCoGan(category_code, longitude, latitude);
+
+  if (!suCo) {
+    const moi = await Incident.create({
+      category_code,
+      location: { type: 'Point', coordinates: [longitude, latitude] },
+      reporter_ids: [user_id],
+      report_count: 1
+    });
+    return { incident: moi, laMoi: true };
+  }
+
+  // Chỉ cập nhật nếu user CHƯA có trong danh sách
+  // Điều kiện $ne nằm ngay trong câu lệnh, nên 2 request cùng lúc của 1 người cũng không cộng 2 lần
+  const daCapNhat = await Incident.findOneAndUpdate(
+    { _id: suCo._id, reporter_ids: { $ne: user_id } },
+    {
+      $push: { reporter_ids: user_id },
+      $inc: { report_count: 1 },
+      $set: { last_reported_at: new Date() }
+    },
+    { returnDocument: 'after' }
+  );
+
+  if (!daCapNhat) {
+    const loi = new Error('Bạn đã báo sự cố này rồi');
+    loi.code = 'DA_BAO';
+    loi.incident_id = suCo._id;
+    throw loi;
+  }
+
+  return { incident: daCapNhat, laMoi: false };
+};

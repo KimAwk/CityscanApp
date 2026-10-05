@@ -2,8 +2,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:latlong2/latlong.dart';
 import '../app_navigator.dart';
 import '../services/api_service.dart';
+import '../services/address_service.dart';
+import 'location_picker_screen.dart';
 import 'map_screen.dart';
 
 // Màn chính của tài khoản user: gửi phản ánh
@@ -16,11 +19,12 @@ class ReportScreen extends StatefulWidget {
 
 class _ReportScreenState extends State<ReportScreen> {
   final _descriptionController = TextEditingController();
-  final _addressController = TextEditingController();
   String _selectedCategory = 'pothole';
   File? _image;
   double? _latitude;
   double? _longitude;
+  String _diaChi = '';          // [PHIÊN 3.5] tên địa chỉ, tự điền từ GPS hoặc bản đồ
+  bool _dangLayViTri = false;
   bool _loading = false;
   String _message = '';
 
@@ -31,6 +35,19 @@ class _ReportScreenState extends State<ReportScreen> {
     'fallen_tree': 'Cây đổ',
     'other': 'Khác',
   };
+
+  @override
+  void initState() {
+    super.initState();
+    // [PHIÊN 3.5] Mở màn hình là tự lấy GPS luôn
+    WidgetsBinding.instance.addPostFrameCallback((_) => _getLocation());
+  }
+
+  @override
+  void dispose() {
+    _descriptionController.dispose();
+    super.dispose();
+  }
 
   // Lấy ảnh từ camera hoặc thư viện
   Future<void> _pickImage(ImageSource source) async {
@@ -71,23 +88,63 @@ class _ReportScreenState extends State<ReportScreen> {
     );
   }
 
-  // Lấy vị trí GPS
+  // Lấy vị trí GPS, rồi tự đổi ra tên địa chỉ
   Future<void> _getLocation() async {
-    setState(() => _message = 'Đang lấy vị trí...');
-    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) {
-      setState(() => _message = 'Vui lòng bật GPS');
-      return;
-    }
-    LocationPermission permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-    }
-    final pos = await Geolocator.getCurrentPosition();
     setState(() {
+      _dangLayViTri = true;
+      _message = '';
+    });
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        _message = 'GPS đang tắt. Bật GPS hoặc chọn vị trí trên bản đồ';
+        return;
+      }
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        _message = 'Chưa cấp quyền vị trí. Bạn có thể chọn vị trí trên bản đồ';
+        return;
+      }
+
+      final pos = await Geolocator.getCurrentPosition();
+      final ten = await AddressService.timTenDiaChi(
+        LatLng(pos.latitude, pos.longitude),
+      );
       _latitude = pos.latitude;
       _longitude = pos.longitude;
-      _message = 'Đã lấy vị trí: $_latitude, $_longitude';
+      _diaChi = ten ?? '';
+    } catch (e) {
+      _message = 'Không lấy được GPS. Bạn có thể chọn vị trí trên bản đồ';
+    } finally {
+      // Cập nhật giao diện 1 lần cho mọi trường hợp ở trên
+      if (mounted) setState(() => _dangLayViTri = false);
+    }
+  }
+
+  // [PHIÊN 3.5] Mở bản đồ để chọn / chỉnh vị trí
+  Future<void> _chonTrenBanDo() async {
+    final ketQua = await Navigator.push<ViTriDaChon>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LocationPickerScreen(
+          viTriBanDau: (_latitude != null && _longitude != null)
+              ? LatLng(_latitude!, _longitude!)
+              : null,
+          diaChiBanDau: _diaChi,
+        ),
+      ),
+    );
+    if (ketQua == null) return; // bấm back thì giữ nguyên
+
+    setState(() {
+      _latitude = ketQua.toaDo.latitude;
+      _longitude = ketQua.toaDo.longitude;
+      _diaChi = ketQua.diaChi;
+      _message = '';
     });
   }
 
@@ -98,18 +155,21 @@ class _ReportScreenState extends State<ReportScreen> {
       return;
     }
     if (_latitude == null || _longitude == null) {
-      setState(() => _message = 'Vui lòng lấy vị trí GPS');
+      setState(() => _message = 'Vui lòng chọn vị trí sự cố');
       return;
     }
 
-    setState(() { _loading = true; _message = ''; });
+    setState(() {
+      _loading = true;
+      _message = '';
+    });
 
     final result = await ApiService.createReport(
       categoryCode: _selectedCategory,
       description: _descriptionController.text.trim(),
       latitude: _latitude!,
       longitude: _longitude!,
-      addressText: _addressController.text.trim(),
+      addressText: _diaChi,
       imagePath: _image!.path,
     );
     if (!mounted) return;
@@ -120,6 +180,73 @@ class _ReportScreenState extends State<ReportScreen> {
           ? '✅ Gửi phản ánh thành công!'
           : '❌ ${result['message']}';
     });
+  }
+
+  // [PHIÊN 3.5] Khung vị trí: tên địa chỉ + tọa độ + 2 cách chọn
+  Widget _khungViTri() {
+    final coViTri = _latitude != null && _longitude != null;
+
+    Widget noiDung;
+    if (_dangLayViTri) {
+      noiDung = const Text('Đang lấy vị trí...');
+    } else if (!coViTri) {
+      noiDung = const Text('Chưa có vị trí', style: TextStyle(color: Colors.grey));
+    } else {
+      noiDung = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _diaChi.isNotEmpty ? _diaChi : 'Không đọc được tên địa chỉ',
+            style: const TextStyle(fontWeight: FontWeight.w500),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '${_latitude!.toStringAsFixed(6)}, ${_longitude!.toStringAsFixed(6)}',
+            style: const TextStyle(color: Colors.grey, fontSize: 12),
+          ),
+        ],
+      );
+    }
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.location_on, color: coViTri ? Colors.red : Colors.grey),
+                const SizedBox(width: 8),
+                Expanded(child: noiDung),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _dangLayViTri ? null : _getLocation,
+                    icon: const Icon(Icons.my_location, size: 18),
+                    label: const Text('GPS hiện tại'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _chonTrenBanDo,
+                    icon: const Icon(Icons.edit_location_alt, size: 18),
+                    label: Text(coViTri ? 'Chỉnh trên bản đồ' : 'Chọn trên bản đồ'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -161,15 +288,18 @@ class _ReportScreenState extends State<ReportScreen> {
               onChanged: (v) => setState(() => _selectedCategory = v!),
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: _descriptionController,
-              decoration: const InputDecoration(labelText: 'Mô tả', border: OutlineInputBorder()),
-              maxLines: 2,
-            ),
+            const Text('Vị trí sự cố:', style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            _khungViTri(),
             const SizedBox(height: 12),
             TextField(
-              controller: _addressController,
-              decoration: const InputDecoration(labelText: 'Địa chỉ', border: OutlineInputBorder()),
+              controller: _descriptionController,
+              decoration: const InputDecoration(
+                labelText: 'Mô tả',
+                hintText: 'VD: ổ gà sát lề phải, trước hẻm 364/5',
+                border: OutlineInputBorder(),
+              ),
+              maxLines: 2,
             ),
             const SizedBox(height: 12),
             _image == null
@@ -179,12 +309,6 @@ class _ReportScreenState extends State<ReportScreen> {
               onPressed: _showImageSourceMenu,
               icon: const Icon(Icons.add_a_photo),
               label: const Text('Thêm ảnh'),
-            ),
-            const SizedBox(height: 8),
-            ElevatedButton.icon(
-              onPressed: _getLocation,
-              icon: const Icon(Icons.location_on),
-              label: const Text('Lấy vị trí GPS'),
             ),
             const SizedBox(height: 16),
             SizedBox(

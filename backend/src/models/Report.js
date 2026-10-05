@@ -46,6 +46,12 @@ const reportSchema = new mongoose.Schema({
     enum: ['pending_ai', 'pending_review', 'confirmed', 'rejected', 'resolved'],
     default: 'pending_ai'
   },
+  // [PHIÊN 3] Report này thuộc sự cố nào
+  incident_id: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Incident',
+    default: null
+  },
   reviewed_by: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
@@ -60,5 +66,7 @@ const reportSchema = new mongoose.Schema({
 
 // Tạo index địa lý để tìm report gần nhau (dùng cho phát hiện trùng + Priority Score)
 reportSchema.index({ location: '2dsphere' });
+// [PHIÊN 3] Tìm nhanh các report của 1 sự cố
+reportSchema.index({ incident_id: 1 });
 
 module.exports = mongoose.model('Report', reportSchema);

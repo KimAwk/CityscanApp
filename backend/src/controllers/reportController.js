@@ -1,41 +1,80 @@
+const fs = require('fs');
 const Report = require('../models/Report');
+const Incident = require('../models/Incident');
 const { analyzeImage, tinhDiemTinCay } = require('../services/aiService');
+const { ganHoacTaoMoi, goNguoiBao } = require('../services/incidentService');
+
+// Xóa ảnh vừa upload khi không lưu report (báo trùng, thiếu dữ liệu, lỗi)
+const xoaAnhDaUpload = (files) => {
+  (files || []).forEach(file => fs.unlink(file.path, () => {}));
+};
 
 // TẠO PHẢN ÁNH MỚI
 exports.createReport = async (req, res) => {
   try {
-    const { category_code, description, latitude, longitude, address_text } = req.body;
+    const { category_code, description, address_text } = req.body;
     // Người gửi lấy từ token đăng nhập, KHÔNG lấy từ form (tránh giả mạo người khác)
     const user_id = req.user._id;
+    const latitude = parseFloat(req.body.latitude);
+    const longitude = parseFloat(req.body.longitude);
 
-    if (!category_code || !latitude || !longitude) {
+    if (!category_code || Number.isNaN(latitude) || Number.isNaN(longitude)) {
+      xoaAnhDaUpload(req.files);
       return res.status(400).json({ message: 'Thiếu loại vấn đề hoặc tọa độ' });
     }
 
+    // [PHIÊN 3] Gộp vào sự cố cùng loại ở gần, hoặc tạo sự cố mới
+    let ketQuaGop;
+    try {
+      ketQuaGop = await ganHoacTaoMoi({ category_code, longitude, latitude, user_id });
+    } catch (loi) {
+      if (loi.code === 'DA_BAO') {
+        xoaAnhDaUpload(req.files);
+        return res.status(409).json({ message: loi.message, incident_id: loi.incident_id });
+      }
+      throw loi;
+    }
+    const { incident, laMoi } = ketQuaGop;
+
     const imagePaths = req.files ? req.files.map(file => `/uploads/${file.filename}`) : [];
 
-    // Tạo report trước với trạng thái pending_ai
-    const report = await Report.create({
-      user_id,
-      category_code,
-      description: description || '',
-      location: {
-        type: 'Point',
-        coordinates: [parseFloat(longitude), parseFloat(latitude)]
-      },
-      address_text: address_text || '',
-      images: imagePaths,
-      status: 'pending_ai'
-    });
+    // Tạo report với trạng thái pending_ai, gắn vào sự cố
+    let report;
+    try {
+      report = await Report.create({
+        user_id,
+        category_code,
+        description: description || '',
+        location: {
+          type: 'Point',
+          coordinates: [longitude, latitude]
+        },
+        address_text: address_text || '',
+        images: imagePaths,
+        status: 'pending_ai',
+        incident_id: incident._id
+      });
+    } catch (loi) {
+      // Lưu report thất bại thì trả lại lượt báo đã cộng ở trên
+      await goNguoiBao(incident._id, user_id);
+      throw loi;
+    }
 
     // Trả về ngay cho người dùng (không bắt họ chờ AI)
     res.status(201).json({
-      message: 'Gửi phản ánh thành công',
+      message: laMoi
+        ? 'Gửi phản ánh thành công'
+        : `Gửi phản ánh thành công. Đã có ${incident.report_count} người báo sự cố này`,
       report: {
         id: report._id,
         category_code: report.category_code,
         status: report.status,
         images: report.images
+      },
+      incident: {
+        id: incident._id,
+        report_count: incident.report_count,
+        la_su_co_moi: laMoi
       }
     });
 
@@ -58,25 +97,46 @@ exports.createReport = async (req, res) => {
   } catch (error) {
     console.error('Lỗi createReport:', error.message);
     if (!res.headersSent) {
+      xoaAnhDaUpload(req.files);
       res.status(500).json({ message: 'Lỗi server', error: error.message });
     }
   }
 };
 
-// LẤY DANH SÁCH PHẢN ÁNH ĐÃ XÁC NHẬN (cho bản đồ)
+// [PHIÊN 3] LẤY SỰ CỐ ĐÃ DUYỆT CHO BẢN ĐỒ (1 sự cố = 1 pin)
 exports.getMapReports = async (req, res) => {
   try {
-    const reports = await Report.find({ status: 'confirmed' });
+    const incidents = await Incident.find({ status: 'approved' }).lean();
+    const ids = incidents.map(i => i._id);
 
-    const result = reports.map(r => ({
-      id: r._id,
-      category_code: r.category_code,
-      latitude: r.location.coordinates[1],
-      longitude: r.location.coordinates[0],
-      priority_score: r.priority_score,
-      image_url: r.images[0] || null,
-      description: r.description
-    }));
+    // Lấy report đã xác nhận MỚI NHẤT của mỗi sự cố, để hiện ảnh và mô tả trên pin
+    const reports = await Report.find({ incident_id: { $in: ids }, status: 'confirmed' })
+      .sort({ created_at: -1 })
+      .lean();
+
+    const reportMoiNhat = {};
+    const soLuotDaDuyet = {}; // đếm số report đã được admin duyệt của mỗi sự cố
+    for (const r of reports) {
+      const key = String(r.incident_id);
+      if (!reportMoiNhat[key]) reportMoiNhat[key] = r;
+      soLuotDaDuyet[key] = (soLuotDaDuyet[key] || 0) + 1;
+    }
+
+    // Giữ đúng tên trường cũ để màn bản đồ trong app không phải sửa
+    const result = incidents.map(i => {
+      const r = reportMoiNhat[String(i._id)];
+      return {
+        id: i._id,
+        category_code: i.category_code,
+        latitude: i.location.coordinates[1],
+        longitude: i.location.coordinates[0],
+        report_count: soLuotDaDuyet[String(i._id)] || 0,
+        status: i.status,
+        priority_score: null,
+        image_url: r?.images?.[0] || null,
+        description: r?.description || ''
+      };
+    });
 
     res.json(result);
   } catch (error) {
@@ -115,6 +175,14 @@ exports.confirmReport = async (req, res) => {
       return res.status(404).json({ message: 'Không tìm thấy phản ánh' });
     }
 
+    // [PHIÊN 3] Report đầu tiên được duyệt thì sự cố được duyệt, hiện lên bản đồ
+    if (report.incident_id) {
+      await Incident.updateOne(
+        { _id: report.incident_id, status: 'pending_review' },
+        { status: 'approved' }
+      );
+    }
+
     res.json({ message: 'Đã xác nhận phản ánh', report });
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
@@ -132,6 +200,11 @@ exports.rejectReport = async (req, res) => {
 
     if (!report) {
       return res.status(404).json({ message: 'Không tìm thấy phản ánh' });
+    }
+
+    // [PHIÊN 3] Report bị từ chối thì không tính lượt báo của người đó nữa
+    if (report.incident_id) {
+      await goNguoiBao(report.incident_id, report.user_id);
     }
 
     res.json({ message: 'Đã từ chối phản ánh', report });

@@ -1,0 +1,53 @@
+const mongoose = require('mongoose');
+
+// INCIDENT = 1 sự cố thật ngoài đường = 1 pin trên bản đồ
+// Nhiều report (của nhiều người) cùng chỗ, cùng loại sẽ gộp vào 1 incident
+const incidentSchema = new mongoose.Schema({
+  // Loại sự cố: pothole, flood, landslide, fallen_tree...
+  category_code: { type: String, required: true },
+
+  // Vị trí dạng GeoJSON. Chú ý thứ tự: [kinh độ, vĩ độ]
+  location: {
+    type: { type: String, enum: ['Point'], default: 'Point' },
+    coordinates: { type: [Number], required: true }
+  },
+
+  // Vòng đời sự cố
+  status: {
+    type: String,
+    enum: ['pending_review', 'approved', 'rejected', 'resolved', 'expired'],
+    default: 'pending_review'
+  },
+
+  // Số người khác nhau đã báo, và danh sách id của họ
+  report_count: { type: Number, default: 1 },
+  reporter_ids: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+
+  last_reported_at: { type: Date, default: Date.now },
+  reject_reason: { type: String, default: null },
+  resolved_at: { type: Date, default: null }
+}, {
+  timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' }
+});
+
+// Index không gian, BẮT BUỘC để dùng $near tìm sự cố gần
+incidentSchema.index({ location: '2dsphere' });
+
+
+// Gỡ 1 người khỏi sự cố (khi report của họ bị admin từ chối)
+// Không còn ai báo thì sự cố coi như bị từ chối, không hiện lên bản đồ
+exports.goNguoiBao = async (incident_id, user_id) => {
+  const suCo = await Incident.findOneAndUpdate(
+    { _id: incident_id, reporter_ids: user_id },
+    { $pull: { reporter_ids: user_id }, $inc: { report_count: -1 } },
+    { returnDocument: 'after' }
+  );
+
+  if (suCo && suCo.report_count <= 0) {
+    suCo.status = 'rejected';
+    await suCo.save();
+  }
+  return suCo;
+};
+
+module.exports = mongoose.model('Incident', incidentSchema);
