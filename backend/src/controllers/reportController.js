@@ -2,7 +2,8 @@ const fs = require('fs');
 const Report = require('../models/Report');
 const Incident = require('../models/Incident');
 const { analyzeImage, tinhDiemTinCay } = require('../services/aiService');
-const { ganHoacTaoMoi, goNguoiBao } = require('../services/incidentService');
+const { ganHoacTaoMoi, goNguoiBao, tinhLaiMucAI } = require('../services/incidentService');
+const { coCauHoi, cauTraLoiHopLe, goiYMucDo } = require('../services/severityService');
 
 // Xóa ảnh vừa upload khi không lưu report (báo trùng, thiếu dữ liệu, lỗi)
 const xoaAnhDaUpload = (files) => {
@@ -13,6 +14,8 @@ const xoaAnhDaUpload = (files) => {
 exports.createReport = async (req, res) => {
   try {
     const { category_code, description, address_text } = req.body;
+    // [PHIÊN 4] Câu trả lời cho câu hỏi theo loại (VD: 'giua_lan'). Rỗng thì coi như không trả lời
+    const answer = req.body.answer || null;
     // Người gửi lấy từ token đăng nhập, KHÔNG lấy từ form (tránh giả mạo người khác)
     const user_id = req.user._id;
     const latitude = parseFloat(req.body.latitude);
@@ -21,6 +24,12 @@ exports.createReport = async (req, res) => {
     if (!category_code || Number.isNaN(latitude) || Number.isNaN(longitude)) {
       xoaAnhDaUpload(req.files);
       return res.status(400).json({ message: 'Thiếu loại vấn đề hoặc tọa độ' });
+    }
+
+    // [PHIÊN 4] Có gửi câu trả lời thì phải đúng mã của loại đó
+    if (answer && (!coCauHoi(category_code) || !cauTraLoiHopLe(category_code, answer))) {
+      xoaAnhDaUpload(req.files);
+      return res.status(400).json({ message: 'Câu trả lời không hợp lệ với loại sự cố này' });
     }
 
     // [PHIÊN 3] Gộp vào sự cố cùng loại ở gần, hoặc tạo sự cố mới
@@ -52,7 +61,8 @@ exports.createReport = async (req, res) => {
         address_text: address_text || '',
         images: imagePaths,
         status: 'pending_ai',
-        incident_id: incident._id
+        incident_id: incident._id,
+        user_answer: answer
       });
     } catch (loi) {
       // Lưu report thất bại thì trả lại lượt báo đã cộng ở trên
@@ -78,22 +88,32 @@ exports.createReport = async (req, res) => {
       }
     });
 
-    // Sau khi đã trả lời, chạy AI ở nền (không chặn người dùng)
-    if (imagePaths.length > 0) {
-      const aiResult = await analyzeImage(imagePaths[0]);
-      const { score, reason } = tinhDiemTinCay(aiResult, category_code);
+    // ===== Sau khi đã trả lời: chạy AI ở nền =====
+    const aiResult = imagePaths.length > 0 ? await analyzeImage(imagePaths[0]) : null;
 
-      await Report.findByIdAndUpdate(report._id, {
-        ai_predicted_category: aiResult ? (aiResult.detections[0]?.label || null) : null,
-        ai_confidence_score: score,
-        ai_reason: reason,
-        status: 'pending_review'
-      });
-      console.log(`✅ AI đã chấm report ${report._id}: điểm ${score}`);
-    } else {
-      // Không có ảnh thì chuyển thẳng sang chờ duyệt
-      await Report.findByIdAndUpdate(report._id, { status: 'pending_review' });
+    const capNhat = {};
+    if (imagePaths.length > 0) {
+      const { score, reason } = tinhDiemTinCay(aiResult, category_code);
+      capNhat.ai_predicted_category = aiResult ? (aiResult.detections[0]?.label || null) : null;
+      capNhat.ai_confidence_score = score;
+      capNhat.ai_reason = reason;
     }
+
+    // [PHIÊN 4] Gợi ý mức độ từ câu trả lời + kết quả AI
+    const { severity, reason: lyDoMucDo } = goiYMucDo(category_code, answer, aiResult);
+    capNhat.ai_severity = severity;
+    capNhat.ai_severity_reason = lyDoMucDo;
+
+    await Report.updateOne({ _id: report._id }, capNhat);
+
+    // [PHIÊN 4] Chỉ chuyển sang "chờ duyệt" nếu admin CHƯA duyệt/từ chối trong lúc AI đang chấm
+    // (trước đây dòng này ghi đè luôn, làm report đã duyệt bị quay về chờ duyệt)
+    await Report.updateOne({ _id: report._id, status: 'pending_ai' }, { status: 'pending_review' });
+
+    // [PHIÊN 4] Cập nhật mức AI gợi ý của cả sự cố
+    await tinhLaiMucAI(incident._id);
+
+    console.log(`✅ AI đã chấm report ${report._id}: tin cậy ${capNhat.ai_confidence_score ?? '-'}, mức ${severity}`);
   } catch (error) {
     console.error('Lỗi createReport:', error.message);
     if (!res.headersSent) {
@@ -205,6 +225,7 @@ exports.rejectReport = async (req, res) => {
     // [PHIÊN 3] Report bị từ chối thì không tính lượt báo của người đó nữa
     if (report.incident_id) {
       await goNguoiBao(report.incident_id, report.user_id);
+      await tinhLaiMucAI(report.incident_id); // [PHIÊN 4] bỏ report này ra khi tính mức
     }
 
     res.json({ message: 'Đã từ chối phản ánh', report });

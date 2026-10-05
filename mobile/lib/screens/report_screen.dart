@@ -9,6 +9,37 @@ import '../services/address_service.dart';
 import 'location_picker_screen.dart';
 import 'map_screen.dart';
 
+
+// [PHIÊN 4] Câu hỏi theo từng loại sự cố
+// Mã (bên trái) gửi lên server, PHẢI khớp với MUC_GOC trong backend/src/services/severityService.js
+class _CauHoi {
+  final String hoi;
+  final Map<String, String> luaChon; // mã -> chữ hiển thị
+  const _CauHoi(this.hoi, this.luaChon);
+}
+
+const Map<String, _CauHoi> _cacCauHoi = {
+  'pothole': _CauHoi('Ổ gà nằm ở đâu?', {
+    'le': 'Sát lề',
+    'giua_lan': 'Giữa làn xe chạy',
+  }),
+  'flood': _CauHoi('Nước ngập tới đâu?', {
+    'mat_ca': 'Mắt cá chân',
+    'nua_banh': 'Nửa bánh xe máy',
+    'yen_xe': 'Yên xe trở lên',
+  }),
+  'landslide': _CauHoi('Có chắn đường không?', {
+    'khong_chan': 'Không chắn',
+    'mot_phan': 'Chắn một phần',
+    'chan_het': 'Chắn hết đường',
+  }),
+  'fallen_tree': _CauHoi('Cây đổ thế nào?', {
+    'khong_chan': 'Không chắn đường',
+    'chan_duong': 'Chắn đường',
+    'vuong_dien': 'Vướng dây điện',
+  }),
+};
+
 // Màn chính của tài khoản user: gửi phản ánh
 class ReportScreen extends StatefulWidget {
   const ReportScreen({super.key});
@@ -24,6 +55,7 @@ class _ReportScreenState extends State<ReportScreen> {
   double? _latitude;
   double? _longitude;
   String _diaChi = '';          // [PHIÊN 3.5] tên địa chỉ, tự điền từ GPS hoặc bản đồ
+  String? _traLoi;              // [PHIÊN 4] mã câu trả lời đang chọn
   bool _dangLayViTri = false;
   bool _loading = false;
   String _message = '';
@@ -154,6 +186,11 @@ class _ReportScreenState extends State<ReportScreen> {
       setState(() => _message = 'Vui lòng thêm ảnh');
       return;
     }
+        final cauHoi = _cacCauHoi[_selectedCategory];
+    if (cauHoi != null && _traLoi == null) {
+      setState(() => _message = 'Vui lòng trả lời: ${cauHoi.hoi}');
+      return;
+    }
     if (_latitude == null || _longitude == null) {
       setState(() => _message = 'Vui lòng chọn vị trí sự cố');
       return;
@@ -171,6 +208,7 @@ class _ReportScreenState extends State<ReportScreen> {
       longitude: _longitude!,
       addressText: _diaChi,
       imagePath: _image!.path,
+      answer: _traLoi,
     );
     if (!mounted) return;
 
@@ -180,6 +218,32 @@ class _ReportScreenState extends State<ReportScreen> {
           ? '✅ Gửi phản ánh thành công!'
           : '❌ ${result['message']}';
     });
+  }
+
+    // [PHIÊN 4] Câu hỏi theo loại: bấm chọn 1 trong các lựa chọn
+  Widget _khungCauHoi() {
+    final cauHoi = _cacCauHoi[_selectedCategory];
+    if (cauHoi == null) return const SizedBox.shrink(); // loại "Khác" không hỏi
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(cauHoi.hoi, style: const TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: cauHoi.luaChon.entries.map((e) {
+            return ChoiceChip(
+              label: Text(e.value),
+              selected: _traLoi == e.key,
+              onSelected: (_) => setState(() => _traLoi = e.key),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 12),
+      ],
+    );
   }
 
   // [PHIÊN 3.5] Khung vị trí: tên địa chỉ + tọa độ + 2 cách chọn
@@ -285,9 +349,13 @@ class _ReportScreenState extends State<ReportScreen> {
               items: _categories.entries
                   .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
                   .toList(),
-              onChanged: (v) => setState(() => _selectedCategory = v!),
+              onChanged: (v) => setState(() {
+                _selectedCategory = v!;
+                _traLoi = null; // loại khác thì câu hỏi khác, phải chọn lại
+              }),
             ),
             const SizedBox(height: 12),
+            _khungCauHoi(),
             const Text('Vị trí sự cố:', style: TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 6),
             _khungViTri(),

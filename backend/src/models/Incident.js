@@ -21,6 +21,17 @@ const incidentSchema = new mongoose.Schema({
 
   // Số người khác nhau đã báo, và danh sách id của họ
   report_count: { type: Number, default: 1 },
+    // [PHIÊN 4] Mức độ: AI gợi ý (cao nhất trong các report) và mức admin chốt (Phiên 5)
+  ai_severity: {
+    type: String,
+    enum: ['low', 'medium', 'high', 'danger', null],
+    default: null
+  },
+  severity: {
+    type: String,
+    enum: ['low', 'medium', 'high', 'danger', null],
+    default: null
+  },
   reporter_ids: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
 
   last_reported_at: { type: Date, default: Date.now },

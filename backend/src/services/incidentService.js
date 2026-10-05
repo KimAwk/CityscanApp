@@ -1,5 +1,7 @@
 const Incident = require('../models/Incident');
+const Report = require('../models/Report');
 const layBanKinh = require('../config/mergeRadius');
+const { mucCaoHon } = require('./severityService');
 
 // Sự cố còn "mở" thì mới gộp vào. Đã từ chối / đã xử lý / hết hạn thì báo mới sẽ tạo sự cố mới
 const TRANG_THAI_MO = ['pending_review', 'approved'];
@@ -53,4 +55,18 @@ exports.ganHoacTaoMoi = async ({ category_code, longitude, latitude, user_id }) 
   }
 
   return { incident: daCapNhat, laMoi: false };
+};
+
+// [PHIÊN 4] Tính lại mức AI gợi ý của sự cố = mức CAO NHẤT trong các report còn hiệu lực
+// Gọi sau khi AI chấm xong 1 report, hoặc khi admin từ chối 1 report
+exports.tinhLaiMucAI = async (incident_id) => {
+  const reports = await Report.find({
+    incident_id,
+    status: { $ne: 'rejected' },
+    ai_severity: { $ne: null }
+  }).select('ai_severity').lean();
+
+  const muc = reports.reduce((cao, r) => mucCaoHon(cao, r.ai_severity), null);
+  await Incident.updateOne({ _id: incident_id }, { ai_severity: muc });
+  return muc;
 };

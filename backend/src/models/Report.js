@@ -52,6 +52,16 @@ const reportSchema = new mongoose.Schema({
     ref: 'Incident',
     default: null
   },
+    // [PHIÊN 4] Câu trả lời của người gửi cho câu hỏi theo loại (VD: 'giua_lan', 'nua_banh')
+  user_answer: { type: String, default: null },
+  // [PHIÊN 4] Mức độ AI gợi ý cho report này
+  ai_severity: {
+    type: String,
+    enum: ['low', 'medium', 'high', 'danger', null],
+    default: null
+  },
+    // [PHIÊN 4] Giải thích vì sao ra mức đó (admin xem ở Phiên 5)
+  ai_severity_reason: { type: String, default: null },
   reviewed_by: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',

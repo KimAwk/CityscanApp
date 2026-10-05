@@ -115,6 +115,7 @@ class ApiService {
     required double longitude,
     required String addressText,
     required String imagePath,
+    String? answer, // [PHIÊN 4] câu trả lời theo loại, null nếu loại không có câu hỏi
   }) async {
     try {
       final uri = Uri.parse('$baseUrl/reports');
@@ -126,6 +127,7 @@ class ApiService {
       request.fields['latitude'] = latitude.toString();
       request.fields['longitude'] = longitude.toString();
       request.fields['address_text'] = addressText;
+      if (answer != null) request.fields['answer'] = answer;
 
       request.files.add(await http.MultipartFile.fromPath(
         'images',
