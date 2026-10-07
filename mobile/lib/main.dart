@@ -26,6 +26,8 @@ class MyApp extends StatelessWidget {
       theme: ThemeData(primarySwatch: Colors.blue),
       home: const SplashScreen(),
       debugShowCheckedModeBanner: false,
+      // [PHIÊN 10] Tắt hiệu ứng kéo giãn chữ khi vuốt quá đầu/cuối danh sách (Android 12+)
+      scrollBehavior: const MaterialScrollBehavior().copyWith(overscroll: false),
     );
   }
 }

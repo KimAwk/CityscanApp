@@ -3,15 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
-import '../app_navigator.dart';
 import '../services/api_service.dart';
 import '../services/address_service.dart';
 import 'location_picker_screen.dart';
-import 'map_screen.dart';
-import 'my_reports_screen.dart';
-import '../widgets/notification_bell.dart';
-import '../widgets/account_button.dart';
-import '../services/danger_watcher.dart';
 
 // [PHIÊN 4] Câu hỏi theo từng loại sự cố
 // Mã (bên trái) gửi lên server, PHẢI khớp với MUC_GOC trong backend/src/services/severityService.js
@@ -43,9 +37,11 @@ const Map<String, _CauHoi> _cacCauHoi = {
   }),
 };
 
-// Màn chính của tài khoản user: gửi phản ánh
+// Tab "Báo cáo" trong màn khung chính: gửi phản ánh
 class ReportScreen extends StatefulWidget {
-  const ReportScreen({super.key});
+  // [PHIÊN 10] Gửi thành công thì báo cho màn khung để chuyển sang tab Lịch sử
+  final VoidCallback? onDaGui;
+  const ReportScreen({super.key, this.onDaGui});
 
   @override
   State<ReportScreen> createState() => _ReportScreenState();
@@ -75,11 +71,8 @@ class _ReportScreenState extends State<ReportScreen> {
   void initState() {
     super.initState();
     // [PHIÊN 3.5] Mở màn hình là tự lấy GPS luôn
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await _getLocation();        // hỏi quyền vị trí trước
-      await dangKyThongBaoDay();   // xong mới hỏi quyền thông báo
-      DangerWatcher.batDau(); // [PHIÊN 9] đã có quyền vị trí thì bắt đầu cảnh báo khi đang đi
-    });
+    // [PHIÊN 10] Xin quyền thông báo + bật cảnh báo đi đường đã chuyển sang màn khung (home_screen)
+    WidgetsBinding.instance.addPostFrameCallback((_) => _getLocation());
   }
 
   @override
@@ -195,7 +188,7 @@ class _ReportScreenState extends State<ReportScreen> {
       setState(() => _message = 'Vui lòng thêm ảnh');
       return;
     }
-        final cauHoi = _cacCauHoi[_selectedCategory];
+    final cauHoi = _cacCauHoi[_selectedCategory];
     if (cauHoi != null && _traLoi == null) {
       setState(() => _message = 'Vui lòng trả lời: ${cauHoi.hoi}');
       return;
@@ -221,15 +214,28 @@ class _ReportScreenState extends State<ReportScreen> {
     );
     if (!mounted) return;
 
+    if (result['success'] == true) {
+      // [PHIÊN 10] Xóa form để lần sau gửi báo cáo mới, rồi chuyển sang tab Lịch sử
+      setState(() {
+        _loading = false;
+        _message = '';
+        _image = null;
+        _traLoi = null;
+        _descriptionController.clear();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('✅ Gửi phản ánh thành công!')),
+      );
+      widget.onDaGui?.call();
+      return;
+    }
     setState(() {
       _loading = false;
-      _message = result['success']
-          ? '✅ Gửi phản ánh thành công!'
-          : '❌ ${result['message']}';
+      _message = '❌ ${result['message']}';
     });
   }
 
-    // [PHIÊN 4] Câu hỏi theo loại: bấm chọn 1 trong các lựa chọn
+  // [PHIÊN 4] Câu hỏi theo loại: bấm chọn 1 trong các lựa chọn
   Widget _khungCauHoi() {
     final cauHoi = _cacCauHoi[_selectedCategory];
     if (cauHoi == null) return const SizedBox.shrink(); // loại "Khác" không hỏi
@@ -325,37 +331,11 @@ class _ReportScreenState extends State<ReportScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      // [PHIÊN 10] Chuông, lịch sử, bản đồ, đăng xuất đã chuyển xuống thanh tab dưới
       appBar: AppBar(
-        title: const Text('Gửi phản ánh'),
+        title: const Text('Gửi báo cáo'),
         backgroundColor: Colors.blue,
         foregroundColor: Colors.white,
-        actions: [
-          const NotificationBell(), // [PHIÊN 7]
-          const AccountButton(), // [PHIÊN 9] mở màn Tài khoản
-          // [PHIÊN 6] Báo cáo của tôi
-          IconButton(
-            icon: const Icon(Icons.history),
-            tooltip: 'Báo cáo của tôi',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const MyReportsScreen()),
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.map),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const MapScreen()),
-              );
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.logout),
-            tooltip: 'Đăng xuất',
-            onPressed: () => AppNavigator.logout(),
-          ),
-        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),

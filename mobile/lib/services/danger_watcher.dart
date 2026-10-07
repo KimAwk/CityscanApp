@@ -112,20 +112,31 @@ class DangerWatcher {
 
     HapticFeedback.heavyImpact(); // rung nhẹ
     final messenger = ScaffoldMessenger.of(ctx);
-    messenger.hideCurrentMaterialBanner();
-    messenger.showMaterialBanner(MaterialBanner(
-      backgroundColor: Colors.red.shade50,
-      leading: const Icon(Icons.warning_amber_rounded, color: Colors.red, size: 32),
-      content: Text(
-        '$ten mức Nguy hiểm cách bạn khoảng ${_khoangCach(ganNhat['distance_m'] as num)}$them. '
-        'Hãy cân nhắc đi đường khác.',
+    messenger.hideCurrentSnackBar();
+    // [PHIÊN 10] Thanh đỏ nổi phía dưới: đè lên bản đồ, KHÔNG đẩy tiêu đề xuống như MaterialBanner
+    messenger.showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: Colors.red.shade700,
+      duration: const Duration(seconds: 10),
+      content: Row(
+        children: [
+          const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 32),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              '$ten mức Nguy hiểm cách bạn khoảng '
+              '${_khoangCach(ganNhat['distance_m'] as num)}$them. '
+              'Hãy cân nhắc đi đường khác.',
+              style: const TextStyle(color: Colors.white, fontSize: 15),
+            ),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: messenger.hideCurrentMaterialBanner,
-          child: const Text('ĐÃ BIẾT'),
-        ),
-      ],
+      action: SnackBarAction(
+        label: 'ĐÃ BIẾT',
+        textColor: Colors.yellow,
+        onPressed: messenger.hideCurrentSnackBar,
+      ),
     ));
   }
 }
