@@ -5,7 +5,7 @@ const {
   baoDaDuyet,
   baoBiTuChoi,
   baoDaXuLy,
-  canhBaoNguyHiemGanDay
+  canhBaoSuCoGanDay
 } = require('../services/notificationService');
 
 // 4 mức độ, và thứ tự để sắp xếp (nặng nhất = số lớn nhất)
@@ -188,9 +188,8 @@ exports.approveIncident = async (req, res) => {
 
     // [PHIÊN 7] Thông báo cho người gửi + cảnh báo người ở gần nếu vừa thành mức Nguy hiểm
     await baoDaDuyet(reportSapDuyet.map(r => r.user_id), suCo);
-    if (severity === 'danger' && mucCu !== 'danger') {
-      await canhBaoNguyHiemGanDay(suCo);
-    }
+    // [PHIÊN 9] Hàm tự quyết định báo gần nhà (Cao/Nguy hiểm) và/hoặc đang đi (Nguy hiểm)
+    await canhBaoSuCoGanDay(suCo, mucCu);
 
     res.json({ message: `Đã duyệt sự cố và ${kq.modifiedCount} báo cáo`, incident: suCo });
   } catch (error) {

@@ -346,4 +346,68 @@ class ApiService {
       return {'success': false, 'message': _loiKetNoi};
     }
   }
+  
+  // ===== [PHIÊN 9] HỒ SƠ CỦA TÔI =====
+
+  // Thông tin tài khoản + thống kê + địa chỉ nhà + sự cố quanh nhà. null = lỗi
+  static Future<Map<String, dynamic>?> getProfile() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/profile'), headers: await _headers())
+          .timeout(_timeout);
+      _checkAuth(response);
+      if (response.statusCode == 200) {
+        return Map<String, dynamic>.from(_decode(response));
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  // Gửi 1 yêu cầu PUT / DELETE / POST tới /profile..., trả về { success, message, data }
+  static Future<Map<String, dynamic>> _guiHoSo(
+      String method, String duongDan, Map<String, dynamic>? body, String loiMacDinh) async {
+    try {
+      final request = http.Request(method, Uri.parse('$baseUrl/profile$duongDan'));
+      request.headers.addAll(await _headers());
+      if (body != null) request.body = jsonEncode(body);
+
+      final response = await http.Response.fromStream(await request.send().timeout(_timeout));
+      _checkAuth(response);
+      final data = _decode(response);
+      return {
+        'success': response.statusCode == 200,
+        'message': _message(data, loiMacDinh),
+        'data': data,
+      };
+    } catch (_) {
+      return {'success': false, 'message': _loiKetNoi};
+    }
+  }
+
+  // Sửa họ tên
+  static Future<Map<String, dynamic>> updateFullName(String fullName) =>
+      _guiHoSo('PUT', '', {'full_name': fullName}, 'Cập nhật thất bại');
+
+  // Lưu địa chỉ nhà. alertRadius tính bằng mét: 1000, 2000 hoặc 5000
+  static Future<Map<String, dynamic>> saveHome(
+          double latitude, double longitude, String addressText, int alertRadius) =>
+      _guiHoSo('PUT', '/home', {
+        'latitude': latitude,
+        'longitude': longitude,
+        'address_text': addressText,
+        'alert_radius': alertRadius,
+      }, 'Lưu địa chỉ thất bại');
+
+  // Xóa địa chỉ nhà
+  static Future<Map<String, dynamic>> deleteHome() =>
+      _guiHoSo('DELETE', '/home', null, 'Xóa địa chỉ thất bại');
+
+  // Đang di chuyển: gửi vị trí, nhận các sự cố Nguy hiểm trong 2 km. null = lỗi
+  static Future<List<dynamic>?> checkNearbyDangers(double latitude, double longitude) async {
+    final kq = await _guiHoSo(
+        'POST', '/nearby-dangers', {'latitude': latitude, 'longitude': longitude}, '');
+    if (kq['success'] != true) return null;
+    return (kq['data']['dangers'] as List?) ?? [];
+  }
 }
+

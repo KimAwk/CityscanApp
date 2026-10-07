@@ -10,6 +10,8 @@ import 'location_picker_screen.dart';
 import 'map_screen.dart';
 import 'my_reports_screen.dart';
 import '../widgets/notification_bell.dart';
+import '../widgets/account_button.dart';
+import '../services/danger_watcher.dart';
 
 // [PHIÊN 4] Câu hỏi theo từng loại sự cố
 // Mã (bên trái) gửi lên server, PHẢI khớp với MUC_GOC trong backend/src/services/severityService.js
@@ -76,6 +78,7 @@ class _ReportScreenState extends State<ReportScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await _getLocation();        // hỏi quyền vị trí trước
       await dangKyThongBaoDay();   // xong mới hỏi quyền thông báo
+      DangerWatcher.batDau(); // [PHIÊN 9] đã có quyền vị trí thì bắt đầu cảnh báo khi đang đi
     });
   }
 
@@ -328,6 +331,7 @@ class _ReportScreenState extends State<ReportScreen> {
         foregroundColor: Colors.white,
         actions: [
           const NotificationBell(), // [PHIÊN 7]
+          const AccountButton(), // [PHIÊN 9] mở màn Tài khoản
           // [PHIÊN 6] Báo cáo của tôi
           IconButton(
             icon: const Icon(Icons.history),

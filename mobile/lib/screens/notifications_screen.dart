@@ -19,12 +19,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     'report_rejected': Icons.cancel,
     'incident_resolved': Icons.build_circle,
     'danger_nearby': Icons.warning,
+    'danger_near_home': Icons.home, // [PHIÊN 9]
   };
   static const Map<String, Color> _mau = {
     'report_approved': Colors.green,
     'report_rejected': Colors.red,
     'incident_resolved': Colors.blue,
     'danger_nearby': Colors.orange,
+    'danger_near_home': Colors.deepOrange, // [PHIÊN 9]
   };
 
   @override

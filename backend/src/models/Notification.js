@@ -5,7 +5,7 @@ const notificationSchema = new mongoose.Schema({
   user_id: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   type: {
     type: String,
-    enum: ['report_approved', 'report_rejected', 'incident_resolved', 'danger_nearby'],
+    enum: ['report_approved', 'report_rejected', 'incident_resolved', 'danger_nearby', 'danger_near_home'],
     required: true
   },
   title: { type: String, required: true },

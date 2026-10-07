@@ -37,6 +37,7 @@ app.use('/api/reports', reportRoutes);
 app.use('/api/incidents', incidentRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/profile', require('./routes/profileRoutes')); // [PHIÊN 9] hồ sơ người dùng
 require('./services/pushService').khoiDong(); // [PHIÊN 7B] kiểm tra Firebase khi khởi động
 require('./services/expiryService').batDauHenGio(); // [PHIÊN 8] ngập tự hết hạn
 

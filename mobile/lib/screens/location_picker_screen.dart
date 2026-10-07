@@ -17,11 +17,15 @@ class ViTriDaChon {
 class LocationPickerScreen extends StatefulWidget {
   final LatLng? viTriBanDau;
   final String diaChiBanDau;
+  final String tieuDe;   // [PHIÊN 9] dùng lại màn này để chọn địa chỉ nhà
+  final String huongDan;
 
   const LocationPickerScreen({
     super.key,
     this.viTriBanDau,
     this.diaChiBanDau = '',
+    this.tieuDe = 'Chọn vị trí sự cố',
+    this.huongDan = 'Kéo bản đồ cho mũi pin chỉ đúng chỗ sự cố',
   });
 
   @override
@@ -138,7 +142,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Chọn vị trí sự cố'),
+        title: Text(widget.tieuDe),
         backgroundColor: Colors.blue,
         foregroundColor: Colors.white,
       ),
@@ -236,8 +240,8 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text(
-                      'Kéo bản đồ cho mũi pin chỉ đúng chỗ sự cố',
+                    Text(
+                      widget.huongDan,
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 4),

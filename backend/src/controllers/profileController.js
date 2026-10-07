@@ -1,0 +1,153 @@
+const User = require('../models/User');
+const Report = require('../models/Report');
+const Incident = require('../models/Incident');
+const { khoangCach } = require('../services/notificationService');
+
+// [PHIÊN 9] TÀI KHOẢN NGƯỜI DÙNG: thông tin, địa chỉ nhà, cảnh báo quanh chỗ đang đi
+const BAN_KINH_CHO_PHEP = [1000, 2000, 5000]; // mét: người dùng chọn 1, 2 hoặc 5 km cho nhà
+const BAN_KINH_DANG_DI = 2000;                // mét: cố định khi đang di chuyển
+const BAN_KINH_TRAI_DAT = 6378100;
+
+const docToaDo = (body) => {
+  const latitude = parseFloat(body?.latitude);
+  const longitude = parseFloat(body?.longitude);
+  if (Number.isNaN(latitude) || Number.isNaN(longitude) ||
+      Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  return { latitude, longitude };
+};
+
+// Tìm sự cố đang hiện trên bản đồ, ở các mức cho trước, trong bán kính quanh 1 điểm
+const timSuCoQuanh = async ([lng, lat], banKinh, cacMuc, gioiHan = 10) => {
+  const ds = await Incident.find({
+    status: 'approved',
+    severity: { $in: cacMuc },
+    location: { $geoWithin: { $centerSphere: [[lng, lat], banKinh / BAN_KINH_TRAI_DAT] } }
+  }).select('_id category_code severity location').lean();
+
+  return ds
+    .map(i => ({
+      id: i._id,
+      category_code: i.category_code,
+      severity: i.severity,
+      latitude: i.location.coordinates[1],
+      longitude: i.location.coordinates[0],
+      distance_m: Math.round(khoangCach([lng, lat], i.location.coordinates))
+    }))
+    .sort((a, b) => a.distance_m - b.distance_m)
+    .slice(0, gioiHan);
+};
+
+// THÔNG TIN TÀI KHOẢN CỦA TÔI + thống kê + sự cố quanh nhà
+exports.getMe = async (req, res) => {
+  try {
+    const u = await User.findById(req.user._id).lean();
+    if (!u) return res.status(404).json({ message: 'Không tìm thấy tài khoản' });
+
+    const [tongBaoCao, daDuyet] = await Promise.all([
+      Report.countDocuments({ user_id: u._id }),
+      Report.countDocuments({ user_id: u._id, status: 'confirmed' })
+    ]);
+
+    const coNha = Boolean(u.home_location?.coordinates?.length);
+    const banKinhNha = u.home_alert_radius || 1000;
+
+    // Chỉ trả về trường cần hiện, KHÔNG trả mật khẩu hay token thiết bị
+    res.json({
+      id: u._id,
+      username: u.username,
+      full_name: u.full_name || '',
+      role: u.role,
+      created_at: u.created_at,
+      stats: { total_reports: tongBaoCao, confirmed_reports: daDuyet },
+      home: coNha
+        ? {
+            latitude: u.home_location.coordinates[1],
+            longitude: u.home_location.coordinates[0],
+            address_text: u.home_address_text || '',
+            alert_radius: banKinhNha
+          }
+        : null,
+      dangers_near_home: coNha
+        ? await timSuCoQuanh(u.home_location.coordinates, banKinhNha, ['high', 'danger'], 5)
+        : []
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+};
+
+// SỬA HỌ TÊN. Body: { "full_name": "Huỳnh Minh Cường" }
+exports.updateMe = async (req, res) => {
+  try {
+    const fullName = (req.body?.full_name || '').trim();
+    if (fullName.length < 2 || fullName.length > 60) {
+      return res.status(400).json({ message: 'Họ tên phải từ 2 đến 60 ký tự' });
+    }
+    await User.updateOne({ _id: req.user._id }, { full_name: fullName });
+    res.json({ message: 'Đã cập nhật thông tin' });
+  } catch (error) {
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+};
+
+// LƯU ĐỊA CHỈ NHÀ MẶC ĐỊNH
+// Body: { "latitude": 10.77, "longitude": 106.70, "address_text": "...", "alert_radius": 1000 }
+exports.updateHome = async (req, res) => {
+  try {
+    const toaDo = docToaDo(req.body);
+    if (!toaDo) return res.status(400).json({ message: 'Tọa độ không hợp lệ' });
+
+    const banKinh = Number(req.body?.alert_radius || 1000);
+    if (!BAN_KINH_CHO_PHEP.includes(banKinh)) {
+      return res.status(400).json({ message: 'Bán kính chỉ được chọn 1, 2 hoặc 5 km' });
+    }
+
+    await User.updateOne(
+      { _id: req.user._id },
+      {
+        home_location: { type: 'Point', coordinates: [toaDo.longitude, toaDo.latitude] },
+        home_address_text: (req.body?.address_text || '').trim().slice(0, 200),
+        home_alert_radius: banKinh
+      }
+    );
+    res.json({ message: 'Đã lưu địa chỉ nhà' });
+  } catch (error) {
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+};
+
+// XÓA ĐỊA CHỈ NHÀ (không nhận cảnh báo quanh nhà nữa)
+exports.deleteHome = async (req, res) => {
+  try {
+    await User.updateOne(
+      { _id: req.user._id },
+      { $unset: { home_location: '', home_address_text: '', home_alert_radius: '' } }
+    );
+    res.json({ message: 'Đã xóa địa chỉ nhà' });
+  } catch (error) {
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+};
+
+// ĐANG DI CHUYỂN: app gửi vị trí hiện tại, server vừa lưu vị trí (để nhận thông báo đẩy sau này)
+// vừa trả về các sự cố NGUY HIỂM trong 2 km để app hiện cảnh báo ngay
+// Body: { "latitude": 10.77, "longitude": 106.70 }
+exports.checkNearbyDangers = async (req, res) => {
+  try {
+    const toaDo = docToaDo(req.body);
+    if (!toaDo) return res.status(400).json({ message: 'Tọa độ không hợp lệ' });
+    const diem = [toaDo.longitude, toaDo.latitude];
+
+    await User.updateOne(
+      { _id: req.user._id },
+      { last_location: { type: 'Point', coordinates: diem }, last_location_at: new Date() }
+    );
+
+    res.json({
+      radius: BAN_KINH_DANG_DI,
+      dangers: await timSuCoQuanh(diem, BAN_KINH_DANG_DI, ['danger'])
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+};

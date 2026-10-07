@@ -32,6 +32,13 @@ const userSchema = new mongoose.Schema({
   },
   last_location_at: { type: Date, default: null },
   fcm_tokens: [{ type: String }],
+    // [PHIÊN 9] Địa chỉ nhà mặc định để nhận cảnh báo sự cố quanh nhà
+  home_location: {
+    type: { type: String, enum: ['Point'] },
+    coordinates: { type: [Number], default: undefined }
+  },
+  home_address_text: { type: String, default: '' },
+  home_alert_radius: { type: Number, enum: [1000, 2000, 5000], default: 1000 }, // mét
   created_at: {
     type: Date,
     default: Date.now
@@ -40,5 +47,6 @@ const userSchema = new mongoose.Schema({
 });
 // [PHIÊN 7] Index không gian để tìm người dùng ở gần 1 sự cố
 userSchema.index({ last_location: '2dsphere' });
+userSchema.index({ home_location: '2dsphere' }); // [PHIÊN 9] tìm người có nhà gần sự cố
 
 module.exports = mongoose.model('User', userSchema);
