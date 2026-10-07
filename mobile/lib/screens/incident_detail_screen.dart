@@ -262,6 +262,8 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
             const SizedBox(height: 6),
             _dong('Trạng thái', _trangThaiSuCo[s['status']] ?? s['status']),
             _dong('Số người báo', s['report_count']),
+                        _dong('Người dân xác nhận',
+                'Vẫn còn ${s['still_count'] ?? 0} · Đã hết ${s['gone_count'] ?? 0}'),
             _dong('Tạo lúc', _thoiGian(s['created_at'])),
             Text(
               '${(s['latitude'] as num).toStringAsFixed(6)}, '

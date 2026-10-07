@@ -64,6 +64,8 @@ const reportSchema = new mongoose.Schema({
   ai_severity_reason: { type: String, default: null },
     // [PHIÊN 5] Lý do admin từ chối (người gửi xem ở màn "Báo cáo của tôi")
   reject_reason: { type: String, default: null },
+    // [PHIÊN 8] "Dấu vân tay" của ảnh, để phát hiện ảnh gửi lại
+  image_hash: { type: String, default: null, index: true },
   reviewed_by: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',

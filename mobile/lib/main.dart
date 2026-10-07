@@ -1,8 +1,17 @@
 import 'package:flutter/material.dart';
 import 'app_navigator.dart';
 import 'screens/splash_screen.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
 
-void main() {
+
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // [PHIÊN 7B] Kết nối Firebase trước khi chạy app
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  debugPrint('✅ Firebase đã khởi động: ${Firebase.apps.length} app');
+
   runApp(const MyApp());
 }
 

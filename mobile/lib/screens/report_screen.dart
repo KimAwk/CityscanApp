@@ -9,7 +9,7 @@ import '../services/address_service.dart';
 import 'location_picker_screen.dart';
 import 'map_screen.dart';
 import 'my_reports_screen.dart';
-
+import '../widgets/notification_bell.dart';
 
 // [PHIÊN 4] Câu hỏi theo từng loại sự cố
 // Mã (bên trái) gửi lên server, PHẢI khớp với MUC_GOC trong backend/src/services/severityService.js
@@ -73,7 +73,10 @@ class _ReportScreenState extends State<ReportScreen> {
   void initState() {
     super.initState();
     // [PHIÊN 3.5] Mở màn hình là tự lấy GPS luôn
-    WidgetsBinding.instance.addPostFrameCallback((_) => _getLocation());
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _getLocation();        // hỏi quyền vị trí trước
+      await dangKyThongBaoDay();   // xong mới hỏi quyền thông báo
+    });
   }
 
   @override
@@ -150,6 +153,8 @@ class _ReportScreenState extends State<ReportScreen> {
       _latitude = pos.latitude;
       _longitude = pos.longitude;
       _diaChi = ten ?? '';
+      // [PHIÊN 7] Gửi vị trí lên server để nhận cảnh báo sự cố nguy hiểm ở gần (không chờ)
+      ApiService.updateMyLocation(pos.latitude, pos.longitude);
     } catch (e) {
       _message = 'Không lấy được GPS. Bạn có thể chọn vị trí trên bản đồ';
     } finally {
@@ -322,6 +327,7 @@ class _ReportScreenState extends State<ReportScreen> {
         backgroundColor: Colors.blue,
         foregroundColor: Colors.white,
         actions: [
+          const NotificationBell(), // [PHIÊN 7]
           // [PHIÊN 6] Báo cáo của tôi
           IconButton(
             icon: const Icon(Icons.history),

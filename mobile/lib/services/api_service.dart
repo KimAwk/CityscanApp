@@ -217,6 +217,9 @@ class ApiService {
   static Future<Map<String, dynamic>> resolveIncident(String id) =>
       _postAdmin('/incidents/admin/$id/resolve', {}, 'Cập nhật thất bại');
 
+  // [PHIÊN 8] Người dùng xác nhận "Vẫn còn" (still) / "Đã hết" (gone)
+  static Future<Map<String, dynamic>> voteIncident(String id, String value) =>
+      _postAdmin('/incidents/$id/vote', {'value': value}, 'Gửi xác nhận thất bại');
   // Loại 1 báo cáo trong sự cố (bắt buộc lý do)
   static Future<Map<String, dynamic>> rejectReport(String id, String reason) =>
       _postAdmin('/reports/admin/$id/reject', {'reason': reason}, 'Loại báo cáo thất bại');
@@ -241,6 +244,74 @@ class ApiService {
       if (response.statusCode == 200) return _decode(response);
     } catch (_) {}
     return null;
+  }
+
+
+  // ===== [PHIÊN 7] THÔNG BÁO =====
+
+  // Danh sách thông báo của tôi. null = lỗi
+  static Future<List<dynamic>?> getNotifications() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/notifications'), headers: await _headers())
+          .timeout(_timeout);
+      _checkAuth(response);
+      if (response.statusCode == 200) return _decode(response);
+    } catch (_) {}
+    return null;
+  }
+
+  // Số thông báo chưa đọc. null = lỗi
+  static Future<int?> getUnreadCount() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/notifications/unread-count'), headers: await _headers())
+          .timeout(_timeout);
+      _checkAuth(response);
+      if (response.statusCode == 200) {
+        return (_decode(response)['count'] as num).toInt();
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  // Đánh dấu đã đọc hết
+  static Future<void> markAllNotificationsRead() async {
+    try {
+      final response = await http
+          .post(Uri.parse('$baseUrl/notifications/read-all'), headers: await _headers())
+          .timeout(_timeout);
+      _checkAuth(response);
+    } catch (_) {}
+  }
+
+  // Gửi vị trí hiện tại lên server (để nhận cảnh báo sự cố nguy hiểm ở gần)
+  // Lỗi thì bỏ qua, không làm phiền người dùng
+  static Future<void> updateMyLocation(double latitude, double longitude) async {
+    try {
+      final response = await http
+          .put(
+            Uri.parse('$baseUrl/notifications/location'),
+            headers: await _headers(),
+            body: jsonEncode({'latitude': latitude, 'longitude': longitude}),
+          )
+          .timeout(_timeout);
+      _checkAuth(response);
+    } catch (_) {}
+  }
+  
+  // [PHIÊN 7B] Đăng ký thiết bị nhận thông báo đẩy. Lỗi thì bỏ qua
+  static Future<void> saveFcmToken(String token) async {
+    try {
+      final response = await http
+          .put(
+            Uri.parse('$baseUrl/notifications/fcm-token'),
+            headers: await _headers(),
+            body: jsonEncode({'token': token}),
+          )
+          .timeout(_timeout);
+      _checkAuth(response);
+    } catch (_) {}
   }
 
   // DANH SÁCH TÀI KHOẢN (admin)

@@ -1,6 +1,12 @@
 const mongoose = require('mongoose');
 const Incident = require('../models/Incident');
 const Report = require('../models/Report');
+const {
+  baoDaDuyet,
+  baoBiTuChoi,
+  baoDaXuLy,
+  canhBaoNguyHiemGanDay
+} = require('../services/notificationService');
 
 // 4 mức độ, và thứ tự để sắp xếp (nặng nhất = số lớn nhất)
 const MUC = ['low', 'medium', 'high', 'danger'];
@@ -102,6 +108,8 @@ exports.getIncidentDetail = async (req, res) => {
         severity: suCo.severity,
         ai_severity: suCo.ai_severity,
         report_count: suCo.report_count,
+        still_count: suCo.still_count || 0, // [PHIÊN 8]
+        gone_count: suCo.gone_count || 0,
         reject_reason: suCo.reject_reason,
         latitude: suCo.location.coordinates[1],
         longitude: suCo.location.coordinates[0],
@@ -158,6 +166,7 @@ exports.approveIncident = async (req, res) => {
       return res.status(400).json({ message: 'Sự cố này đã đóng, không duyệt được nữa' });
     }
 
+    const mucCu = suCo.severity; // [PHIÊN 7] nhớ mức cũ để biết có vừa thành Nguy hiểm không
     if (category_code) suCo.category_code = category_code;
     suCo.severity = severity;
     suCo.status = 'approved';
@@ -165,11 +174,23 @@ exports.approveIncident = async (req, res) => {
     suCo.reviewed_at = new Date();
     await suCo.save();
 
+    // [PHIÊN 7] Ghi lại ai có báo cáo sắp được duyệt, để báo cho họ
+    const reportSapDuyet = await Report.find({
+      incident_id: suCo._id,
+      status: { $in: REPORT_CHO_DUYET }
+    }).select('user_id').lean();
+
     // Duyệt sự cố = duyệt luôn các báo cáo đang chờ bên trong
     const kq = await Report.updateMany(
       { incident_id: suCo._id, status: { $in: REPORT_CHO_DUYET } },
       { status: 'confirmed', reviewed_by: req.user._id }
     );
+
+    // [PHIÊN 7] Thông báo cho người gửi + cảnh báo người ở gần nếu vừa thành mức Nguy hiểm
+    await baoDaDuyet(reportSapDuyet.map(r => r.user_id), suCo);
+    if (severity === 'danger' && mucCu !== 'danger') {
+      await canhBaoNguyHiemGanDay(suCo);
+    }
 
     res.json({ message: `Đã duyệt sự cố và ${kq.modifiedCount} báo cáo`, incident: suCo });
   } catch (error) {
@@ -197,12 +218,20 @@ exports.rejectIncident = async (req, res) => {
     suCo.reviewed_at = new Date();
     await suCo.save();
 
+    // [PHIÊN 7] Ghi lại ai có báo cáo sắp bị từ chối, để báo cho họ
+    const reportSapTuChoi = await Report.find({
+      incident_id: suCo._id,
+      status: { $ne: 'rejected' }
+    }).select('user_id').lean();
+
     // Từ chối sự cố = từ chối luôn mọi báo cáo bên trong, cùng lý do
     await Report.updateMany(
       { incident_id: suCo._id, status: { $ne: 'rejected' } },
       { status: 'rejected', reject_reason: reason, reviewed_by: req.user._id }
     );
 
+        // [PHIÊN 7] Báo cho người gửi kèm lý do
+    await baoBiTuChoi(reportSapTuChoi.map(r => r.user_id), suCo.category_code, reason, suCo._id);
     res.json({ message: 'Đã từ chối sự cố', incident: suCo });
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
@@ -222,7 +251,64 @@ exports.resolveIncident = async (req, res) => {
     suCo.resolved_at = new Date();
     await suCo.save();
 
+        // [PHIÊN 7] Báo cho tất cả người đã báo sự cố này
+    await baoDaXuLy(suCo);
     res.json({ message: 'Đã đánh dấu sự cố đã xử lý', incident: suCo });
+  } catch (error) {
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+};
+
+// [PHIÊN 8] NGƯỜI DÂN XÁC NHẬN "VẪN CÒN" / "ĐÃ HẾT". Body: { "value": "still" | "gone" }
+const NGUONG_DA_HET = 3; // từ 3 người báo "Đã hết" (và nhiều hơn "Vẫn còn") thì tự đóng sự cố
+
+exports.voteIncident = async (req, res) => {
+  try {
+    const value = req.body?.value;
+    if (!['still', 'gone'].includes(value)) {
+      return res.status(400).json({ message: 'Lựa chọn không hợp lệ' });
+    }
+
+    const suCo = await laySuCo(req, res);
+    if (!suCo) return;
+    if (suCo.status !== 'approved') {
+      return res.status(400).json({ message: 'Chỉ xác nhận được sự cố đang hiện trên bản đồ' });
+    }
+
+    // Mỗi người 1 phiếu: đã bấm rồi thì đổi phiếu cũ, chưa thì thêm mới
+    const uid = String(req.user._id);
+    const phieuCu = suCo.votes.find(v => String(v.user_id) === uid);
+    if (phieuCu) {
+      phieuCu.value = value;
+      phieuCu.at = new Date();
+    } else {
+      suCo.votes.push({ user_id: req.user._id, value, at: new Date() });
+    }
+    suCo.still_count = suCo.votes.filter(v => v.value === 'still').length;
+    suCo.gone_count = suCo.votes.filter(v => v.value === 'gone').length;
+    if (value === 'still') suCo.last_confirmed_at = new Date();
+
+    // Đủ nhiều người báo đã hết thì tự đóng.
+    // Riêng mức Nguy hiểm phải để admin đóng, tránh vài tài khoản giả làm ẩn sự cố nguy hiểm
+    let tuDong = false;
+    if (suCo.gone_count >= NGUONG_DA_HET &&
+        suCo.gone_count > suCo.still_count &&
+        suCo.severity !== 'danger') {
+      suCo.status = 'resolved';
+      suCo.resolved_at = new Date();
+      tuDong = true;
+    }
+    await suCo.save();
+    if (tuDong) await baoDaXuLy(suCo);
+
+    res.json({
+      message: tuDong
+        ? 'Cảm ơn bạn! Nhiều người xác nhận đã hết nên sự cố đã được đóng'
+        : 'Cảm ơn bạn đã xác nhận',
+      still_count: suCo.still_count,
+      gone_count: suCo.gone_count,
+      status: suCo.status
+    });
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }

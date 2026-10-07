@@ -31,3 +31,6 @@ backend/uploads/
 # He dieu hanh / IDE
 .DS_Store
 .idea/
+
+# Khóa Firebase của backend - TUYỆT ĐỐI không đưa lên Git
+firebase-service-account.json

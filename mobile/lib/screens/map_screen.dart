@@ -72,6 +72,7 @@ class _MapScreenState extends State<MapScreen> {
       if (!mounted) return;
       final diem = LatLng(pos.latitude, pos.longitude);
       setState(() => _viTriCuaToi = diem);
+      ApiService.updateMyLocation(diem.latitude, diem.longitude); // [PHIÊN 7]
       if (diChuyenToi) _mapController.move(diem, 16);
     } catch (e) {
       if (hoiQuyen) _bao('Không lấy được vị trí');
@@ -200,6 +201,14 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
+  // [PHIÊN 8] Gửi xác nhận "Vẫn còn" / "Đã hết"
+  Future<void> _xacNhan(dynamic s, String giaTri) async {
+    Navigator.pop(context); // đóng bảng thông tin
+    final kq = await ApiService.voteIncident(s['id'], giaTri);
+    if (!mounted) return;
+    _bao(kq['message'] ?? '');
+    if (kq['success'] == true) _taiSuCo(); // tải lại để thấy số phiếu mới
+  }
   // ===== Bấm vào pin: hiện thông tin =====
   void _hienThongTin(dynamic s) {
     final imageUrl = s['image_url'] != null ? AppConfig.imageUrl(s['image_url']) : null;
@@ -253,6 +262,32 @@ class _MapScreenState extends State<MapScreen> {
                   ),
                 ],
               ),
+                            // [PHIÊN 8] Người dân xác nhận sự cố còn hay hết
+              if (!daXuLy) ...[
+                const SizedBox(height: 12),
+                const Text('Sự cố này còn không?',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _xacNhan(s, 'still'),
+                        icon: const Icon(Icons.report_problem, size: 18),
+                        label: Text('Vẫn còn (${s['still_count'] ?? 0})'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _xacNhan(s, 'gone'),
+                        icon: const Icon(Icons.check_circle_outline, size: 18),
+                        label: Text('Đã hết (${s['gone_count'] ?? 0})'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               if (diaChi.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Row(

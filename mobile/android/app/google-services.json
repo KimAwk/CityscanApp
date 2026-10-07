@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1065630661772",
+    "project_id": "cityscan-7e553",
+    "storage_bucket": "cityscan-7e553.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1065630661772:android:9ff84ab83b67b61032cfa9",
+        "android_client_info": {
+          "package_name": "com.example.mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAIJFETNM2CM0Hcfso-BbAQTNb7KEQyCpI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

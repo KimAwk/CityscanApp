@@ -35,6 +35,17 @@ const incidentSchema = new mongoose.Schema({
   reporter_ids: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
 
   last_reported_at: { type: Date, default: Date.now },
+  
+  // [PHIÊN 8] Người dân xác nhận sự cố còn hay hết (mỗi người 1 phiếu, đổi ý được)
+  votes: [{
+    _id: false,
+    user_id: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    value: { type: String, enum: ['still', 'gone'] },
+    at: { type: Date, default: Date.now }
+  }],
+  still_count: { type: Number, default: 0 },
+  gone_count: { type: Number, default: 0 },
+  last_confirmed_at: { type: Date, default: null }, // lần gần nhất có người bấm "Vẫn còn"
   reject_reason: { type: String, default: null },
     // [PHIÊN 5] Admin nào duyệt/từ chối, lúc nào
   reviewed_by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },

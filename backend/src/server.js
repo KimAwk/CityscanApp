@@ -7,6 +7,8 @@ const categoryRoutes = require('./routes/categoryRoutes');
 const reportRoutes = require('./routes/reportRoutes');
 const incidentRoutes = require('./routes/incidentRoutes');
 const userRoutes = require('./routes/userRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
+
 
 // Thiếu JWT_SECRET thì token ký/kiểm tra sai hết, dừng luôn cho dễ phát hiện
 if (!process.env.JWT_SECRET) {
@@ -34,6 +36,9 @@ app.use('/api/categories', categoryRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/incidents', incidentRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/notifications', notificationRoutes);
+require('./services/pushService').khoiDong(); // [PHIÊN 7B] kiểm tra Firebase khi khởi động
+require('./services/expiryService').batDauHenGio(); // [PHIÊN 8] ngập tự hết hạn
 
 // Bắt lỗi chung (vd: ảnh quá 5MB, không phải file ảnh) để trả JSON thay vì trang lỗi HTML
 app.use((err, req, res, next) => {

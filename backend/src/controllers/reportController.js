@@ -1,10 +1,24 @@
 const fs = require('fs');
+const crypto = require('crypto');
 const Report = require('../models/Report');
 const Incident = require('../models/Incident');
 const { analyzeImage, tinhDiemTinCay } = require('../services/aiService');
 const { ganHoacTaoMoi, goNguoiBao, tinhLaiMucAI } = require('../services/incidentService');
 const { coCauHoi, cauTraLoiHopLe, goiYMucDo } = require('../services/severityService');
+const { baoBiTuChoi } = require('../services/notificationService');
 
+// [PHIÊN 8] Chống spam: tối đa 5 báo cáo trong 10 phút cho mỗi tài khoản
+const GIOI_HAN_SO_BAO = 5;
+const GIOI_HAN_PHUT = 10;
+
+// [PHIÊN 8] "Dấu vân tay" của file ảnh (SHA-256): 2 file giống hệt nhau thì ra cùng 1 chuỗi
+const bamAnh = (duongDan) => new Promise((xong, loi) => {
+  const hash = crypto.createHash('sha256');
+  fs.createReadStream(duongDan)
+    .on('data', (manh) => hash.update(manh))
+    .on('end', () => xong(hash.digest('hex')))
+    .on('error', loi);
+});
 // Xóa ảnh vừa upload khi không lưu report (báo trùng, thiếu dữ liệu, lỗi)
 const xoaAnhDaUpload = (files) => {
   (files || []).forEach(file => fs.unlink(file.path, () => {}));
@@ -32,6 +46,26 @@ exports.createReport = async (req, res) => {
       return res.status(400).json({ message: 'Câu trả lời không hợp lệ với loại sự cố này' });
     }
 
+        // [PHIÊN 8] Chống spam 1: gửi quá nhiều trong thời gian ngắn
+    const soBaoGanDay = await Report.countDocuments({
+      user_id,
+      created_at: { $gte: new Date(Date.now() - GIOI_HAN_PHUT * 60 * 1000) }
+    });
+    if (soBaoGanDay >= GIOI_HAN_SO_BAO) {
+      xoaAnhDaUpload(req.files);
+      return res.status(429).json({
+        message: `Bạn đã gửi ${GIOI_HAN_SO_BAO} báo cáo trong ${GIOI_HAN_PHUT} phút. Vui lòng thử lại sau`
+      });
+    }
+
+    // [PHIÊN 8] Chống spam 2: ảnh giống hệt ảnh đã từng gửi
+    const imageHash = req.files && req.files[0] ? await bamAnh(req.files[0].path) : null;
+    if (imageHash && await Report.exists({ image_hash: imageHash })) {
+      xoaAnhDaUpload(req.files);
+      return res.status(409).json({
+        message: 'Ảnh này đã được gửi trước đó. Vui lòng chụp ảnh mới tại hiện trường'
+      });
+    }
     // [PHIÊN 3] Gộp vào sự cố cùng loại ở gần, hoặc tạo sự cố mới
     let ketQuaGop;
     try {
@@ -62,7 +96,8 @@ exports.createReport = async (req, res) => {
         images: imagePaths,
         status: 'pending_ai',
         incident_id: incident._id,
-        user_answer: answer
+        user_answer: answer,
+        image_hash: imageHash // [PHIÊN 8]
       });
     } catch (loi) {
       // Lưu report thất bại thì trả lại lượt báo đã cộng ở trên
@@ -162,6 +197,8 @@ exports.getMapReports = async (req, res) => {
         severity: i.severity, // [PHIÊN 5] mức admin chốt, Phiên 6 dùng để tô màu pin
         ai_severity: i.ai_severity, // [PHIÊN 6] dùng khi sự cố cũ chưa có mức chốt
         address_text: r?.address_text || '',
+        still_count: i.still_count || 0, // [PHIÊN 8]
+        gone_count: i.gone_count || 0,
         priority_score: null,
         image_url: r?.images?.[0] || null,
         description: r?.description || ''
@@ -242,7 +279,9 @@ exports.rejectReport = async (req, res) => {
       await goNguoiBao(report.incident_id, report.user_id);
       await tinhLaiMucAI(report.incident_id); // bỏ report này ra khi tính mức
     }
-
+    
+    // [PHIÊN 7] Báo cho người gửi kèm lý do
+    await baoBiTuChoi([report.user_id], report.category_code, reason, report.incident_id);
     res.json({ message: 'Đã loại báo cáo', report });
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
