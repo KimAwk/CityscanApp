@@ -37,3 +37,5 @@ firebase-service-account.json
 
 # File thống kê xuất ra (tạo lại được bằng node src/reportStats.js)
 stats-output/
+
+test-images/
