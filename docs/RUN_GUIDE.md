@@ -1,0 +1,26 @@
+# CityScan – Thứ tự chạy
+
+Chạy đúng thứ tự 1 → 4, mỗi bước 1 terminal riêng.
+
+## 1. AI service
+```
+cd ai-service
+python app.py
+```
+
+## 2. Backend
+```
+cd backend
+npm run dev
+```
+
+## 3. App
+```powershell
+cd mobile
+flutter run
+```
+
+---
+
+**Sau khi `git pull`:** chạy `npm install` (trong `backend`) và `flutter pub get` (trong `mobile`) trước bước 1.
+
