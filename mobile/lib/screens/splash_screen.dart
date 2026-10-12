@@ -44,8 +44,12 @@ class _SplashScreenState extends State<SplashScreen> {
           await AppNavigator.logout();
         }
       } else {
+        // [PHIÊN 13D] Tài khoản bị khóa thì hiện lý do khóa, còn lại là hết phiên đăng nhập
+        final lyDo = (result['message'] ?? '').toString();
         await AppNavigator.logout(
-            message: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại');
+            message: lyDo.startsWith('Tài khoản đã bị khóa')
+                ? lyDo
+                : 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại');
       }
     } catch (e) {
       // Bất kỳ lỗi nào cũng phải hiện ra, không để màn hình quay mãi

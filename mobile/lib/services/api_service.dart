@@ -33,6 +33,13 @@ class ApiService {
     if (response.statusCode == 401) {
       AppNavigator.logout(message: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại');
     }
+    // [PHIÊN 13D] Bị admin khóa tài khoản trong lúc đang dùng -> đăng xuất kèm lý do
+    if (response.statusCode == 403) {
+      final data = _decode(response);
+      if (data is Map && data['code'] == 'ACCOUNT_LOCKED') {
+        AppNavigator.logout(message: _message(data, 'Tài khoản của bạn đã bị khóa'));
+      }
+    }
   }
 
   static String _message(dynamic data, String macDinh) {
@@ -102,7 +109,8 @@ class ApiService {
         await AuthStorage.saveUser(user);
         return {'success': true, 'user': user};
       }
-      return {'success': false, 'offline': false};
+      // [PHIÊN 13D] Bị khóa thì trả kèm lý do để màn khởi động hiện ra
+      return {'success': false, 'offline': false, 'message': _message(_decode(response), '')};
     } catch (_) {
       return {'success': false, 'offline': true};
     }
@@ -444,5 +452,42 @@ class ApiService {
   // Xóa ảnh đại diện
   static Future<Map<String, dynamic>> deleteAvatar() =>
       _guiHoSo('DELETE', '/avatar', null, 'Xóa ảnh thất bại');
+  
+  
+  // [PHIÊN 13] Số liệu tổng quan cho admin. null = lỗi
+  static Future<Map<String, dynamic>?> getAdminStats() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/incidents/admin/stats'), headers: await _headers())
+          .timeout(_timeout);
+      _checkAuth(response);
+      if (response.statusCode == 200) {
+        return Map<String, dynamic>.from(_decode(response));
+      }
+    } catch (_) {}
+    return null;
+  }
+  
+  // [PHIÊN 13D] Khóa / mở khóa tài khoản (admin). Trả về { success, message }
+  static Future<Map<String, dynamic>> setUserLock(
+      String userId, bool locked, String reason) async {
+    try {
+      final response = await http
+          .patch(
+            Uri.parse('$baseUrl/users/$userId/lock'),
+            headers: await _headers(),
+            body: jsonEncode({'locked': locked, 'reason': reason}),
+          )
+          .timeout(_timeout);
+      _checkAuth(response);
+      final data = _decode(response);
+      return {
+        'success': response.statusCode == 200,
+        'message': _message(data, 'Thao tác thất bại'),
+      };
+    } catch (_) {
+      return {'success': false, 'message': _loiKetNoi};
+    }
+  }
 }
 

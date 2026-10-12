@@ -11,6 +11,7 @@ router.use(verifyToken, requireAdmin);
 
 
 router.get('/admin', incidentController.getAdminIncidents);
+router.get('/admin/stats', incidentController.getAdminStats); // [PHIÊN 13] PHẢI đặt trước /admin/:id
 router.get('/admin/:id', incidentController.getIncidentDetail);
 router.post('/admin/:id/approve', incidentController.approveIncident);
 router.post('/admin/:id/reject', incidentController.rejectIncident);

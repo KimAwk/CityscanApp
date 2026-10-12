@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'services/auth_storage.dart';
 import 'screens/login_screen.dart';
-import 'screens/home_screen.dart'; // [PHIÊN 10] user vào màn khung có thanh tab// [PHIÊN 10] user vào màn khung có thanh tab
-import 'screens/admin_screen.dart';
+import 'screens/home_screen.dart';       // [PHIÊN 10] user vào màn khung có thanh tab
+import 'screens/admin_home_screen.dart'; // [PHIÊN 13] admin vào màn khung có thanh tab
 
 // Điều hướng chung cho cả app: vào màn chính theo quyền, đăng xuất
 class AppNavigator {
@@ -12,9 +12,8 @@ class AppNavigator {
   // Mở màn chính theo quyền và xóa các màn trước đó
   // (bấm Back sẽ không quay lại màn đăng nhập/đăng ký)
   static void openHome(Map<String, dynamic> user) {
-    // [PHIÊN 10] Admin giữ nguyên màn duyệt, user vào màn khung có 5 tab
     final Widget home =
-        user['role'] == 'admin' ? const AdminScreen() : const HomeScreen();
+        user['role'] == 'admin' ? const AdminHomeScreen() : const HomeScreen();
     navigatorKey.currentState?.pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => home),
       (route) => false,

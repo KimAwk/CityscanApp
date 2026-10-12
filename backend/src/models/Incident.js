@@ -50,7 +50,9 @@ const incidentSchema = new mongoose.Schema({
     // [PHIÊN 5] Admin nào duyệt/từ chối, lúc nào
   reviewed_by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   reviewed_at: { type: Date, default: null },
-  resolved_at: { type: Date, default: null }
+  resolved_at: { type: Date, default: null },
+  // [PHIÊN 13E] Ai đóng sự cố. null = tự đóng do nhiều người dân xác nhận "Đã hết"
+  resolved_by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null }
 }, {
   timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' }
 });

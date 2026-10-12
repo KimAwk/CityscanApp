@@ -39,7 +39,11 @@ const userSchema = new mongoose.Schema({
   },
   home_address_text: { type: String, default: '' },
   home_alert_radius: { type: Number, enum: [1000, 2000, 5000], default: 1000 }, // mét
-  avatar_url: { type: String, default: '' }, // [PHIÊN 12] VD: /uploads/avatars/abc_123.jpg // mét
+  avatar_url: { type: String, default: '' }, // [PHIÊN 12] VD: /uploads/avatars/abc_123.jpg
+  // [PHIÊN 13D] Khóa tài khoản spam
+  is_locked: { type: Boolean, default: false },
+  locked_reason: { type: String, default: '' },
+  locked_at: { type: Date, default: null },
   created_at: {
     type: Date,
     default: Date.now

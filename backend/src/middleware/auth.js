@@ -19,6 +19,16 @@ exports.verifyToken = async (req, res, next) => {
       return res.status(401).json({ message: 'Tài khoản không tồn tại' });
     }
 
+    // [PHIÊN 13D] Bị khóa trong lúc đang dùng: chặn MỌI API ngay lập tức.
+    // Vì user được lấy mới từ DB mỗi lần (xem chú thích trên) nên khóa có hiệu lực tức thì,
+    // không cần chờ token hết hạn
+    if (user.is_locked) {
+      return res.status(403).json({
+        code: 'ACCOUNT_LOCKED',
+        message: `Tài khoản đã bị khóa${user.locked_reason ? `: ${user.locked_reason}` : ''}`
+      });
+    }
+
     req.user = user;
     next();
   } catch (error) {

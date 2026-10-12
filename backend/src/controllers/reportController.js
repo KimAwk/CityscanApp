@@ -162,7 +162,7 @@ exports.createReport = async (req, res) => {
 exports.getMapReports = async (req, res) => {
   try {
         // [PHIÊN 5] Hiện sự cố đã duyệt + sự cố vừa xử lý xong trong 3 ngày gần đây
-    const BA_NGAY = 3 * 24 * 60 * 60 * 1000;
+    const BA_NGAY = 24 * 60 * 60 * 1000 // [PHIÊN 13E] sự cố đã xử lý hiện thêm 24 giờ rồi ẩn (trước là 3 ngày)
     const incidents = await Incident.find({
       $or: [
         { status: 'approved' },

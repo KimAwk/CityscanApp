@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import '../app_constants.dart';
 import '../config.dart';
 import '../services/api_service.dart';
 import '../widgets/severity_chip.dart';
 
 // Chi tiết 1 sự cố cho admin: xem tất cả báo cáo, chốt loại + mức, từ chối, đã xử lý
+// [PHIÊN 13C] Thêm: địa chỉ, bản đồ nhỏ, so sánh Người gửi / AI / Admin, dòng thời gian
 class IncidentDetailScreen extends StatefulWidget {
   final String incidentId;
 
@@ -29,6 +32,14 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     'resolved': 'Đã xử lý',
     'rejected': 'Đã từ chối',
     'expired': 'Hết hạn',
+  };
+
+  static const Map<String, Color> _mauTrangThai = {
+    'pending_review': Colors.orange,
+    'approved': Colors.blue,
+    'resolved': Colors.green,
+    'rejected': Colors.red,
+    'expired': Colors.grey,
   };
 
   static const Map<String, String> _trangThaiReport = {
@@ -115,8 +126,10 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Đánh dấu đã xử lý?'),
-        content: const Text(
-            'Pin trên bản đồ sẽ chuyển sang "Đã xử lý" và tự ẩn sau 3 ngày.'),
+        content: Text(
+            'Tất cả ${_reports.where((r) => r['status'] != 'rejected').length} báo cáo '
+            'trong sự cố này sẽ cùng chuyển sang "Đã xử lý" và người gửi nhận được thông báo.\n\n'
+            'Pin trên bản đồ chuyển sang "Đã xử lý" và tự ẩn sau 24 giờ.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -175,14 +188,17 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     );
   }
 
-  // ISO -> "HH:mm dd/MM/yyyy" theo giờ máy
-  String _thoiGian(dynamic iso) {
-    if (iso == null) return '';
-    final t = DateTime.tryParse(iso.toString())?.toLocal();
+  DateTime? _docGio(dynamic iso) =>
+      iso == null ? null : DateTime.tryParse(iso.toString())?.toLocal();
+
+  // DateTime -> "HH:mm dd/MM/yyyy"
+  String _gio(DateTime? t) {
     if (t == null) return '';
     String hai(int n) => n.toString().padLeft(2, '0');
     return '${hai(t.hour)}:${hai(t.minute)} ${hai(t.day)}/${hai(t.month)}/${t.year}';
   }
+
+  String _thoiGian(dynamic iso) => _gio(_docGio(iso));
 
   // 1 dòng "Nhãn: giá trị", nhãn in đậm
   Widget _dong(String nhan, dynamic giaTri) => Padding(
@@ -195,8 +211,33 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
         ])),
       );
 
+  // Nhãn nhỏ bo tròn: biểu tượng + chữ
+  Widget _nhanNho(IconData icon, String chu, {Color mau = Colors.black54}) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: mau.withAlpha(25),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: mau),
+            const SizedBox(width: 4),
+            Text(chu, style: TextStyle(fontSize: 12, color: mau, fontWeight: FontWeight.w600)),
+          ],
+        ),
+      );
+
   bool get _coTheDuyet =>
       _suCo != null && ['pending_review', 'approved'].contains(_suCo!['status']);
+
+  // Báo cáo gốc: báo cáo đầu tiên chưa bị loại (dùng để so sánh Người gửi / AI)
+  dynamic get _baoCaoGoc {
+    for (final r in _reports) {
+      if (r['status'] != 'rejected') return r;
+    }
+    return _reports.isNotEmpty ? _reports.first : null;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -214,10 +255,11 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                   padding: const EdgeInsets.all(12),
                   children: [
                     _phanTongQuan(),
-                    const SizedBox(height: 12),
+                    _banDoNho(),
+                    _soSanh(),
                     if (_coTheDuyet) _phanDuyet(),
                     if (_suCo!['status'] == 'approved') ...[
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 4),
                       SizedBox(
                         width: double.infinity,
                         child: ElevatedButton.icon(
@@ -227,7 +269,9 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                         ),
                       ),
                     ],
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 8),
+                    _dongThoiGian(),
+                    const SizedBox(height: 12),
                     Text(
                       'Các báo cáo (${_reports.length})',
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
@@ -239,9 +283,12 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     );
   }
 
-  // Thông tin chung của sự cố
+  // ---------- 1. Thông tin chung ----------
   Widget _phanTongQuan() {
     final s = _suCo!;
+    final String diaChi = s['address_text'] ?? '';
+    final mauTT = _mauTrangThai[s['status']] ?? Colors.grey;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -250,6 +297,8 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
           children: [
             Row(
               children: [
+                Icon(kCategoryIcons[s['category_code']] ?? Icons.report),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     kCategoryNames[s['category_code']] ?? s['category_code'],
@@ -259,27 +308,225 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                 SeverityChip(severity: s['severity'], aiSeverity: s['ai_severity']),
               ],
             ),
-            const SizedBox(height: 6),
-            _dong('Trạng thái', _trangThaiSuCo[s['status']] ?? s['status']),
-            _dong('Số người báo', s['report_count']),
-                        _dong('Người dân xác nhận',
-                'Vẫn còn ${s['still_count'] ?? 0} · Đã hết ${s['gone_count'] ?? 0}'),
-            _dong('Tạo lúc', _thoiGian(s['created_at'])),
-            Text(
-              '${(s['latitude'] as num).toStringAsFixed(6)}, '
-              '${(s['longitude'] as num).toStringAsFixed(6)}',
-              style: const TextStyle(color: Colors.grey, fontSize: 12),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                _nhanNho(Icons.circle, _trangThaiSuCo[s['status']] ?? s['status'], mau: mauTT),
+                _nhanNho(Icons.people_outline, '${s['report_count']} người báo'),
+                _nhanNho(Icons.report_problem_outlined, 'Vẫn còn ${s['still_count'] ?? 0}'),
+                _nhanNho(Icons.check_circle_outline, 'Đã hết ${s['gone_count'] ?? 0}'),
+              ],
             ),
+            if (diaChi.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.location_on, size: 18, color: Colors.red),
+                  const SizedBox(width: 4),
+                  Expanded(child: Text(diaChi)),
+                ],
+              ),
+            ],
             if (s['reject_reason'] != null)
-              Text('Lý do từ chối: ${s['reject_reason']}',
-                  style: const TextStyle(color: Colors.red)),
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('Lý do từ chối: ${s['reject_reason']}',
+                    style: const TextStyle(color: Colors.red)),
+              ),
           ],
         ),
       ),
     );
   }
 
-  // Khung chốt loại + mức và 2 nút Từ chối / Duyệt
+  // ---------- 2. Bản đồ nhỏ vị trí sự cố ----------
+  Widget _banDoNho() {
+    final s = _suCo!;
+    final diem = LatLng((s['latitude'] as num).toDouble(), (s['longitude'] as num).toDouble());
+    final mau = kSeverityColors[s['severity'] ?? s['ai_severity']] ?? Colors.blueGrey;
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          SizedBox(
+            height: 170,
+            child: FlutterMap(
+              options: MapOptions(
+                initialCenter: diem,
+                initialZoom: 16,
+                // Bản đồ tĩnh: không kéo được, để cuộn trang không bị vướng
+                interactionOptions: const InteractionOptions(flags: InteractiveFlag.none),
+              ),
+              children: [
+                TileLayer(
+                  urlTemplate: 'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
+                  subdomains: const ['a', 'b', 'c'],
+                  userAgentPackageName: 'vn.edu.vlu.cityscan',
+                  // [PHIÊN 13E] Server Pháp lỗi thì lấy ô ảnh từ server OSM chính
+                  fallbackUrl: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  errorTileCallback: (tile, loi, _) =>
+                      debugPrint('Lỗi tải ô bản đồ ${tile.coordinates}: $loi'),
+                ),
+                MarkerLayer(
+                  markers: [
+                    Marker(
+                      point: diem,
+                      width: 40,
+                      height: 40,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: mau,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                          boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)],
+                        ),
+                        child: Icon(kCategoryIcons[s['category_code']] ?? Icons.report,
+                            color: Colors.white, size: 20),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Text(
+              '${diem.latitude.toStringAsFixed(6)}, ${diem.longitude.toStringAsFixed(6)}',
+              style: const TextStyle(color: Colors.grey, fontSize: 12),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------- 3. So sánh đánh giá: Người gửi / AI / Admin ----------
+  Widget _cot(String tieuDe, IconData icon, List<Widget> noiDung) => Expanded(
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: Colors.grey.shade100,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, size: 16, color: Colors.blue),
+                  const SizedBox(width: 4),
+                  Text(tieuDe, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              ...noiDung,
+            ],
+          ),
+        ),
+      );
+
+  Widget _chuNho(String nhan, String giaTri) => Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(nhan, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+            Text(giaTri, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          ],
+        ),
+      );
+
+  Widget _soSanh() {
+    final s = _suCo!;
+    final goc = _baoCaoGoc;
+    if (goc == null) return const SizedBox.shrink();
+
+    final aiDaCham = goc['ai_confidence_score'] != null;
+    final aiLoai = aiDaCham
+        ? (kCategoryNames[goc['ai_predicted_category']] ?? 'Không thấy sự cố')
+        : 'Chưa chấm';
+    final aiTinCay = aiDaCham
+        ? '${((goc['ai_confidence_score'] as num) * 100).toStringAsFixed(0)}%'
+        : '—';
+    final daDuyet = s['status'] != 'pending_review';
+    // AI nhận ra loại khác với loại người gửi khai báo -> admin cần xem kỹ ảnh
+    final khacLoai = aiDaCham && goc['ai_predicted_category'] != goc['category_code'];
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('So sánh đánh giá',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            const Text('Theo báo cáo đầu tiên của sự cố',
+                style: TextStyle(fontSize: 12, color: Colors.grey)),
+            const SizedBox(height: 10),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _cot('Người gửi', Icons.person_outline, [
+                    _chuNho('Khai báo loại',
+                        kCategoryNames[goc['category_code']] ?? (goc['category_code'] ?? '—')),
+                    _chuNho('Trả lời', kAnswerNames[goc['user_answer']] ?? '—'),
+                  ]),
+                  const SizedBox(width: 6),
+                  _cot('AI', Icons.smart_toy_outlined, [
+                    _chuNho('Nhận ra', aiLoai),
+                    _chuNho('Độ tin cậy', aiTinCay),
+                    const Text('Mức gợi ý', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                    const SizedBox(height: 2),
+                    SeverityChip(aiSeverity: s['ai_severity']),
+                  ]),
+                  const SizedBox(width: 6),
+                  _cot('Admin', Icons.verified_user_outlined, [
+                    _chuNho('Chốt loại',
+                        daDuyet ? (kCategoryNames[s['category_code']] ?? '—') : 'Chưa duyệt'),
+                    const Text('Chốt mức', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                    const SizedBox(height: 2),
+                    s['severity'] != null
+                        ? SeverityChip(severity: s['severity'])
+                        : const Text('Chưa chốt',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  ]),
+                ],
+              ),
+            ),
+            if (khacLoai)
+              Container(
+                margin: const EdgeInsets.only(top: 10),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.amber.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 20),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'AI nhận ra loại khác với loại người gửi khai báo. Hãy xem kỹ ảnh trước khi duyệt.',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------- 4. Khung chốt loại + mức và 2 nút Từ chối / Duyệt ----------
   Widget _phanDuyet() {
     final daDuyet = _suCo!['status'] == 'approved';
     final aiGoiY = kSeverityNames[_suCo!['ai_severity']];
@@ -325,14 +572,18 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
             const SizedBox(height: 12),
             Row(
               children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: _dangGui ? null : _tuChoiSuCo,
-                    style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
-                    child: const Text('Từ chối sự cố'),
+                // [PHIÊN 13E] Sự cố đã duyệt (đang chờ xử lý) thì không từ chối nữa,
+                // chỉ cập nhật mức/loại hoặc đánh dấu đã xử lý
+                if (!daDuyet) ...[
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _dangGui ? null : _tuChoiSuCo,
+                      style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
+                      child: const Text('Từ chối sự cố'),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
+                  const SizedBox(width: 8),
+                ],
                 Expanded(
                   child: ElevatedButton(
                     onPressed: _dangGui ? null : _duyet,
@@ -351,7 +602,116 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     );
   }
 
-  // 1 báo cáo trong sự cố: người gửi, ảnh, câu trả lời, kết quả AI
+  // ---------- 5. Dòng thời gian xử lý sự cố ----------
+  Widget _dongThoiGian() {
+    final s = _suCo!;
+    final suKien = <_SuKien>[];
+
+    // Mỗi báo cáo là 1 mốc
+    for (var i = 0; i < _reports.length; i++) {
+      final r = _reports[i];
+      final t = _docGio(r['created_at']);
+      if (t == null) continue;
+      final biLoai = r['status'] == 'rejected';
+      suKien.add(_SuKien(
+        t,
+        Icons.add_a_photo,
+        biLoai ? Colors.grey : Colors.blue,
+        i == 0 ? 'Báo cáo đầu tiên' : 'Có thêm người báo',
+        'bởi ${r['user']}${biLoai ? ' · báo cáo đã bị loại' : ''}',
+      ));
+    }
+
+    // Admin duyệt hoặc từ chối
+    final tDuyet = _docGio(s['reviewed_at']);
+    if (tDuyet != null) {
+      final nguoi = s['reviewed_by_name'] ?? 'admin';
+      if (s['status'] == 'rejected') {
+        suKien.add(_SuKien(tDuyet, Icons.cancel, Colors.red, 'Bị từ chối',
+            'bởi $nguoi · ${s['reject_reason'] ?? ''}'));
+      } else {
+        suKien.add(_SuKien(tDuyet, Icons.verified, Colors.green, 'Admin duyệt',
+            'bởi $nguoi · mức ${kSeverityNames[s['severity']] ?? '—'}'));
+      }
+    }
+
+    // Người dân xác nhận "Vẫn còn" gần nhất
+    final tXacNhan = _docGio(s['last_confirmed_at']);
+    if (tXacNhan != null) {
+      suKien.add(_SuKien(tXacNhan, Icons.how_to_vote, Colors.orange,
+          'Người dân xác nhận "Vẫn còn"', 'Tổng ${s['still_count'] ?? 0} phiếu'));
+    }
+
+    // Đã xử lý
+    final tXuLy = _docGio(s['resolved_at']);
+    if (tXuLy != null) {
+      suKien.add(_SuKien(tXuLy, Icons.task_alt, Colors.green, 'Đã xử lý',
+          s['resolved_by_name'] != null
+              ? 'bởi ${s['resolved_by_name']}'
+              : 'Tự đóng: nhiều người dân xác nhận "Đã hết"'));
+    }
+
+    suKien.sort((a, b) => a.thoiDiem.compareTo(b.thoiDiem));
+    if (suKien.isEmpty) return const SizedBox.shrink();
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Dòng thời gian',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            const SizedBox(height: 12),
+            ...List.generate(suKien.length, (i) {
+              final e = suKien[i];
+              final cuoi = i == suKien.length - 1;
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Chấm tròn + đường nối xuống mốc tiếp theo
+                    SizedBox(
+                      width: 28,
+                      child: Column(
+                        children: [
+                          CircleAvatar(
+                            radius: 13,
+                            backgroundColor: e.mau.withAlpha(30),
+                            child: Icon(e.icon, size: 15, color: e.mau),
+                          ),
+                          if (!cuoi)
+                            Expanded(child: Container(width: 2, color: Colors.grey.shade300)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(bottom: cuoi ? 0 : 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(e.tieuDe, style: const TextStyle(fontWeight: FontWeight.w600)),
+                            Text(_gio(e.thoiDiem),
+                                style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                            if (e.chiTiet != null && e.chiTiet!.isNotEmpty)
+                              Text(e.chiTiet!, style: const TextStyle(fontSize: 12)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------- 6. 1 báo cáo trong sự cố: người gửi, ảnh, câu trả lời, kết quả AI ----------
   Widget _theReport(dynamic r) {
     final List<dynamic> anh = r['images'] ?? [];
     final choDuyet = r['status'] == 'pending_ai' || r['status'] == 'pending_review';
@@ -373,11 +733,18 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                   child: Text(r['user'] ?? '',
                       style: const TextStyle(fontWeight: FontWeight.bold)),
                 ),
+                // [PHIÊN 13E] Sự cố đã xử lý thì mọi báo cáo (trừ báo cáo bị loại) hiện "Đã xử lý"
                 Text(
-                  _trangThaiReport[r['status']] ?? r['status'],
+                  (_suCo!['status'] == 'resolved' && !biLoai)
+                      ? 'Đã xử lý'
+                      : (_trangThaiReport[r['status']] ?? r['status']),
                   style: TextStyle(
                     fontSize: 12,
-                    color: biLoai ? Colors.red : Colors.grey.shade700,
+                    color: biLoai
+                        ? Colors.red
+                        : _suCo!['status'] == 'resolved'
+                            ? Colors.green
+                            : Colors.grey.shade700,
                   ),
                 ),
               ],
@@ -401,6 +768,14 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                           AppConfig.imageUrl(duongDan),
                           height: 160,
                           fit: BoxFit.cover,
+                          cacheHeight: 480, // ảnh gốc rất lớn, chỉ giải mã cỡ vừa khung
+                          loadingBuilder: (c, child, tienDo) => tienDo == null
+                              ? child
+                              : Container(
+                                  width: 120,
+                                  color: Colors.grey.shade200,
+                                  child: const Center(child: CircularProgressIndicator()),
+                                ),
                           errorBuilder: (c, e, st) => const SizedBox(
                             width: 120,
                             child: Center(child: Text('Không tải được ảnh')),
@@ -466,4 +841,14 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
       ),
     );
   }
+}
+
+// [PHIÊN 13C] 1 mốc trên dòng thời gian
+class _SuKien {
+  final DateTime thoiDiem;
+  final IconData icon;
+  final Color mau;
+  final String tieuDe;
+  final String? chiTiet;
+  const _SuKien(this.thoiDiem, this.icon, this.mau, this.tieuDe, this.chiTiet);
 }

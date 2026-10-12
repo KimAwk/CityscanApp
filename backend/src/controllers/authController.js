@@ -84,6 +84,15 @@ exports.login = async (req, res) => {
       return res.status(400).json({ message: 'Sai tên đăng nhập hoặc mật khẩu' });
     }
 
+    // [PHIÊN 13D] Tài khoản bị khóa thì không cho đăng nhập.
+    // Kiểm tra SAU mật khẩu: người lạ đoán tên đăng nhập không biết được tài khoản nào bị khóa
+    if (user.is_locked) {
+      return res.status(403).json({
+        code: 'ACCOUNT_LOCKED',
+        message: `Tài khoản đã bị khóa${user.locked_reason ? `: ${user.locked_reason}` : ''}`
+      });
+    }
+
     res.json({
       token: taoToken(user._id),
       user: thongTinUser(user)

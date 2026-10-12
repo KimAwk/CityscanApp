@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Incident = require('../models/Incident');
 const Report = require('../models/Report');
+const User = require('../models/User'); // [PHIÊN 13] đếm người dùng cho trang tổng quan
 const {
   baoDaDuyet,
   baoBiTuChoi,
@@ -78,7 +79,8 @@ exports.getAdminIncidents = async (req, res) => {
         address_text: r?.address_text || '',
         latitude: i.location.coordinates[1],
         longitude: i.location.coordinates[0],
-        created_at: i.created_at
+        created_at: i.created_at,
+        reviewed_at: i.reviewed_at // [PHIÊN 13B] tính "đã chờ xử lý bao lâu"
       };
     }));
   } catch (error) {
@@ -87,18 +89,25 @@ exports.getAdminIncidents = async (req, res) => {
 };
 
 // CHI TIẾT 1 SỰ CỐ: thông tin sự cố + tất cả report bên trong
+// [PHIÊN 13C] Thêm địa chỉ, phiếu "Vẫn còn/Đã hết", ai duyệt + lúc nào, lúc xử lý (để vẽ dòng thời gian)
 exports.getIncidentDetail = async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(400).json({ message: 'Mã sự cố không hợp lệ' });
     }
-    const suCo = await Incident.findById(req.params.id).lean();
+    const suCo = await Incident.findById(req.params.id)
+      .populate('reviewed_by', 'username full_name')
+      .populate('resolved_by', 'username full_name') // [PHIÊN 13E]
+      .lean();
     if (!suCo) return res.status(404).json({ message: 'Không tìm thấy sự cố' });
 
     const reports = await Report.find({ incident_id: suCo._id })
       .sort({ created_at: 1 })
       .populate('user_id', 'username full_name')
       .lean();
+
+    const tenNguoi = (u) => (u ? (u.full_name || u.username) : null);
+    const coDiaChi = reports.find(r => r.address_text);
 
     res.json({
       incident: {
@@ -108,17 +117,24 @@ exports.getIncidentDetail = async (req, res) => {
         severity: suCo.severity,
         ai_severity: suCo.ai_severity,
         report_count: suCo.report_count,
-        still_count: suCo.still_count || 0, // [PHIÊN 8]
-        gone_count: suCo.gone_count || 0,
         reject_reason: suCo.reject_reason,
         latitude: suCo.location.coordinates[1],
         longitude: suCo.location.coordinates[0],
-        created_at: suCo.created_at
+        address_text: coDiaChi ? coDiaChi.address_text : '',
+        still_count: suCo.still_count || 0,
+        gone_count: suCo.gone_count || 0,
+        created_at: suCo.created_at,
+        reviewed_at: suCo.reviewed_at,
+        reviewed_by_name: tenNguoi(suCo.reviewed_by),
+        resolved_at: suCo.resolved_at,
+        resolved_by_name: tenNguoi(suCo.resolved_by), // [PHIÊN 13E] null = người dân tự đóng
+        last_confirmed_at: suCo.last_confirmed_at
       },
       reports: reports.map(r => ({
         id: r._id,
         status: r.status,
-        user: r.user_id ? (r.user_id.full_name || r.user_id.username) : '(tài khoản đã xóa)',
+        user: tenNguoi(r.user_id) || '(tài khoản đã xóa)',
+        category_code: r.category_code, // loại người gửi khai báo
         description: r.description,
         address_text: r.address_text,
         images: r.images,
@@ -237,6 +253,26 @@ exports.rejectIncident = async (req, res) => {
   }
 };
 
+// [PHIÊN 13E] ĐÓNG SỰ CỐ "ĐÃ XỬ LÝ" và ĐỒNG BỘ mọi báo cáo bên trong.
+// Dùng chung cho 2 cách đóng: admin bấm "Đã xử lý", và người dân bấm "Đã hết" đủ ngưỡng.
+// 5 người cùng báo 1 chỗ = 1 sự cố -> chỉ cần đóng 1 lần là cả 5 báo cáo cùng thành "Đã xử lý"
+const dongSuCoDaXuLy = async (suCo, nguoiDong) => {
+  suCo.status = 'resolved';
+  suCo.resolved_at = new Date();
+  suCo.resolved_by = nguoiDong || null;
+  await suCo.save();
+
+  // Báo cáo còn đang chờ duyệt: sự cố đã có thật và đã xử lý xong -> coi như được duyệt luôn.
+  // App hiện "Đã xử lý" cho mọi báo cáo đã duyệt của sự cố đã đóng
+  const kq = await Report.updateMany(
+    { incident_id: suCo._id, status: { $in: REPORT_CHO_DUYET } },
+    { status: 'confirmed', reviewed_by: nguoiDong || null }
+  );
+
+  await baoDaXuLy(suCo); // báo cho TẤT CẢ người đã báo sự cố này
+  return kq.modifiedCount;
+};
+
 // ĐÁNH DẤU ĐÃ XỬ LÝ (chỉ sự cố đã duyệt)
 exports.resolveIncident = async (req, res) => {
   try {
@@ -246,13 +282,13 @@ exports.resolveIncident = async (req, res) => {
       return res.status(400).json({ message: 'Chỉ sự cố đã duyệt mới đánh dấu đã xử lý được' });
     }
 
-    suCo.status = 'resolved';
-    suCo.resolved_at = new Date();
-    await suCo.save();
+    const soDongBo = await dongSuCoDaXuLy(suCo, req.user._id);
 
-        // [PHIÊN 7] Báo cho tất cả người đã báo sự cố này
-    await baoDaXuLy(suCo);
-    res.json({ message: 'Đã đánh dấu sự cố đã xử lý', incident: suCo });
+    res.json({
+      message: 'Đã đánh dấu sự cố đã xử lý' +
+        (soDongBo ? ` (đồng bộ thêm ${soDongBo} báo cáo đang chờ)` : ''),
+      incident: suCo
+    });
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }
@@ -289,16 +325,15 @@ exports.voteIncident = async (req, res) => {
 
     // Đủ nhiều người báo đã hết thì tự đóng.
     // Riêng mức Nguy hiểm phải để admin đóng, tránh vài tài khoản giả làm ẩn sự cố nguy hiểm
-    let tuDong = false;
-    if (suCo.gone_count >= NGUONG_DA_HET &&
-        suCo.gone_count > suCo.still_count &&
-        suCo.severity !== 'danger') {
-      suCo.status = 'resolved';
-      suCo.resolved_at = new Date();
-      tuDong = true;
+    const tuDong = suCo.gone_count >= NGUONG_DA_HET &&
+      suCo.gone_count > suCo.still_count &&
+      suCo.severity !== 'danger';
+    if (tuDong) {
+      // [PHIÊN 13E] Tự đóng + đồng bộ mọi báo cáo + báo cho tất cả người đã báo
+      await dongSuCoDaXuLy(suCo, null);
+    } else {
+      await suCo.save();
     }
-    await suCo.save();
-    if (tuDong) await baoDaXuLy(suCo);
 
     res.json({
       message: tuDong
@@ -307,6 +342,104 @@ exports.voteIncident = async (req, res) => {
       still_count: suCo.still_count,
       gone_count: suCo.gone_count,
       status: suCo.status
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+};
+
+// [PHIÊN 13] SỐ LIỆU TỔNG QUAN cho màn hình admin
+// [PHIÊN 13A+] Thêm: phân bố mức độ, tỉ lệ báo cáo bị từ chối, thời điểm lấy số liệu
+exports.getAdminStats = async (req, res) => {
+  try {
+    const SO_NGAY = 7;
+    const MOT_NGAY = 24 * 60 * 60 * 1000;
+    const dauHomNay = new Date();
+    dauHomNay.setHours(0, 0, 0, 0);
+    const tuNgay = new Date(dauHomNay.getTime() - (SO_NGAY - 1) * MOT_NGAY);
+
+    const [suCo, baoCaoCoAI, baoCao7Ngay, soNguoiDung, tongBaoCao, soDuyet, soTuChoi] =
+      await Promise.all([
+        Incident.find().select('status category_code severity ai_severity created_at reviewed_at').lean(),
+        Report.find({ status: 'confirmed', ai_confidence_score: { $ne: null } })
+          .select('incident_id ai_predicted_category').lean(),
+        Report.find({ created_at: { $gte: tuNgay } }).select('created_at').lean(),
+        User.countDocuments(),
+        Report.countDocuments(),
+        Report.countDocuments({ status: 'confirmed' }),
+        Report.countDocuments({ status: 'rejected' })
+      ]);
+
+    // 1. Đếm sự cố theo trạng thái
+    const dem = { pending_review: 0, approved: 0, resolved: 0, rejected: 0, expired: 0 };
+    suCo.forEach(s => { dem[s.status] = (dem[s.status] || 0) + 1; });
+    const dangMo = suCo.filter(s => ['pending_review', 'approved'].includes(s.status));
+
+    // 2. Sự cố đang mở theo loại
+    const theoLoai = { pothole: 0, flood: 0, landslide: 0, fallen_tree: 0, other: 0 };
+    dangMo.forEach(s => { theoLoai[s.category_code] = (theoLoai[s.category_code] || 0) + 1; });
+
+    // 3. [13A+] Sự cố đang mở theo mức độ: mức admin chốt, chưa chốt thì lấy mức AI gợi ý
+    const theoMuc = { danger: 0, high: 0, medium: 0, low: 0, none: 0 };
+    dangMo.forEach(s => { theoMuc[s.severity || s.ai_severity || 'none']++; });
+
+    // 4. Số báo cáo mỗi ngày trong 7 ngày gần nhất
+    const theoNgay = Array.from({ length: SO_NGAY }, (_, i) => {
+      const d = new Date(tuNgay.getTime() + i * MOT_NGAY);
+      return { label: `${d.getDate()}/${d.getMonth() + 1}`, count: 0 };
+    });
+    baoCao7Ngay.forEach(r => {
+      const i = Math.floor((new Date(r.created_at) - tuNgay) / MOT_NGAY);
+      if (i >= 0 && i < SO_NGAY) theoNgay[i].count++;
+    });
+
+    // 5. AI nhận đúng loại: so loại AI đoán với loại admin chốt (bỏ "Khác", AI không học loại này)
+    const loaiTheoSuCo = new Map(suCo.map(s => [String(s._id), s.category_code]));
+    let soXet = 0;
+    let soDung = 0;
+    baoCaoCoAI.forEach(r => {
+      const that = loaiTheoSuCo.get(String(r.incident_id));
+      if (!that || that === 'other') return;
+      soXet++;
+      if (r.ai_predicted_category === that) soDung++;
+    });
+
+    // 6. Mức AI gợi ý có khớp mức admin chốt không
+    const daChotMuc = suCo.filter(s => s.severity && s.ai_severity);
+    const soKhop = daChotMuc.filter(s => s.severity === s.ai_severity).length;
+
+    // 7. Thời gian duyệt: lấy TRUNG VỊ (không bị 1-2 sự cố để lâu kéo lệch như trung bình)
+    const thoiGian = suCo
+      .filter(s => s.reviewed_at && s.created_at)
+      .map(s => (new Date(s.reviewed_at) - new Date(s.created_at)) / 3600000)
+      .sort((a, b) => a - b);
+    const giua = Math.floor(thoiGian.length / 2);
+    const trungVi = thoiGian.length === 0 ? null
+      : thoiGian.length % 2 ? thoiGian[giua] : (thoiGian[giua - 1] + thoiGian[giua]) / 2;
+
+    // 8. [13A+] Chất lượng báo cáo: bao nhiêu % báo cáo đã xét bị từ chối
+    const daXet = soDuyet + soTuChoi;
+
+    res.json({
+      generated_at: new Date(),
+      incidents: { ...dem, danger_open: dangMo.filter(s => s.severity === 'danger').length },
+      users: soNguoiDung,
+      reports: tongBaoCao,
+      reports_last_7_days: theoNgay,
+      open_by_category: theoLoai,
+      open_by_severity: theoMuc,
+      quality: {
+        confirmed: soDuyet,
+        rejected: soTuChoi,
+        reject_rate: daXet ? soTuChoi / daXet : null
+      },
+      ai: {
+        category_accuracy: soXet ? soDung / soXet : null,
+        category_samples: soXet,
+        severity_agreement: daChotMuc.length ? soKhop / daChotMuc.length : null,
+        severity_samples: daChotMuc.length
+      },
+      median_review_hours: trungVi
     });
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });

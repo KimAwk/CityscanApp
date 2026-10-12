@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import '../app_navigator.dart';
+import '../config.dart';
 import '../services/api_service.dart';
 import '../services/auth_storage.dart';
 
 // Admin xem danh sách tài khoản và cấp / bỏ quyền admin
+// [PHIÊN 13D] Thêm: thống kê báo cáo từng người, nhãn "Nghi spam", khóa / mở khóa,
+//             tìm kiếm (gõ không dấu được) + lọc
 class AdminUsersScreen extends StatefulWidget {
   const AdminUsersScreen({super.key});
 
@@ -12,15 +15,40 @@ class AdminUsersScreen extends StatefulWidget {
 }
 
 class _AdminUsersScreenState extends State<AdminUsersScreen> {
+  // Nghi spam: bị từ chối ít nhất 3 báo cáo VÀ chiếm từ 50% số báo cáo đã được xét
+  static const int _nguongSoTuChoi = 3;
+  static const double _nguongTiLe = 0.5;
+  static const List<String> _lyDoGoiY = [
+    'Gửi ảnh rác nhiều lần',
+    'Báo cáo sai sự thật',
+    'Gửi spam liên tục',
+  ];
+  static const Map<String, String> _cacBoLoc = {
+    'tat_ca': 'Tất cả',
+    'admin': 'Admin',
+    'bi_khoa': 'Bị khóa',
+    'nghi_spam': 'Nghi spam',
+  };
+
   List<dynamic> _users = [];
   bool _loading = true;
   bool _loi = false;
   String? _myId;
 
+  final _timController = TextEditingController();
+  String _tuKhoa = '';
+  String _boLoc = 'tat_ca';
+
   @override
   void initState() {
     super.initState();
     _loadUsers();
+  }
+
+  @override
+  void dispose() {
+    _timController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadUsers() async {
@@ -39,6 +67,60 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     });
   }
 
+  void _bao(String noiDung) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(noiDung)));
+  }
+
+  int _so(dynamic x) => (x as num?)?.toInt() ?? 0;
+
+  String _ten(Map<String, dynamic> u) {
+    final ten = (u['full_name'] ?? '').toString();
+    return ten.isNotEmpty ? ten : (u['username'] ?? '').toString();
+  }
+
+  String _ngay(dynamic iso) {
+    final t = DateTime.tryParse(iso?.toString() ?? '')?.toLocal();
+    if (t == null) return '';
+    String hai(int n) => n.toString().padLeft(2, '0');
+    return '${hai(t.day)}/${hai(t.month)}/${t.year}';
+  }
+
+  bool _nghiSpam(Map<String, dynamic> u) =>
+      _so(u['report_rejected']) >= _nguongSoTuChoi &&
+      ((u['reject_rate'] ?? 0) as num) >= _nguongTiLe;
+
+  // Bỏ dấu tiếng Việt để gõ "cuong" vẫn tìm ra "Cường"
+  static String _boDau(String s) {
+    const nhom = {
+      'a': 'àáạảãâầấậẩẫăằắặẳẵ',
+      'e': 'èéẹẻẽêềếệểễ',
+      'i': 'ìíịỉĩ',
+      'o': 'òóọỏõôồốộổỗơờớợởỡ',
+      'u': 'ùúụủũưừứựửữ',
+      'y': 'ỳýỵỷỹ',
+      'd': 'đ',
+    };
+    var kq = s.toLowerCase();
+    nhom.forEach((goc, coDau) {
+      for (final c in coDau.split('')) {
+        kq = kq.replaceAll(c, goc);
+      }
+    });
+    return kq;
+  }
+
+  List<Map<String, dynamic>> get _dsLoc {
+    final tu = _boDau(_tuKhoa.trim());
+    return _users.map((u) => Map<String, dynamic>.from(u)).where((u) {
+      if (_boLoc == 'admin' && u['role'] != 'admin') return false;
+      if (_boLoc == 'bi_khoa' && u['is_locked'] != true) return false;
+      if (_boLoc == 'nghi_spam' && !_nghiSpam(u)) return false;
+      if (tu.isEmpty) return true;
+      return _boDau('${u['full_name'] ?? ''} ${u['username'] ?? ''}').contains(tu);
+    }).toList();
+  }
+
+  // ---------- Đổi quyền (giữ nguyên logic cũ) ----------
   Future<void> _doiQuyen(Map<String, dynamic> user) async {
     final laAdmin = user['role'] == 'admin';
     final laChinhMinh = user['_id'].toString() == _myId;
@@ -53,8 +135,8 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
           laChinhMinh
               ? 'Đây là tài khoản của bạn. Sau khi bỏ quyền, bạn sẽ không vào được màn quản trị nữa.'
               : laAdmin
-                  ? '${user['full_name']} (${user['username']}) sẽ trở thành tài khoản thường.'
-                  : '${user['full_name']} (${user['username']}) sẽ có toàn quyền duyệt sự cố và quản lý tài khoản.',
+                  ? '${_ten(user)} (${user['username']}) sẽ trở thành tài khoản thường.'
+                  : '${_ten(user)} (${user['username']}) sẽ có toàn quyền duyệt sự cố và quản lý tài khoản.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
@@ -66,10 +148,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
 
     final result = await ApiService.setUserRole(user['_id'].toString(), roleMoi);
     if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(result['message'])),
-    );
+    _bao(result['message']);
 
     if (result['success'] == true) {
       if (laChinhMinh && roleMoi == 'user') {
@@ -86,51 +165,355 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     }
   }
 
+  // ---------- [PHIÊN 13D] Khóa / mở khóa ----------
+  Future<String?> _hoiLyDoKhoa(Map<String, dynamic> u) {
+    final controller = TextEditingController();
+    String? loi;
+
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text('Khóa tài khoản ${_ten(u)}?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Người này sẽ bị đăng xuất, không đăng nhập và không gửi báo cáo được nữa.',
+                style: TextStyle(fontSize: 13),
+              ),
+              const SizedBox(height: 10),
+              // Bấm lý do gợi ý để điền nhanh
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: _lyDoGoiY
+                    .map((g) => ActionChip(
+                          label: Text(g, style: const TextStyle(fontSize: 12)),
+                          onPressed: () => setDialogState(() => controller.text = g),
+                        ))
+                    .toList(),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: controller,
+                maxLines: 2,
+                decoration: InputDecoration(
+                  hintText: 'Lý do khóa (người dùng sẽ thấy)',
+                  errorText: loi,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                final lyDo = controller.text.trim();
+                if (lyDo.length < 5) {
+                  setDialogState(() => loi = 'Ít nhất 5 ký tự');
+                  return;
+                }
+                Navigator.pop(ctx, lyDo);
+              },
+              child: const Text('Khóa'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _khoaMoKhoa(Map<String, dynamic> u) async {
+    final dangKhoa = u['is_locked'] == true;
+    String lyDo = '';
+
+    if (!dangKhoa) {
+      final nhap = await _hoiLyDoKhoa(u);
+      if (nhap == null) return;
+      lyDo = nhap;
+    } else {
+      final dongY = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Mở khóa tài khoản?'),
+          content: Text('${_ten(u)} sẽ đăng nhập và gửi báo cáo lại được.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
+            ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Mở khóa')),
+          ],
+        ),
+      );
+      if (dongY != true) return;
+    }
+    if (!mounted) return;
+
+    final kq = await ApiService.setUserLock(u['_id'].toString(), !dangKhoa, lyDo);
+    if (!mounted) return;
+    _bao(kq['message']);
+    if (kq['success'] == true) _loadUsers();
+  }
+
+  // Bấm vào 1 tài khoản: menu thao tác
+  void _moMenu(Map<String, dynamic> u) {
+    final laAdmin = u['role'] == 'admin';
+    final laChinhMinh = u['_id'].toString() == _myId;
+    final biKhoa = u['is_locked'] == true;
+    // Không tự khóa mình; muốn khóa admin thì phải bỏ quyền admin trước
+    final khoaDuoc = !laChinhMinh && (!laAdmin || biKhoa);
+
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(_ten(u), style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text('@${u['username']}'),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: Icon(laAdmin ? Icons.person_remove : Icons.admin_panel_settings,
+                  color: Colors.blue),
+              title: Text(laAdmin ? 'Bỏ quyền admin' : 'Cấp quyền admin'),
+              enabled: !biKhoa,
+              subtitle: biKhoa ? const Text('Mở khóa trước khi đổi quyền') : null,
+              onTap: () {
+                Navigator.pop(ctx);
+                _doiQuyen(u);
+              },
+            ),
+            ListTile(
+              leading: Icon(biKhoa ? Icons.lock_open : Icons.lock,
+                  color: khoaDuoc ? (biKhoa ? Colors.green : Colors.red) : Colors.grey),
+              title: Text(biKhoa ? 'Mở khóa tài khoản' : 'Khóa tài khoản'),
+              enabled: khoaDuoc,
+              subtitle: laChinhMinh
+                  ? const Text('Không thể tự khóa tài khoản của mình')
+                  : (laAdmin && !biKhoa)
+                      ? const Text('Bỏ quyền admin trước khi khóa')
+                      : null,
+              onTap: () {
+                Navigator.pop(ctx);
+                _khoaMoKhoa(u);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ================= GIAO DIỆN =================
+
+  Widget _nhan(String chu, Color mau, IconData icon) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(
+          color: mau.withAlpha(25),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13, color: mau),
+            const SizedBox(width: 3),
+            Text(chu, style: TextStyle(fontSize: 11, color: mau, fontWeight: FontWeight.w600)),
+          ],
+        ),
+      );
+
+  Widget _thanhTimLoc() {
+    final soAdmin = _users.where((u) => u['role'] == 'admin').length;
+    final soKhoa = _users.where((u) => u['is_locked'] == true).length;
+    final soSpam = _users.where((u) => _nghiSpam(Map<String, dynamic>.from(u))).length;
+
+    return Container(
+      color: Theme.of(context).colorScheme.surface,
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: _timController,
+            onChanged: (v) => setState(() => _tuKhoa = v),
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: 'Tìm theo tên hoặc tên đăng nhập',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _tuKhoa.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.clear),
+                      onPressed: () {
+                        _timController.clear();
+                        setState(() => _tuKhoa = '');
+                      },
+                    ),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
+              contentPadding: const EdgeInsets.symmetric(vertical: 8),
+            ),
+          ),
+          SizedBox(
+            height: 52,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: _cacBoLoc.entries
+                  .map((e) => Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ChoiceChip(
+                          label: Text(e.value),
+                          selected: _boLoc == e.key,
+                          onSelected: (_) => setState(() => _boLoc = e.key),
+                        ),
+                      ))
+                  .toList(),
+            ),
+          ),
+          Text(
+            '${_users.length} tài khoản · $soAdmin admin · $soKhoa bị khóa · $soSpam nghi spam',
+            style: const TextStyle(fontSize: 12, color: Colors.grey),
+          ),
+          const SizedBox(height: 4),
+        ],
+      ),
+    );
+  }
+
+  Widget _theNguoiDung(Map<String, dynamic> u) {
+    final laAdmin = u['role'] == 'admin';
+    final laChinhMinh = u['_id'].toString() == _myId;
+    final biKhoa = u['is_locked'] == true;
+    final nghiSpam = _nghiSpam(u);
+    final ten = _ten(u);
+    final avatar = (u['avatar_url'] ?? '').toString();
+    final tiLe = u['reject_rate'];
+    final lyDoKhoa = (u['locked_reason'] ?? '').toString();
+
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      color: biKhoa ? Colors.grey.shade200 : null,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _moMenu(u),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CircleAvatar(
+                radius: 24,
+                backgroundColor: laAdmin ? Colors.orange : Colors.blueGrey,
+                backgroundImage: avatar.isEmpty ? null : NetworkImage(AppConfig.imageUrl(avatar)),
+                child: avatar.isEmpty
+                    ? Text(ten.isEmpty ? '?' : ten[0].toUpperCase(),
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))
+                    : null,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            laChinhMinh ? '$ten (bạn)' : ten,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                          ),
+                        ),
+                        const Icon(Icons.more_vert, color: Colors.grey, size: 18),
+                      ],
+                    ),
+                    Text('@${u['username']}',
+                        style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        _nhan(laAdmin ? 'Admin' : 'Người dùng',
+                            laAdmin ? Colors.orange : Colors.blueGrey,
+                            laAdmin ? Icons.admin_panel_settings : Icons.person),
+                        if (biKhoa) _nhan('Đã khóa', Colors.red, Icons.lock),
+                        if (nghiSpam && !biKhoa)
+                          _nhan('Nghi spam', Colors.deepOrange, Icons.report),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Gửi ${_so(u['report_total'])} · Duyệt ${_so(u['report_confirmed'])} · '
+                      'Từ chối ${_so(u['report_rejected'])}'
+                      '${tiLe != null ? ' (${((tiLe as num) * 100).toStringAsFixed(0)}%)' : ''}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: nghiSpam ? Colors.red : Colors.black87,
+                        fontWeight: nghiSpam ? FontWeight.w600 : FontWeight.normal,
+                      ),
+                    ),
+                    if (biKhoa && lyDoKhoa.isNotEmpty)
+                      Text('Lý do khóa: $lyDoKhoa',
+                          style: const TextStyle(fontSize: 12, color: Colors.red)),
+                    if (u['last_report_at'] != null)
+                      Text('Gửi gần nhất: ${_ngay(u['last_report_at'])}',
+                          style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final ds = _dsLoc;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Quản lý tài khoản'),
         backgroundColor: Colors.blue,
         foregroundColor: Colors.white,
         actions: [
-          IconButton(icon: const Icon(Icons.refresh), onPressed: _loadUsers),
+          IconButton(icon: const Icon(Icons.refresh), tooltip: 'Tải lại', onPressed: _loadUsers),
         ],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _loi
               ? const Center(child: Text('Không tải được danh sách tài khoản'))
-              : RefreshIndicator(
-                  onRefresh: _loadUsers,
-                  child: ListView.separated(
-                    itemCount: _users.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
-                    itemBuilder: (context, index) {
-                      final u = Map<String, dynamic>.from(_users[index]);
-                      final laAdmin = u['role'] == 'admin';
-                      final laChinhMinh = u['_id'].toString() == _myId;
-
-                      return ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: laAdmin ? Colors.orange : Colors.blueGrey,
-                          foregroundColor: Colors.white,
-                          child: Icon(laAdmin ? Icons.admin_panel_settings : Icons.person),
-                        ),
-                        title: Text(
-                          laChinhMinh ? '${u['full_name']} (bạn)' : '${u['full_name']}',
-                        ),
-                        subtitle: Text('${u['username']} · ${laAdmin ? 'Admin' : 'Người dùng'}'),
-                        trailing: TextButton(
-                          onPressed: () => _doiQuyen(u),
-                          child: Text(
-                            laAdmin ? 'Bỏ admin' : 'Cấp admin',
-                            style: TextStyle(color: laAdmin ? Colors.red : Colors.blue),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
+              : Column(
+                  children: [
+                    _thanhTimLoc(),
+                    const Divider(height: 1),
+                    Expanded(
+                      child: RefreshIndicator(
+                        onRefresh: _loadUsers,
+                        child: ds.isEmpty
+                            ? ListView(
+                                children: const [
+                                  SizedBox(height: 100),
+                                  Center(child: Text('Không có tài khoản khớp bộ lọc')),
+                                ],
+                              )
+                            : ListView.builder(
+                                padding: const EdgeInsets.symmetric(vertical: 6),
+                                itemCount: ds.length,
+                                itemBuilder: (_, i) => _theNguoiDung(ds[i]),
+                              ),
+                      ),
+                    ),
+                  ],
                 ),
     );
   }
