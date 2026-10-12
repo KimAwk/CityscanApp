@@ -74,7 +74,10 @@ const donTatCa = async (xacNhan) => {
   // Vị trí cũ và phiếu bầu gắn với dữ liệu đã xóa, đặt lại cho sạch
   await User.updateMany({}, { $unset: { last_location: '', last_location_at: '' } });
   if (fs.existsSync(THU_MUC_UPLOADS)) {
-    for (const f of fs.readdirSync(THU_MUC_UPLOADS)) fs.unlinkSync(path.join(THU_MUC_UPLOADS, f));
+    for (const f of fs.readdirSync(THU_MUC_UPLOADS)) {
+      const file = path.join(THU_MUC_UPLOADS, f);
+      if (fs.statSync(file).isFile()) fs.unlinkSync(file); // [PHIÊN 12] giữ thư mục avatars
+    }
   }
   console.log('🧹 Đã xóa toàn bộ dữ liệu báo cáo. Có thể bắt đầu lại từ đầu');
 };

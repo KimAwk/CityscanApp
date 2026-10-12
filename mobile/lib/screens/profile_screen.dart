@@ -1,14 +1,18 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import '../app_constants.dart';
 import '../app_navigator.dart';
+import '../config.dart';
 import '../services/api_service.dart';
 import '../services/danger_watcher.dart';
+import '../widgets/help_button.dart';
 import 'location_picker_screen.dart';
-import '../widgets/help_button.dart'; // [PHIÊN 11]
 
 // [PHIÊN 9] MÀN TÀI KHOẢN: thông tin, thống kê, địa chỉ nhà, cảnh báo khi di chuyển
+// [PHIÊN 12] Thêm ảnh đại diện, công tắc bật/tắt cảnh báo, bỏ nút xóa địa chỉ nhà
 class ProfileScreen extends StatefulWidget {
   // [PHIÊN 11] Bấm "Xem lại hướng dẫn" -> màn khung chạy lại phần giới thiệu + hướng dẫn
   final VoidCallback? onXemHuongDan;
@@ -25,6 +29,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Map<String, dynamic>? _hoSo; // null = đang tải
   bool _loi = false;
   bool _dangLuu = false;
+  bool _dangDoiAnh = false;      // [PHIÊN 12] đang gửi / xóa ảnh đại diện
+  bool _dangDoiCanhBao = false;  // [PHIÊN 12] đang bật / tắt cảnh báo
+  File? _anhTam; // [PHIÊN 12] ảnh vừa chọn trong máy, hiện ngay không chờ tải từ server
 
   @override
   void initState() {
@@ -59,6 +66,75 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ? '${(met / 10).round() * 10} m'
       : '${(met / 1000).toStringAsFixed(met % 1000 == 0 ? 0 : 1)} km';
 
+  // ---------- [PHIÊN 12] Ảnh đại diện ----------
+  Future<void> _chonAnhDaiDien() async {
+    final coAnh = (_hoSo?['avatar_url'] ?? '').toString().isNotEmpty;
+    final chon = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt),
+              title: const Text('Chụp ảnh'),
+              onTap: () => Navigator.pop(ctx, 'camera'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library),
+              title: const Text('Chọn từ thư viện'),
+              onTap: () => Navigator.pop(ctx, 'thu_vien'),
+            ),
+            if (coAnh)
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: Colors.red),
+                title: const Text('Xóa ảnh đại diện', style: TextStyle(color: Colors.red)),
+                onTap: () => Navigator.pop(ctx, 'xoa'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (chon == null) return;
+
+    setState(() => _dangDoiAnh = true);
+    try {
+      Map<String, dynamic> kq;
+      File? anhMoi;
+
+      if (chon == 'xoa') {
+        kq = await ApiService.deleteAvatar();
+      } else {
+        // Thu nhỏ còn tối đa 512 px trước khi gửi: ảnh đại diện không cần to, gửi nhanh hơn
+        final anh = await ImagePicker().pickImage(
+          source: chon == 'camera' ? ImageSource.camera : ImageSource.gallery,
+          maxWidth: 512,
+          maxHeight: 512,
+          imageQuality: 85,
+        );
+        if (anh == null) return; // bấm hủy: khối finally bên dưới vẫn tắt vòng xoay
+        anhMoi = File(anh.path);
+        kq = await ApiService.uploadAvatar(anh.path);
+      }
+      if (!mounted) return;
+
+      _bao(kq['message']);
+      if (kq['success'] == true) {
+        // Cập nhật ngay trên màn hình, không cần tải lại cả trang
+        setState(() {
+          _anhTam = anhMoi; // xóa ảnh thì anhMoi = null -> quay về chữ cái đầu
+          _hoSo!['avatar_url'] = (kq['avatar_url'] ?? '').toString();
+        });
+      }
+    } catch (e) {
+      // VD: máy ảo không có camera, chưa cấp quyền camera
+      if (mounted) _bao('Không lấy được ảnh: $e');
+    } finally {
+      // Dù thành công, lỗi hay bấm hủy đều tắt vòng xoay
+      if (mounted) setState(() => _dangDoiAnh = false);
+    }
+  }
+
   // ---------- Sửa họ tên ----------
   Future<void> _suaTen() async {
     final controller = TextEditingController(text: (_hoSo?['full_name'] ?? '').toString());
@@ -87,7 +163,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (!mounted) return;
     _bao(kq['message']);
     if (kq['success'] == true) {
-      ApiService.me(); // cập nhật tên đã lưu trong máy (màn chính đọc từ đây)
+      ApiService.me(); // cập nhật tên đã lưu trong máy
       _tai();
     }
   }
@@ -148,35 +224,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Future<void> _xoaNha() async {
-    final dongY = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Xóa địa chỉ nhà?'),
-        content: const Text('Bạn sẽ không nhận cảnh báo sự cố quanh nhà nữa.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Xóa', style: TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
-    );
-    if (dongY != true) return;
-
-    final kq = await ApiService.deleteHome();
+  // ---------- [PHIÊN 12] Bật / tắt cảnh báo khi di chuyển ----------
+  Future<void> _doiCanhBaoDiDuong(bool bat) async {
+    setState(() => _dangDoiCanhBao = true);
+    var ok = true;
+    if (bat) {
+      ok = await DangerWatcher.xinQuyenVaBatDau();
+    } else {
+      await DangerWatcher.tatTheoNguoiDung();
+    }
     if (!mounted) return;
-    _bao(kq['message']);
-    if (kq['success'] == true) _tai();
-  }
-
-  // ---------- Cảnh báo khi di chuyển ----------
-  Future<void> _batCanhBaoDiDuong() async {
-    final ok = await DangerWatcher.xinQuyenVaBatDau();
-    if (!mounted) return;
-    setState(() {});
-    _bao(ok ? 'Đã bật cảnh báo khi di chuyển' : 'Cần cấp quyền vị trí để bật cảnh báo');
+    setState(() => _dangDoiCanhBao = false);
+    _bao(!bat
+        ? 'Đã tắt cảnh báo khi di chuyển'
+        : ok
+            ? 'Đã bật cảnh báo khi di chuyển'
+            : 'Cần cấp quyền vị trí để bật cảnh báo');
   }
 
   // ---------- Đăng xuất ----------
@@ -198,6 +261,50 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   // ================= GIAO DIỆN =================
 
+  // [PHIÊN 12] Ảnh đại diện: có ảnh thì hiện ảnh, chưa có thì chữ cái đầu. Bấm vào để đổi
+  Widget _anhDaiDien(String hienThi) {
+    final url = (_hoSo!['avatar_url'] ?? '').toString();
+    return GestureDetector(
+      onTap: _dangDoiAnh ? null : _chonAnhDaiDien,
+      child: Stack(
+        children: [
+          CircleAvatar(
+            radius: 32,
+            backgroundColor: Colors.blue,
+            // Vừa chọn ảnh thì hiện ngay ảnh trong máy; không thì tải ảnh từ server
+            backgroundImage: _anhTam != null
+                ? FileImage(_anhTam!)
+                : url.isEmpty
+                    ? null
+                    : NetworkImage(AppConfig.imageUrl(url)),
+            child: _dangDoiAnh
+                ? const CircularProgressIndicator(color: Colors.white)
+                : (_anhTam == null && url.isEmpty)
+                    ? Text(
+                        hienThi.isEmpty ? '?' : hienThi[0].toUpperCase(),
+                        style: const TextStyle(fontSize: 26, color: Colors.white),
+                      )
+                    : null,
+          ),
+          // Biểu tượng máy ảnh nhỏ ở góc: gợi ý bấm vào để đổi ảnh
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.blue),
+              ),
+              child: const Icon(Icons.camera_alt, size: 14, color: Colors.blue),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _theThongTin() {
     final ten = (_hoSo!['full_name'] ?? '').toString();
     final username = (_hoSo!['username'] ?? '').toString();
@@ -210,14 +317,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         padding: const EdgeInsets.all(16),
         child: Row(
           children: [
-            CircleAvatar(
-              radius: 30,
-              backgroundColor: Colors.blue,
-              child: Text(
-                hienThi.isEmpty ? '?' : hienThi[0].toUpperCase(),
-                style: const TextStyle(fontSize: 26, color: Colors.white),
-              ),
-            ),
+            _anhDaiDien(hienThi),
             const SizedBox(width: 16),
             Expanded(
               child: Column(
@@ -329,25 +429,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     .toList(),
               ),
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _dangLuu ? null : _chonNha,
-                      icon: const Icon(Icons.edit_location_alt),
-                      label: const Text('Đổi địa chỉ'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _dangLuu ? null : _xoaNha,
-                      style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
-                      icon: const Icon(Icons.delete_outline),
-                      label: const Text('Xóa'),
-                    ),
-                  ),
-                ],
+              // [PHIÊN 12] Bỏ nút Xóa, chỉ giữ Đổi địa chỉ (rộng hết khung)
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _dangLuu ? null : _chonNha,
+                  icon: const Icon(Icons.edit_location_alt),
+                  label: const Text('Đổi địa chỉ'),
+                ),
               ),
             ],
           ],
@@ -395,19 +484,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  // [PHIÊN 12] Công tắc bật / tắt cảnh báo khi di chuyển
   Widget _theDiDuong() {
     final dangBat = DangerWatcher.dangChay;
     return Card(
-      child: ListTile(
-        leading: Icon(Icons.two_wheeler, color: dangBat ? Colors.green : Colors.grey),
+      child: SwitchListTile(
+        secondary: Icon(Icons.two_wheeler, color: dangBat ? Colors.green : Colors.grey),
         title: const Text('Cảnh báo khi đang di chuyển'),
         subtitle: const Text(
             'Sự cố mức Nguy hiểm trong bán kính 2 km quanh vị trí của bạn, khi app đang mở'),
         isThreeLine: true,
-        trailing: dangBat
-            ? const Text('Đang bật',
-                style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold))
-            : TextButton(onPressed: _batCanhBaoDiDuong, child: const Text('Bật')),
+        value: dangBat,
+        onChanged: _dangDoiCanhBao ? null : _doiCanhBaoDiDuong,
       ),
     );
   }

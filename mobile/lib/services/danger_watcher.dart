@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../app_constants.dart';
 import '../app_navigator.dart';
 import 'api_service.dart';
@@ -31,6 +32,11 @@ class DangerWatcher {
   // Chưa có quyền thì người dùng bấm "Bật" trong màn Tài khoản.
   static Future<bool> batDau() async {
     if (_theoDoi != null) return true;
+    // [PHIÊN 12] Người dùng đã tự TẮT trong Tài khoản thì không tự bật lại khi mở app
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_khoaBat) == false) return false;
+    } catch (_) {}
     if (!await Geolocator.isLocationServiceEnabled()) return false;
     final quyen = await Geolocator.checkPermission();
     if (quyen != LocationPermission.always && quyen != LocationPermission.whileInUse) {
@@ -47,7 +53,24 @@ class DangerWatcher {
   }
 
   // Người dùng bấm "Bật" trong màn Tài khoản: hỏi quyền rồi bật
+  // [PHIÊN 12] Lưu lựa chọn bật/tắt của người dùng trong máy
+  static const String _khoaBat = 'canh_bao_di_chuyen_bat';
+
+  static Future<void> _luuCaiDat(bool bat) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_khoaBat, bat);
+    } catch (_) {}
+  }
+
+  // [PHIÊN 12] Người dùng gạt công tắc TẮT: dừng theo dõi và nhớ lựa chọn
+  static Future<void> tatTheoNguoiDung() async {
+    await _luuCaiDat(false);
+    dung();
+  }
+
   static Future<bool> xinQuyenVaBatDau() async {
+    await _luuCaiDat(true); // [PHIÊN 12] người dùng gạt công tắc BẬT
     var quyen = await Geolocator.checkPermission();
     if (quyen == LocationPermission.denied) {
       quyen = await Geolocator.requestPermission();

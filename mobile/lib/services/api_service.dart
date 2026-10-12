@@ -4,6 +4,7 @@ import 'package:http_parser/http_parser.dart';
 import '../config.dart';
 import '../app_navigator.dart';
 import 'auth_storage.dart';
+import 'package:flutter/foundation.dart';
 
 class ApiService {
   static const String baseUrl = AppConfig.apiUrl;
@@ -409,5 +410,39 @@ class ApiService {
     if (kq['success'] != true) return null;
     return (kq['data']['dangers'] as List?) ?? [];
   }
+  
+  // ===== [PHIÊN 12] ẢNH ĐẠI DIỆN =====
+
+  // Gửi ảnh đại diện mới (đã thu nhỏ ở app). Trả về { success, message }
+  static Future<Map<String, dynamic>> uploadAvatar(String imagePath) async {
+    try {
+      final request = http.MultipartRequest('PUT', Uri.parse('$baseUrl/profile/avatar'));
+      request.headers.addAll(await _headers(json: false));
+      request.files.add(await http.MultipartFile.fromPath(
+        'avatar',
+        imagePath,
+        contentType: MediaType('image', 'jpeg'),
+      ));
+
+      // [PHIÊN 12] Giới hạn thời gian cho CẢ lúc gửi lẫn lúc đọc trả lời, không chờ mãi
+      final streamed = await request.send().timeout(const Duration(seconds: 30));
+      final response =
+          await http.Response.fromStream(streamed).timeout(const Duration(seconds: 30));
+      _checkAuth(response);
+      final data = _decode(response);
+      return {
+        'success': response.statusCode == 200,
+        'message': _message(data, 'Đổi ảnh thất bại'),
+        'avatar_url': data is Map ? data['avatar_url'] : null, // để app hiện ảnh mới ngay
+      };
+    } catch (e) {
+      debugPrint('Lỗi gửi ảnh đại diện: $e');
+      return {'success': false, 'message': 'Gửi ảnh thất bại, thử lại sau'};
+    }
+  }
+
+  // Xóa ảnh đại diện
+  static Future<Map<String, dynamic>> deleteAvatar() =>
+      _guiHoSo('DELETE', '/avatar', null, 'Xóa ảnh thất bại');
 }
 

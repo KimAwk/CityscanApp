@@ -39,6 +39,7 @@ const userSchema = new mongoose.Schema({
   },
   home_address_text: { type: String, default: '' },
   home_alert_radius: { type: Number, enum: [1000, 2000, 5000], default: 1000 }, // mét
+  avatar_url: { type: String, default: '' }, // [PHIÊN 12] VD: /uploads/avatars/abc_123.jpg // mét
   created_at: {
     type: Date,
     default: Date.now

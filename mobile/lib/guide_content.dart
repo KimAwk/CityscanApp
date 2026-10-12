@@ -103,7 +103,7 @@ const Map<String, HuongDanManHinh> kHuongDanManHinh = {
         'Bắt buộc. Chụp rõ sự cố, đủ sáng. AI dùng ảnh này để kiểm tra. '
         'Không gửi lại ảnh đã gửi trước đó.'),
     MucHuongDan(Icons.send, 'Gửi phản ánh',
-        'Gửi lên hệ thống để chờ duyệt. Mỗi người gửi tối đa 5 báo cáo trong 10 phút để chống spam.'),
+        'Gửi lên hệ thống để chờ duyệt. Mỗi người gửi tối đa 5 báo cáo trong 10 phút để tránh trùng lặp.'),
   ]),
   'thong_bao': HuongDanManHinh('Thông báo', [
     MucHuongDan(Icons.check_circle, 'Báo cáo được duyệt',
@@ -121,28 +121,30 @@ const Map<String, HuongDanManHinh> kHuongDanManHinh = {
   'lich_su': HuongDanManHinh('Lịch sử báo cáo', [
     MucHuongDan(Icons.receipt_long, 'Mỗi thẻ là 1 báo cáo',
         'Gồm ảnh, loại sự cố, thời gian gửi, địa chỉ và mức độ (nếu đã có).'),
-    MucHuongDan(Icons.hourglass_top, 'Đang chờ duyệt (chữ cam)',
+    MucHuongDan(Icons.hourglass_top, 'Đang chờ duyệt',
         'AI đã chấm ảnh, đang chờ quản trị viên kiểm tra.'),
-    MucHuongDan(Icons.check_circle_outline, 'Đã duyệt · đang chờ xử lý (chữ xanh dương)',
+    MucHuongDan(Icons.check_circle_outline, 'Đã duyệt · đang chờ xử lý',
         'Sự cố đã hiện trên bản đồ, đang chờ được khắc phục.'),
-    MucHuongDan(Icons.build_circle, 'Đã xử lý (chữ xanh lá)', 'Sự cố đã được khắc phục.'),
-    MucHuongDan(Icons.cancel, 'Bị từ chối (chữ đỏ)',
+    MucHuongDan(Icons.build_circle, 'Đã xử lý', 'Sự cố đã được khắc phục.'),
+    MucHuongDan(Icons.cancel, 'Bị từ chối',
         'Có ghi lý do bên dưới để bạn biết và gửi lại cho đúng.'),
-    MucHuongDan(Icons.timer_off, 'Đã hết hạn (chữ xám)',
+    MucHuongDan(Icons.timer_off, 'Đã hết hạn',
         'Sự cố ngập nước tự hết hạn sau một thời gian vì nước thường rút nhanh.'),
-    MucHuongDan(Icons.groups, '"N người cùng báo"',
+    MucHuongDan(Icons.groups, '"Gộp báo cáo sự cố"',
         'Nhiều người báo cùng 1 chỗ được gộp chung thành 1 sự cố.'),
   ]),
   'tai_khoan': HuongDanManHinh('Tài khoản', [
     MucHuongDan(Icons.person, 'Thông tin cá nhân',
-        'Họ tên, tên đăng nhập, số báo cáo đã gửi và được duyệt. Bấm biểu tượng bút chì để sửa họ tên.'),
+        'Họ tên, tên đăng nhập, số báo cáo đã gửi và được duyệt. Bấm vào ảnh đại diện để đổi ảnh, '
+        'bấm biểu tượng bút chì để sửa họ tên.'),
     MucHuongDan(Icons.home, 'Địa chỉ nhà',
         'Đặt địa chỉ nhà để nhận cảnh báo khi có sự cố mức Cao hoặc Nguy hiểm gần nhà. '
         'Chọn bán kính 1, 2 hoặc 5 km.'),
     MucHuongDan(Icons.list_alt, 'Sự cố quanh nhà',
         'Các sự cố mức Cao hoặc Nguy hiểm đang có trong bán kính bạn chọn.'),
     MucHuongDan(Icons.two_wheeler, 'Cảnh báo khi di chuyển',
-        'Khi app đang mở, nếu bạn đến gần (trong 2 km) sự cố mức Nguy hiểm sẽ hiện thanh cảnh báo đỏ.'),
+        'Gạt công tắc để bật hoặc tắt. Khi bật và app đang mở, nếu bạn đến gần (trong 2 km) '
+        'sự cố mức Nguy hiểm sẽ hiện thanh cảnh báo đỏ.'),
     MucHuongDan(Icons.school, 'Xem lại hướng dẫn', 'Mở lại phần giới thiệu và hướng dẫn từng mục.'),
     MucHuongDan(Icons.logout, 'Đăng xuất', 'Thoát tài khoản trên máy này.'),
   ]),
