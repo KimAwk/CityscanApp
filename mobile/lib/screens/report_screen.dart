@@ -6,6 +6,9 @@ import 'package:latlong2/latlong.dart';
 import '../services/api_service.dart';
 import '../services/address_service.dart';
 import 'location_picker_screen.dart';
+import '../app_constants.dart';
+import '../widgets/help_button.dart'; // [PHIÊN 11]
+import '../guide_content.dart';
 
 // [PHIÊN 4] Câu hỏi theo từng loại sự cố
 // Mã (bên trái) gửi lên server, PHẢI khớp với MUC_GOC trong backend/src/services/severityService.js
@@ -336,23 +339,75 @@ class _ReportScreenState extends State<ReportScreen> {
         title: const Text('Gửi báo cáo'),
         backgroundColor: Colors.blue,
         foregroundColor: Colors.white,
+        actions: const [HelpButton(manHinh: 'bao_cao')], // [PHIÊN 11]
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Loại vấn đề:', style: TextStyle(fontWeight: FontWeight.bold)),
-            DropdownButton<String>(
-              value: _selectedCategory,
-              isExpanded: true,
-              items: _categories.entries
-                  .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
+            // [PHIÊN 11] Dấu ? cạnh tiêu đề: xem mỗi loại vấn đề gồm những gì
+            Row(
+              children: [
+                const Text('Loại vấn đề:', style: TextStyle(fontWeight: FontWeight.bold)),
+                IconButton(
+                  icon: const Icon(Icons.help_outline, size: 20, color: Colors.blue),
+                  tooltip: 'Các loại vấn đề là gì?',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => hienMoTaLoai(context),
+                ),
+              ],
+            ),
+            // [PHIÊN 11] DropdownMenu luôn mở danh sách BÊN DƯỚI ô chọn
+            // (DropdownButton cũ dời bảng lên cho mục đang chọn đè lên ô, che mất tiêu đề)
+            DropdownMenu<String>(
+              initialSelection: _selectedCategory,
+              expandedInsets: EdgeInsets.zero, // rộng hết chiều ngang
+              requestFocusOnTap: false,        // bấm là mở danh sách, không bật bàn phím
+              leadingIcon: Icon(
+                kCategoryIcons[_selectedCategory] ?? Icons.report,
+                color: Colors.blueGrey,
+              ),
+              dropdownMenuEntries: _categories.entries
+                  .map((e) => DropdownMenuEntry<String>(
+                        value: e.key,
+                        label: e.value,
+                        leadingIcon: Icon(
+                          kCategoryIcons[e.key] ?? Icons.report,
+                          color: Colors.blueGrey,
+                        ),
+                      ))
                   .toList(),
-              onChanged: (v) => setState(() {
-                _selectedCategory = v!;
-                _traLoi = null; // loại khác thì câu hỏi khác, phải chọn lại
-              }),
+              onSelected: (v) {
+                if (v == null) return;
+                setState(() {
+                  _selectedCategory = v;
+                  _traLoi = null; // loại khác thì câu hỏi khác, phải chọn lại
+                });
+              },
+            ),
+            const SizedBox(height: 8),
+            // [PHIÊN 11] Mô tả ngắn loại đang chọn (đặc biệt "Khác" để biết gồm những gì)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.blue.shade50,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.info_outline, size: 18, color: Colors.blue),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      kMoTaLoai[_selectedCategory] ?? '',
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 12),
             _khungCauHoi(),

@@ -1,0 +1,149 @@
+import 'package:flutter/material.dart';
+
+// [PHIÊN 11] NỘI DUNG HƯỚNG DẪN SỬ DỤNG
+// Gom hết chữ vào 1 file: muốn sửa câu chữ thì sửa ở đây, không phải tìm trong từng màn hình
+
+class MucHuongDan {
+  final IconData icon;
+  final String tieuDe;
+  final String moTa;
+  const MucHuongDan(this.icon, this.tieuDe, this.moTa);
+}
+
+class HuongDanManHinh {
+  final String tieuDe;
+  final List<MucHuongDan> cacMuc;
+  const HuongDanManHinh(this.tieuDe, this.cacMuc);
+}
+
+// ===== 1. GIỚI THIỆU KHI MỞ APP LẦN ĐẦU =====
+const String kGioiThieuTieuDe = 'Chào mừng đến với CityScan';
+const String kGioiThieuMoDau =
+    'CityScan giúp người dân phản ánh nhanh các sự cố hạ tầng đô thị '
+    'và cảnh báo nhau tránh những đoạn đường nguy hiểm.';
+
+const List<MucHuongDan> kGioiThieuTinhNang = [
+  MucHuongDan(Icons.add_a_photo, 'Báo cáo sự cố',
+      'Chụp ảnh ổ gà, ngập nước, sụt lở, cây đổ… và gửi chỉ trong vài bước.'),
+  MucHuongDan(Icons.auto_awesome, 'AI kiểm tra ảnh',
+      'Hệ thống AI tự nhận diện sự cố trong ảnh và gợi ý mức độ nguy hiểm.'),
+  MucHuongDan(Icons.verified_user, 'Quản trị viên duyệt',
+      'Mỗi sự cố được kiểm tra trước khi hiện lên bản đồ, tránh thông tin sai.'),
+  MucHuongDan(Icons.map, 'Bản đồ sự cố',
+      'Xem các sự cố quanh bạn, màu càng đỏ càng nguy hiểm.'),
+  MucHuongDan(Icons.notifications_active, 'Cảnh báo kịp thời',
+      'Nhận thông báo khi có sự cố nguy hiểm gần bạn hoặc gần nhà.'),
+];
+
+// ===== 2. HƯỚNG DẪN TỪNG TAB (đúng thứ tự tab ở thanh dưới) =====
+const List<MucHuongDan> kBuocHuongDan = [
+  MucHuongDan(Icons.map, 'Bản đồ',
+      'Xem các sự cố đã được duyệt quanh bạn. Màu của pin cho biết mức độ: '
+      'xanh lá là nhẹ, đỏ là nguy hiểm. Bấm vào pin để xem ảnh, chi tiết và '
+      'xác nhận sự cố còn hay đã hết.'),
+  MucHuongDan(Icons.add_a_photo, 'Báo cáo',
+      'Gặp sự cố trên đường? Chọn loại vấn đề, trả lời 1 câu hỏi ngắn, chụp ảnh '
+      'rồi gửi. Vị trí được lấy tự động bằng GPS, bạn có thể chỉnh lại trên bản đồ.'),
+  MucHuongDan(Icons.notifications, 'Thông báo',
+      'Nơi nhận kết quả duyệt báo cáo của bạn và cảnh báo sự cố nguy hiểm ở gần. '
+      'Số đỏ trên biểu tượng là số thông báo chưa đọc.'),
+  MucHuongDan(Icons.history, 'Lịch sử',
+      'Xem lại các báo cáo bạn đã gửi: đang chờ duyệt, đã duyệt, đã xử lý '
+      'hay bị từ chối (kèm lý do).'),
+  MucHuongDan(Icons.person, 'Tài khoản',
+      'Đặt địa chỉ nhà để nhận cảnh báo sự cố quanh nhà, bật cảnh báo khi di chuyển, '
+      'xem lại hướng dẫn và đăng xuất.\n\n'
+      'Quên chức năng nào thì bấm biểu tượng ? ở góc trên mỗi màn hình.'),
+];
+
+// ===== 3. MÔ TẢ TỪNG LOẠI VẤN ĐỀ (màn Báo cáo) =====
+const Map<String, String> kMoTaLoai = {
+  'pothole': 'Ổ gà, hố trên mặt đường, mặt đường bong tróc hoặc nứt vỡ gây nguy hiểm cho xe.',
+  'flood': 'Đường bị ngập nước do mưa lớn hoặc triều cường. Sự cố ngập sẽ tự hết hạn '
+      'sau một thời gian vì nước thường rút nhanh.',
+  'landslide': 'Sụt lún, sạt lở đất, nền đường bị lún nứt hoặc hố sụt lớn.',
+  'fallen_tree': 'Cây hoặc cành lớn gãy đổ ra đường, cây nghiêng sắp đổ, cây vướng dây điện.',
+  'other': 'Các sự cố hạ tầng khác như: nắp cống bị mất hoặc vỡ, đèn giao thông hỏng, '
+      'đèn đường không sáng, biển báo bị đổ, dây điện võng thấp, rào chắn công trình nguy hiểm… '
+      'Loại này không có câu hỏi, hãy ghi rõ sự cố ở ô Mô tả.',
+};
+
+// ===== 4. NÚT ? TRÊN TỪNG MÀN HÌNH =====
+const Map<String, HuongDanManHinh> kHuongDanManHinh = {
+  'ban_do': HuongDanManHinh('Bản đồ sự cố', [
+    MucHuongDan(Icons.location_on, 'Pin sự cố',
+        'Mỗi pin là 1 sự cố đã được duyệt. Biểu tượng bên trong là loại sự cố, màu nền là mức độ.'),
+    MucHuongDan(Icons.palette, 'Màu mức độ',
+        'Xanh lá: Thấp · Vàng: Trung bình · Cam: Cao · Đỏ: Nguy hiểm · Xám: Đã xử lý. '
+        'Bảng chú thích ở góc dưới bên trái.'),
+    MucHuongDan(Icons.groups, 'Số nhỏ màu xanh trên pin',
+        'Số người cùng báo sự cố đó. Càng nhiều người báo càng đáng tin.'),
+    MucHuongDan(Icons.bubble_chart, 'Vòng tròn có số',
+        'Nhiều sự cố nằm gần nhau được gom lại. Bấm vào để phóng to và tách ra.'),
+    MucHuongDan(Icons.touch_app, 'Bấm vào pin',
+        'Xem ảnh, địa chỉ, mô tả. Bấm "Vẫn còn" hoặc "Đã hết" để giúp cập nhật tình trạng.'),
+    MucHuongDan(Icons.filter_alt, 'Nút lọc (hình phễu)',
+        'Chỉ hiện loại sự cố hoặc mức độ bạn quan tâm.'),
+    MucHuongDan(Icons.refresh, 'Nút tải lại', 'Lấy danh sách sự cố mới nhất.'),
+    MucHuongDan(Icons.my_location, 'Nút vị trí của tôi (góc dưới phải)',
+        'Đưa bản đồ về chỗ bạn đang đứng (chấm xanh dương). Nút + và - để phóng to, thu nhỏ.'),
+  ]),
+  'bao_cao': HuongDanManHinh('Gửi báo cáo', [
+    MucHuongDan(Icons.category, 'Loại vấn đề',
+        'Chọn đúng loại sự cố. Bấm dấu ? cạnh chữ "Loại vấn đề" để xem mỗi loại gồm những gì.'),
+    MucHuongDan(Icons.quiz, 'Câu hỏi nhanh',
+        'Trả lời 1 câu (VD: nước ngập tới đâu) để hệ thống đánh giá mức độ nguy hiểm ban đầu. '
+        'Loại "Khác" không có câu hỏi.'),
+    MucHuongDan(Icons.location_on, 'Vị trí sự cố',
+        '"GPS hiện tại" lấy chỗ bạn đang đứng. "Chọn / Chỉnh trên bản đồ" khi sự cố ở chỗ khác '
+        'hoặc GPS chưa chính xác.'),
+    MucHuongDan(Icons.edit_note, 'Mô tả',
+        'Không bắt buộc. Ghi thêm chi tiết để dễ tìm đúng chỗ, VD: "sát lề phải, trước hẻm 364".'),
+    MucHuongDan(Icons.photo_camera, 'Thêm ảnh',
+        'Bắt buộc. Chụp rõ sự cố, đủ sáng. AI dùng ảnh này để kiểm tra. '
+        'Không gửi lại ảnh đã gửi trước đó.'),
+    MucHuongDan(Icons.send, 'Gửi phản ánh',
+        'Gửi lên hệ thống để chờ duyệt. Mỗi người gửi tối đa 5 báo cáo trong 10 phút để chống spam.'),
+  ]),
+  'thong_bao': HuongDanManHinh('Thông báo', [
+    MucHuongDan(Icons.check_circle, 'Báo cáo được duyệt',
+        'Báo cáo của bạn đã được xác nhận và hiện trên bản đồ.'),
+    MucHuongDan(Icons.cancel, 'Báo cáo bị từ chối',
+        'Kèm lý do, VD: ảnh không rõ, ảnh không đúng sự cố.'),
+    MucHuongDan(Icons.build_circle, 'Sự cố đã xử lý', 'Sự cố bạn báo đã được khắc phục.'),
+    MucHuongDan(Icons.warning, 'Nguy hiểm gần bạn',
+        'Có sự cố mức Nguy hiểm vừa được duyệt trong khoảng 2 km quanh vị trí gần nhất của bạn.'),
+    MucHuongDan(Icons.home, 'Sự cố gần nhà',
+        'Có sự cố mức Cao hoặc Nguy hiểm gần địa chỉ nhà bạn (đặt ở tab Tài khoản).'),
+    MucHuongDan(Icons.fiber_new, 'Nền xanh nhạt',
+        'Thông báo mới chưa đọc. Kéo danh sách xuống để tải lại.'),
+  ]),
+  'lich_su': HuongDanManHinh('Lịch sử báo cáo', [
+    MucHuongDan(Icons.receipt_long, 'Mỗi thẻ là 1 báo cáo',
+        'Gồm ảnh, loại sự cố, thời gian gửi, địa chỉ và mức độ (nếu đã có).'),
+    MucHuongDan(Icons.hourglass_top, 'Đang chờ duyệt (chữ cam)',
+        'AI đã chấm ảnh, đang chờ quản trị viên kiểm tra.'),
+    MucHuongDan(Icons.check_circle_outline, 'Đã duyệt · đang chờ xử lý (chữ xanh dương)',
+        'Sự cố đã hiện trên bản đồ, đang chờ được khắc phục.'),
+    MucHuongDan(Icons.build_circle, 'Đã xử lý (chữ xanh lá)', 'Sự cố đã được khắc phục.'),
+    MucHuongDan(Icons.cancel, 'Bị từ chối (chữ đỏ)',
+        'Có ghi lý do bên dưới để bạn biết và gửi lại cho đúng.'),
+    MucHuongDan(Icons.timer_off, 'Đã hết hạn (chữ xám)',
+        'Sự cố ngập nước tự hết hạn sau một thời gian vì nước thường rút nhanh.'),
+    MucHuongDan(Icons.groups, '"N người cùng báo"',
+        'Nhiều người báo cùng 1 chỗ được gộp chung thành 1 sự cố.'),
+  ]),
+  'tai_khoan': HuongDanManHinh('Tài khoản', [
+    MucHuongDan(Icons.person, 'Thông tin cá nhân',
+        'Họ tên, tên đăng nhập, số báo cáo đã gửi và được duyệt. Bấm biểu tượng bút chì để sửa họ tên.'),
+    MucHuongDan(Icons.home, 'Địa chỉ nhà',
+        'Đặt địa chỉ nhà để nhận cảnh báo khi có sự cố mức Cao hoặc Nguy hiểm gần nhà. '
+        'Chọn bán kính 1, 2 hoặc 5 km.'),
+    MucHuongDan(Icons.list_alt, 'Sự cố quanh nhà',
+        'Các sự cố mức Cao hoặc Nguy hiểm đang có trong bán kính bạn chọn.'),
+    MucHuongDan(Icons.two_wheeler, 'Cảnh báo khi di chuyển',
+        'Khi app đang mở, nếu bạn đến gần (trong 2 km) sự cố mức Nguy hiểm sẽ hiện thanh cảnh báo đỏ.'),
+    MucHuongDan(Icons.school, 'Xem lại hướng dẫn', 'Mở lại phần giới thiệu và hướng dẫn từng mục.'),
+    MucHuongDan(Icons.logout, 'Đăng xuất', 'Thoát tài khoản trên máy này.'),
+  ]),
+};

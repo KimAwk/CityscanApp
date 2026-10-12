@@ -6,10 +6,13 @@ import '../app_navigator.dart';
 import '../services/api_service.dart';
 import '../services/danger_watcher.dart';
 import 'location_picker_screen.dart';
+import '../widgets/help_button.dart'; // [PHIÊN 11]
 
 // [PHIÊN 9] MÀN TÀI KHOẢN: thông tin, thống kê, địa chỉ nhà, cảnh báo khi di chuyển
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  // [PHIÊN 11] Bấm "Xem lại hướng dẫn" -> màn khung chạy lại phần giới thiệu + hướng dẫn
+  final VoidCallback? onXemHuongDan;
+  const ProfileScreen({super.key, this.onXemHuongDan});
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -416,6 +419,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         title: const Text('Tài khoản'),
         backgroundColor: Colors.blue,
         foregroundColor: Colors.white,
+        actions: const [HelpButton(manHinh: 'tai_khoan')], // [PHIÊN 11]
       ),
       body: _hoSo == null
           ? const Center(child: CircularProgressIndicator())
@@ -436,6 +440,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         _theNha(),
                         if (_nha != null) _theSuCoQuanhNha(),
                         _theDiDuong(),
+                        // [PHIÊN 11] Xem lại phần giới thiệu và hướng dẫn từng mục
+                        if (widget.onXemHuongDan != null)
+                          Card(
+                            child: ListTile(
+                              leading: const Icon(Icons.school_outlined, color: Colors.blue),
+                              title: const Text('Xem lại hướng dẫn sử dụng'),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: widget.onXemHuongDan,
+                            ),
+                          ),
                         const SizedBox(height: 16),
                         OutlinedButton.icon(
                           onPressed: _dangXuat,

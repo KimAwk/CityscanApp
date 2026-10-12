@@ -8,16 +8,21 @@ import 'api_service.dart';
 
 // [PHIÊN 9] CẢNH BÁO KHI ĐANG DI CHUYỂN (chỉ chạy khi app đang mở)
 // Mỗi lần đi thêm 200 m -> hỏi server "quanh tôi 2 km có sự cố Nguy hiểm nào không"
-// -> có sự cố CHƯA từng báo thì hiện banner đỏ trên đầu màn hình
+// -> có sự cố CHƯA từng báo thì hiện thanh đỏ trên đầu màn hình
 class DangerWatcher {
   static const int _buocDiChuyen = 200; // mét: đi thêm 200 m mới hỏi lại
   static const Duration _cachNhauToiThieu = Duration(seconds: 20); // không hỏi dồn dập
+  static const Duration _thoiGianHien = Duration(seconds: 10);     // thanh cảnh báo tự ẩn sau 10 giây
 
   static StreamSubscription<Position>? _theoDoi;
   static Timer? _hen;
   static Position? _viTriMoiNhat;
   static DateTime? _lanHoiCuoi;
   static final Set<String> _daCanhBao = {}; // mỗi sự cố chỉ báo 1 lần
+
+  // [PHIÊN 10] Thanh cảnh báo nổi phía trên (Overlay): đè lên màn hình, không đẩy AppBar xuống
+  static OverlayEntry? _thanhCanhBao;
+  static Timer? _henAn;
 
   static bool get dangChay => _theoDoi != null;
 
@@ -63,6 +68,7 @@ class DangerWatcher {
     _viTriMoiNhat = null;
     _lanHoiCuoi = null;
     _daCanhBao.clear();
+    _anCanhBao(); // đang hiện thanh cảnh báo thì ẩn luôn
   }
 
   // Có vị trí mới: hẹn giờ hỏi server, cách lần hỏi trước ít nhất 20 giây.
@@ -97,46 +103,76 @@ class DangerWatcher {
     if (moi.isNotEmpty) _hienCanhBao(moi);
   }
 
-  static String _khoangCach(num met) => met < 1000
-      ? '${(met / 10).round() * 10} m'
-      : '${(met / 1000).toStringAsFixed(1)} km';
+  // Dưới 50 m thì ghi "ngay gần bạn" thay vì "cách bạn khoảng 0 m"
+  static String _viTri(num met) {
+    if (met < 50) return 'ngay gần bạn';
+    if (met < 1000) return 'cách bạn khoảng ${(met / 10).round() * 10} m';
+    return 'cách bạn khoảng ${(met / 1000).toStringAsFixed(1)} km';
+  }
 
-  // Banner đỏ trên đầu màn hình, đang ở màn nào cũng thấy
+  static void _anCanhBao() {
+    _henAn?.cancel();
+    _henAn = null;
+    _thanhCanhBao?.remove();
+    _thanhCanhBao = null;
+  }
+
+  // [PHIÊN 10] Thanh đỏ nổi ở TRÊN cùng, đang ở màn nào cũng thấy
   static void _hienCanhBao(List<dynamic> ds) {
-    final ctx = AppNavigator.navigatorKey.currentContext;
-    if (ctx == null) return;
+    final overlay = AppNavigator.navigatorKey.currentState?.overlay;
+    if (overlay == null) return;
 
     final ganNhat = ds.first; // server đã sắp xếp gần nhất lên đầu
     final ten = kCategoryNames[ganNhat['category_code']] ?? 'Sự cố';
     final them = ds.length > 1 ? ' và ${ds.length - 1} sự cố nguy hiểm khác' : '';
+    final noiDung = '$ten mức Nguy hiểm ${_viTri(ganNhat['distance_m'] as num)}$them. '
+        'Hãy cân nhắc đi đường khác.';
 
+    _anCanhBao(); // đang hiện cái cũ thì thay bằng cái mới
     HapticFeedback.heavyImpact(); // rung nhẹ
-    final messenger = ScaffoldMessenger.of(ctx);
-    messenger.hideCurrentSnackBar();
-    // [PHIÊN 10] Thanh đỏ nổi phía dưới: đè lên bản đồ, KHÔNG đẩy tiêu đề xuống như MaterialBanner
-    messenger.showSnackBar(SnackBar(
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: Colors.red.shade700,
-      duration: const Duration(seconds: 10),
-      content: Row(
-        children: [
-          const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 32),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              '$ten mức Nguy hiểm cách bạn khoảng '
-              '${_khoangCach(ganNhat['distance_m'] as num)}$them. '
-              'Hãy cân nhắc đi đường khác.',
-              style: const TextStyle(color: Colors.white, fontSize: 15),
+
+    _thanhCanhBao = OverlayEntry(
+      builder: (_) => Positioned(
+        top: 0,
+        left: 0,
+        right: 0,
+        child: SafeArea(
+          bottom: false, // chừa chỗ thanh trạng thái (giờ, pin) ở trên
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: Material(
+              color: Colors.red.shade700,
+              elevation: 8,
+              borderRadius: BorderRadius.circular(10),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+                child: Row(
+                  children: [
+                    const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 32),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        noiDung,
+                        style: const TextStyle(color: Colors.white, fontSize: 15),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _anCanhBao,
+                      child: const Text(
+                        'ĐÃ BIẾT',
+                        style: TextStyle(color: Colors.yellow, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-        ],
+        ),
       ),
-      action: SnackBarAction(
-        label: 'ĐÃ BIẾT',
-        textColor: Colors.yellow,
-        onPressed: messenger.hideCurrentSnackBar,
-      ),
-    ));
+    );
+
+    overlay.insert(_thanhCanhBao!);
+    _henAn = Timer(_thoiGianHien, _anCanhBao);
   }
 }

@@ -7,6 +7,7 @@ import '../app_constants.dart';
 import '../config.dart';
 import '../services/api_service.dart';
 import '../widgets/severity_chip.dart';
+import '../widgets/help_button.dart'; // [PHIÊN 11]
 
 // Bản đồ sự cố cho mọi người dùng
 // - Icon = loại sự cố, màu = mức độ (không chỉ dùng màu, để người mù màu vẫn đọc được)
@@ -312,6 +313,13 @@ class _MapScreenState extends State<MapScreen> {
                     height: 180,
                     width: double.infinity,
                     fit: BoxFit.cover,
+                    cacheWidth: 1000, // [PHIÊN 10] đủ nét cho khung rộng hết màn hình, nhẹ hơn ảnh gốc
+                    loadingBuilder: (c, child, tienDo) => tienDo == null
+                        ? child
+                        : const SizedBox(
+                            height: 180,
+                            child: Center(child: CircularProgressIndicator()),
+                          ),
                     errorBuilder: (c, e, st) => const Text('Không tải được ảnh'),
                   ),
                 ),
@@ -478,6 +486,7 @@ class _MapScreenState extends State<MapScreen> {
             tooltip: 'Tải lại',
             onPressed: _taiSuCo,
           ),
+          const HelpButton(manHinh: 'ban_do'), // [PHIÊN 11]
         ],
       ),
       body: Stack(

@@ -5,6 +5,7 @@ Chạy đúng thứ tự 1 → 4, mỗi bước 1 terminal riêng.
 ## 1. AI service
 ```
 cd ai-service
+venv\Scripts\activate
 python app.py
 ```
 
@@ -17,6 +18,7 @@ npm run dev
 ## 3. App
 ```powershell
 cd mobile
+cls
 flutter run
 ```
 

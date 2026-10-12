@@ -3,6 +3,7 @@ import '../app_constants.dart';
 import '../config.dart';
 import '../services/api_service.dart';
 import '../widgets/severity_chip.dart';
+import '../widgets/help_button.dart'; // [PHIÊN 11]
 
 // Danh sách báo cáo người dùng đã gửi, kèm trạng thái và lý do nếu bị từ chối
 class MyReportsScreen extends StatefulWidget {
@@ -68,6 +69,7 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
         title: const Text('Báo cáo của tôi'),
         backgroundColor: Colors.blue,
         foregroundColor: Colors.white,
+        actions: const [HelpButton(manHinh: 'lich_su')], // [PHIÊN 11]
       ),
       body: _ds == null
           ? const Center(child: CircularProgressIndicator())
@@ -115,6 +117,22 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
                     : Image.network(
                         imageUrl,
                         fit: BoxFit.cover,
+                        // [PHIÊN 10] Ảnh gốc rất lớn, chỉ giải mã ở cỡ nhỏ cho vừa ô 64x64:
+                        // nhẹ hơn nhiều, được giữ trong bộ nhớ đệm nên không còn lúc hiện lúc mất
+                        cacheWidth: 300,
+                        gaplessPlayback: true,
+                        loadingBuilder: (c, child, tienDo) => tienDo == null
+                            ? child
+                            : Container(
+                                color: Colors.grey.shade200,
+                                child: const Center(
+                                  child: SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  ),
+                                ),
+                              ),
                         errorBuilder: (c, e, st) => Container(
                           color: Colors.grey.shade300,
                           child: const Icon(Icons.broken_image),

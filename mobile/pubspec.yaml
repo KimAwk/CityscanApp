@@ -40,7 +40,7 @@ dependencies:
   http_parser: ^4.1.2
   flutter_map: ^8.3.2
   latlong2: ^0.10.1
-  shared_preferences: ^2.5.5
+  shared_preferences: ^2.5.6
   geocoding: ^5.0.0
   firebase_core: ^4.15.0
   firebase_messaging: ^16.7.0
