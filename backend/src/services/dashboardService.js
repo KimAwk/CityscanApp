@@ -174,7 +174,10 @@ exports.KHOANG = KHOANG;
 exports.ketQuaAI = ketQuaAI;
 exports.khuVuc = khuVuc;
 
-exports.tinhDashboard = ({ reports, incidents, users, sessions = [], now = Date.now(), range, month }) => {
+// Lý do AI KHÔNG tự duyệt (report.auto_decision, ghi ở reportController.xetTuDuyet)
+const LY_DO_KHONG_TU_DUYET = ['no_detection', 'category_mismatch', 'low_confidence', 'unsupported', 'ai_error'];
+
+exports.tinhDashboard = ({ reports, incidents, users, sessions = [], now = Date.now(), range, month, knn = null }) => {
   const ky = xacDinhKy(now, range, month);
   const { tu, den, tuTruoc, denTruoc } = ky;
 
@@ -205,13 +208,17 @@ exports.tinhDashboard = ({ reports, incidents, users, sessions = [], now = Date.
     return now - hoatDong > PHUT_BO_DO * MOT_PHUT ? 'abandoned' : 'in_progress';
   };
 
+  // [PHIÊN 14B] Báo cáo AI tự duyệt chưa được người kiểm lại -> KHÔNG dùng để chấm AI
+  // (lấy kết quả của AI để chấm chính AI thì luôn đúng 100%, số liệu sẽ bị thổi phồng)
+  const nguoiDaXet = (r) => !r.auto_approved;
+
   // AI nhận đúng loại: so loại AI đoán với loại admin chốt của sự cố.
   // Cùng định nghĩa với "AI nhận đúng loại" ở màn Tổng quan (getAdminStats) để 2 màn khớp số
   const danhGiaLoaiAI = (dsBaoCao) => {
     let xet = 0;
     let dung = 0;
     dsBaoCao.forEach(r => {
-      if (r.status !== 'confirmed') return;
+      if (r.status !== 'confirmed' || !nguoiDaXet(r)) return;
       if (r.ai_confidence_score === null || r.ai_confidence_score === undefined) return;
       const that = suCoCua(r)?.category_code;
       if (!that || that === 'other') return;
@@ -235,13 +242,17 @@ exports.tinhDashboard = ({ reports, incidents, users, sessions = [], now = Date.
       .filter(i => i.created_at)
       .map(i => soGio(i.created_at, i.resolved_at))
       .filter(h => h >= 0);
+    // Thời gian QUẢN TRỊ VIÊN duyệt (bỏ sự cố AI tự duyệt: duyệt tức thì, không phản ánh tải công việc)
     const gioDuyet = incidents
-      .filter(i => trong(i.reviewed_at, a, b) && i.created_at)
+      .filter(i => !i.auto_approved && trong(i.reviewed_at, a, b) && i.created_at)
       .map(i => soGio(i.created_at, i.reviewed_at))
       .filter(h => h >= 0);
     const ai = danhGiaLoaiAI(bc);
     const phien = sessions.filter(s => trong(s.started_at, a, b));
     const phienGui = phien.filter(s => s.steps?.submitted).length;
+    // [PHIÊN 14B] Tỉ lệ AI tự duyệt trên các báo cáo AI đã xét
+    const daXetDuyet = bc.filter(r => r.auto_decision);
+    const tuDuyet = daXetDuyet.filter(r => r.auto_approved).length;
 
     return {
       reports: bc.length,
@@ -262,7 +273,9 @@ exports.tinhDashboard = ({ reports, incidents, users, sessions = [], now = Date.
       sessions_started: phien.length,
       sessions_submitted: phienGui,
       submission_rate: tiLe(phienGui, phien.length),
-      avg_progress: trungBinh(phien.map(s => s.progress || 0))
+      avg_progress: trungBinh(phien.map(s => s.progress || 0)),
+      auto_approved: tuDuyet,
+      auto_rate: tiLe(tuDuyet, daXetDuyet.length)
     };
   };
 
@@ -304,7 +317,8 @@ exports.tinhDashboard = ({ reports, incidents, users, sessions = [], now = Date.
       resolved: cs.reports_resolved,
       incidents: cs.incidents,
       approval_rate: cs.approval_rate,
-      ai_accuracy: cs.ai_accuracy
+      ai_accuracy: cs.ai_accuracy,
+      auto_rate: cs.auto_rate
     });
   }
 
@@ -414,8 +428,9 @@ exports.tinhDashboard = ({ reports, incidents, users, sessions = [], now = Date.
   };
 
   // ----- 8. Hiệu năng mô hình AI (chấm sau khi gửi, so với quyết định của quản trị viên) -----
-  const daXet = bcKy.filter(r => ['confirmed', 'rejected'].includes(r.status));
-  const daDuyet = bcKy.filter(r => r.status === 'confirmed');
+  // Chỉ dùng báo cáo do QUẢN TRỊ VIÊN quyết định (bỏ báo cáo AI tự duyệt, xem mục 8e)
+  const daXet = bcKy.filter(r => ['confirmed', 'rejected'].includes(r.status) && nguoiDaXet(r));
+  const daDuyet = bcKy.filter(r => r.status === 'confirmed' && nguoiDaXet(r));
 
   // 8a. Ma trận nhầm lẫn loại sự cố: hàng = loại thật (admin chốt), cột = AI đoán
   const cotDoan = [...LOAI_AI, 'none'];
@@ -456,10 +471,12 @@ exports.tinhDashboard = ({ reports, incidents, users, sessions = [], now = Date.
   });
   const soLoc = loc.tp + loc.fp + loc.fn + loc.tn;
 
-  // 8c. Mức độ: AI gợi ý so với mức admin chốt (sự cố tạo trong kỳ, có đủ 2 mức)
+  // 8c. Mức độ: KNN gợi ý so với mức admin chốt (sự cố tạo trong kỳ, có đủ 2 mức).
+  // Bỏ sự cố AI tự duyệt: mức của chúng chính là mức KNN, so với chính nó không có ý nghĩa
   const maTranMuc = MUC.map(() => MUC.map(() => 0));
   const lech = { exact: 0, within_one: 0, under: 0, over: 0, samples: 0 };
   scKy.forEach(i => {
+    if (i.auto_approved) return;
     const a = MUC.indexOf(i.severity);
     const b = MUC.indexOf(i.ai_severity);
     if (a < 0 || b < 0) return;
@@ -473,7 +490,7 @@ exports.tinhDashboard = ({ reports, incidents, users, sessions = [], now = Date.
 
   // 8d. Điểm tin cậy AI: báo cáo thật có điểm cao hơn báo cáo bị từ chối không
   const diem = (trangThai) => bcKy
-    .filter(r => r.status === trangThai && !['not_scored', 'failed'].includes(ketQuaAI(r)))
+    .filter(r => r.status === trangThai && nguoiDaXet(r) && !['not_scored', 'failed'].includes(ketQuaAI(r)))
     .map(r => r.ai_confidence_score);
   const diemDuyet = diem('confirmed');
   const diemTuChoi = diem('rejected');
@@ -510,6 +527,38 @@ exports.tinhDashboard = ({ reports, incidents, users, sessions = [], now = Date.
       auto_share: tiLe(loc.tp + loc.fp, soLoc) // phần khối lượng có thể tự duyệt nếu tin AI
     }
   };
+
+  // 8e. [PHIÊN 14B] AI TỰ DUYỆT: AI nhận ra đúng loại người gửi chọn (tin cậy >= 50%) thì tự duyệt;
+  // AI không nhận ra / người gửi đổi loại / tin cậy thấp thì chuyển quản trị viên.
+  // "Bị lật lại" = AI đã tự duyệt nhưng quản trị viên kiểm tra sau và từ chối -> đo độ chính xác tự duyệt
+  const bcAIXet = bcKy.filter(r => r.auto_decision);
+  const bcTuDuyet = bcAIXet.filter(r => r.auto_approved);
+  const biLatLai = bcTuDuyet.filter(r => r.status === 'rejected').length;
+  const chuyenAdmin = bcAIXet.filter(r => !r.auto_approved);
+  const theoLyDo = {};
+  LY_DO_KHONG_TU_DUYET.forEach(k => { theoLyDo[k] = 0; });
+  chuyenAdmin.forEach(r => {
+    if (theoLyDo[r.auto_decision] !== undefined) theoLyDo[r.auto_decision]++;
+  });
+  const adminDaXuLy = chuyenAdmin.filter(r => ['confirmed', 'rejected'].includes(r.status));
+  ai.auto_approval = {
+    threshold: 0.5,
+    decided: bcAIXet.length,
+    auto: bcTuDuyet.length,
+    manual: chuyenAdmin.length,
+    auto_rate: tiLe(bcTuDuyet.length, bcAIXet.length),
+    overturned: biLatLai,
+    precision: tiLe(bcTuDuyet.length - biLatLai, bcTuDuyet.length),
+    manual_reasons: theoLyDo,
+    manual_confirmed: adminDaXuLy.filter(r => r.status === 'confirmed').length,
+    manual_rejected: adminDaXuLy.filter(r => r.status === 'rejected').length,
+    manual_pending: chuyenAdmin.length - adminDaXuLy.length,
+    // Thời gian quản trị viên duyệt (trung vị, giờ) để so với AI duyệt tức thì
+    admin_median_review_hours: csKy.median_review_hours
+  };
+
+  // 8f. [PHIÊN 14B] Mô hình KNN đánh giá mức độ nguy hiểm (tham số + kiểm định LOOCV)
+  ai.knn = knn;
 
   // ----- 9. Phân bố trong kỳ -----
   const theoMuc = { danger: 0, high: 0, medium: 0, low: 0, none: 0 };
@@ -641,7 +690,15 @@ exports.tinhDashboard = ({ reports, incidents, users, sessions = [], now = Date.
   if (csKy.ai_accuracy !== null) {
     highlights.push({
       type: csKy.ai_accuracy >= 0.8 ? 'good' : 'warning',
-      text: `AI nhận đúng loại sự cố ${pct(csKy.ai_accuracy)} (trên ${csKy.ai_samples} báo cáo đã xác nhận)`
+      text: `AI nhận đúng loại sự cố ${pct(csKy.ai_accuracy)} (trên ${csKy.ai_samples} báo cáo quản trị viên đã xác nhận)`
+    });
+  }
+  if (ai.auto_approval.decided >= 3) {
+    const tu = ai.auto_approval;
+    highlights.push({
+      type: tu.overturned > 0 ? 'warning' : 'good',
+      text: `AI tự duyệt ${pct(tu.auto_rate ?? 0)} báo cáo (${tu.auto}/${tu.decided}), ` +
+        (tu.overturned ? `${tu.overturned} báo cáo bị quản trị viên lật lại` : 'chưa báo cáo nào bị lật lại')
     });
   }
   if (backlog.overdue_danger > 0) {

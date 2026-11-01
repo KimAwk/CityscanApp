@@ -52,13 +52,15 @@ const taoThongBao = async (userIds, { type, title, body, incident_id }) => {
 };
 
 // Báo cáo được duyệt
-exports.baoDaDuyet = (userIds, suCo) =>
+// [PHIÊN 14B] boiAI = true: báo cáo do AI tự duyệt
+exports.baoDaDuyet = (userIds, suCo, { boiAI = false } = {}) =>
   taoThongBao(userIds, {
     type: 'report_approved',
-    title: 'Báo cáo đã được duyệt',
-    body: `Báo cáo ${TEN_LOAI[suCo.category_code] || 'sự cố'} của bạn đã được duyệt` +
+    title: boiAI ? 'Báo cáo đã được AI xác nhận' : 'Báo cáo đã được duyệt',
+    body: `Báo cáo ${TEN_LOAI[suCo.category_code] || 'sự cố'} của bạn đã được ` +
+      (boiAI ? 'AI xác nhận tự động' : 'duyệt') +
       (suCo.severity ? ` (mức ${TEN_MUC[suCo.severity]})` : '') +
-      '. Cảm ơn bạn đã phản ánh!',
+      ' và đang hiện trên bản đồ. Cảm ơn bạn đã phản ánh!',
     incident_id: suCo._id
   });
 

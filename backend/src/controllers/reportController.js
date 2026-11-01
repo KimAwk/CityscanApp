@@ -3,8 +3,8 @@ const crypto = require('crypto');
 const Report = require('../models/Report');
 const Incident = require('../models/Incident');
 const { analyzeImage, tinhDiemTinCay } = require('../services/aiService');
-const { ganHoacTaoMoi, goNguoiBao, tinhLaiMucAI } = require('../services/incidentService');
-const { coCauHoi, cauTraLoiHopLe, goiYMucDo } = require('../services/severityService');
+const { ganHoacTaoMoi, goNguoiBao, tinhLaiMucAI, tuDuyetSuCo } = require('../services/incidentService');
+const { coCauHoi, cauTraLoiHopLe, danhGiaMucDo } = require('../services/severityService');
 const { baoBiTuChoi } = require('../services/notificationService');
 const { danhDauDaGui } = require('./reportSessionController'); // [PHIÊN 14B]
 const { SO_LAN_KHOA, ghiViPham } = require('../services/strikeService'); // [PHIÊN 14B]
@@ -20,6 +20,21 @@ const LY_DO_ANH = {
 // [PHIÊN 14B] Các loại model AI nhận diện được, và tên tiếng Việt để báo cho người dùng
 const LOAI_AI = ['pothole', 'flood', 'landslide', 'fallen_tree'];
 const TEN_LOAI = { pothole: 'Ổ gà', flood: 'Ngập nước', landslide: 'Sụt lở', fallen_tree: 'Cây đổ' };
+
+// [PHIÊN 14B] ĐIỀU KIỆN AI TỰ DUYỆT: loại AI tin nhất (detections[0]) TRÙNG loại người gửi chọn
+// và độ tin cậy >= ngưỡng. Còn lại để quản trị viên duyệt, kèm lý do
+const NGUONG_TU_DUYET = 0.5;
+const xetTuDuyet = (category_code, aiResult) => {
+  if (!LOAI_AI.includes(category_code)) return { auto: false, reason: 'unsupported' };
+  if (!aiResult || !Array.isArray(aiResult.detections)) return { auto: false, reason: 'ai_error' };
+  const dau = aiResult.detections[0];
+  if (!dau) return { auto: false, reason: 'no_detection' };
+  // Người dùng đổi sang loại khác loại AI nhận ra -> không tự duyệt
+  if (String(dau.label).toLowerCase() !== category_code) return { auto: false, reason: 'category_mismatch' };
+  if (dau.confidence < NGUONG_TU_DUYET) return { auto: false, reason: 'low_confidence' };
+  return { auto: true, reason: 'ai_matched' };
+};
+exports.NGUONG_TU_DUYET = NGUONG_TU_DUYET;
 
 // [PHIÊN 8] Chống spam: tối đa 5 báo cáo trong 10 phút cho mỗi tài khoản
 const GIOI_HAN_SO_BAO = 5;
@@ -160,21 +175,35 @@ exports.createReport = async (req, res) => {
       capNhat.ai_reason = reason;
     }
 
-    // [PHIÊN 4] Gợi ý mức độ từ câu trả lời + kết quả AI
-    const { severity, reason: lyDoMucDo } = goiYMucDo(category_code, answer, aiResult);
-    capNhat.ai_severity = severity;
-    capNhat.ai_severity_reason = lyDoMucDo;
+    // [PHIÊN 14B] Mức độ nguy hiểm bằng KNN (câu trả lời + số vật thể + diện tích AI đo được)
+    const danhGia = await danhGiaMucDo(category_code, answer, aiResult);
+    capNhat.ai_severity = danhGia.severity;
+    capNhat.ai_severity_reason = danhGia.reason;
+    capNhat.ai_severity_confidence = danhGia.confidence;
+    capNhat.ai_features = danhGia.features;
+
+    // [PHIÊN 14B] AI có được tự duyệt không
+    const quyetDinh = xetTuDuyet(category_code, aiResult);
+    capNhat.auto_decision = quyetDinh.reason;
 
     await Report.updateOne({ _id: report._id }, capNhat);
-
-    // [PHIÊN 4] Chỉ chuyển sang "chờ duyệt" nếu admin CHƯA duyệt/từ chối trong lúc AI đang chấm
-    // (trước đây dòng này ghi đè luôn, làm report đã duyệt bị quay về chờ duyệt)
-    await Report.updateOne({ _id: report._id, status: 'pending_ai' }, { status: 'pending_review' });
 
     // [PHIÊN 4] Cập nhật mức AI gợi ý của cả sự cố
     await tinhLaiMucAI(incident._id);
 
-    console.log(`✅ AI đã chấm report ${report._id}: tin cậy ${capNhat.ai_confidence_score ?? '-'}, mức ${severity}`);
+    // Chỉ đổi trạng thái nếu admin CHƯA duyệt/từ chối trong lúc AI đang chấm
+    if (quyetDinh.auto) {
+      const daDuyet = await Report.findOneAndUpdate(
+        { _id: report._id, status: 'pending_ai' },
+        { status: 'confirmed', auto_approved: true }
+      );
+      if (daDuyet) await tuDuyetSuCo(incident._id, user_id);
+    } else {
+      await Report.updateOne({ _id: report._id, status: 'pending_ai' }, { status: 'pending_review' });
+    }
+
+    console.log(`✅ AI đã chấm report ${report._id}: tin cậy ${capNhat.ai_confidence_score ?? '-'}, ` +
+      `mức ${danhGia.severity}, ${quyetDinh.auto ? 'AI TỰ DUYỆT' : `chờ admin (${quyetDinh.reason})`}`);
   } catch (error) {
     console.error('Lỗi createReport:', error.message);
     if (!res.headersSent) {
@@ -370,14 +399,16 @@ exports.rejectReport = async (req, res) => {
       await tinhLaiMucAI(report.incident_id); // bỏ report này ra khi tính mức
     }
     
-    // [PHIÊN 14B] Tính 1 lần vi phạm cho người gửi, đủ 3 lần thì tự khóa tài khoản
-    const viPham = await ghiViPham([report.user_id]);
+    // [PHIÊN 14B] Tính 1 lần vi phạm cho người gửi, đủ 3 lần thì tự khóa tài khoản.
+    // Báo cáo AI đã tự duyệt thì không tính: người dân làm đúng theo AI, lỗi nằm ở AI
+    const viPham = report.auto_approved ? new Map() : await ghiViPham([report.user_id]);
     const v = viPham.get(String(report.user_id));
 
     // [PHIÊN 7] Báo cho người gửi kèm lý do (+ số lần vi phạm)
     await baoBiTuChoi([report.user_id], report.category_code, reason, report.incident_id, viPham);
     res.json({
-      message: 'Đã loại báo cáo' + (v
+      message: 'Đã loại báo cáo' +
+        (report.auto_approved ? ' (AI đã tự duyệt báo cáo này nên không tính vi phạm)' : '') + (v
         ? (v.locked && v.strikes >= SO_LAN_KHOA
           ? `. Người gửi đủ ${SO_LAN_KHOA} lần bị từ chối nên tài khoản đã bị khóa tự động`
           : ` (người gửi: ${v.strikes}/${SO_LAN_KHOA} lần vi phạm)`)

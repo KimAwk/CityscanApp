@@ -26,9 +26,11 @@ const List<MucHuongDan> kGioiThieuTinhNang = [
   MucHuongDan(Icons.add_a_photo, 'Báo cáo sự cố',
       'Chụp ảnh ổ gà, ngập nước, sụt lở, cây đổ… và gửi chỉ trong vài bước.'),
   MucHuongDan(Icons.auto_awesome, 'AI kiểm tra ảnh',
-      'Hệ thống AI tự nhận diện sự cố trong ảnh và gợi ý mức độ nguy hiểm.'),
+      'AI nhận diện sự cố trong ảnh và đánh giá mức độ nguy hiểm. AI nhận ra đúng loại bạn chọn '
+      'thì tự duyệt báo cáo ngay, không cần chờ.'),
   MucHuongDan(Icons.verified_user, 'Quản trị viên duyệt',
-      'Mỗi sự cố được kiểm tra trước khi hiện lên bản đồ, tránh thông tin sai.'),
+      'Báo cáo AI chưa chắc chắn được quản trị viên kiểm tra trước khi hiện lên bản đồ, '
+      'tránh thông tin sai.'),
   MucHuongDan(Icons.map, 'Bản đồ sự cố',
       'Xem các sự cố quanh bạn, màu càng đỏ càng nguy hiểm.'),
   MucHuongDan(Icons.notifications_active, 'Cảnh báo kịp thời',
@@ -107,15 +109,19 @@ const Map<String, HuongDanManHinh> kHuongDanManHinh = {
         '"GPS hiện tại" lấy chỗ bạn đang đứng. "Chọn / Chỉnh trên bản đồ" khi sự cố ở chỗ khác '
         'hoặc GPS chưa chính xác.'),
     MucHuongDan(Icons.send, '5. Mô tả và gửi',
-        'Mô tả bắt buộc, ít nhất 10 ký tự. Mỗi người gửi tối đa 5 báo cáo trong 10 phút để '
-        'tránh trùng lặp.'),
+        'Chọn đúng loại AI nhận ra thì mô tả không bắt buộc. AI không nhận ra sự cố hoặc bạn chọn '
+        'loại khác loại AI nhận ra thì phải mô tả, ít nhất 10 ký tự. Mỗi người gửi tối đa 5 báo cáo '
+        'trong 10 phút để tránh trùng lặp.'),
+    MucHuongDan(Icons.smart_toy, 'AI tự duyệt hay chờ duyệt',
+        'Trên nút Gửi có ghi trước: AI nhận diện đúng loại bạn chọn thì báo cáo được AI tự duyệt '
+        'ngay sau khi gửi; còn lại báo cáo chờ quản trị viên duyệt.'),
     MucHuongDan(Icons.gpp_maybe, 'Gửi sai sẽ bị khóa',
         'Báo cáo sai ảnh hoặc sai loại sự cố bị quản trị viên từ chối 3 lần thì tài khoản tự bị '
         'khóa. Mỗi lần bị từ chối bạn sẽ nhận thông báo kèm số lần vi phạm.'),
   ]),
   'thong_bao': HuongDanManHinh('Thông báo', [
     MucHuongDan(Icons.check_circle, 'Báo cáo được duyệt',
-        'Báo cáo của bạn đã được xác nhận và hiện trên bản đồ.'),
+        'Báo cáo của bạn đã được AI hoặc quản trị viên xác nhận và hiện trên bản đồ.'),
     MucHuongDan(Icons.cancel, 'Báo cáo bị từ chối',
         'Kèm lý do, VD: ảnh không rõ, ảnh không đúng sự cố.'),
     MucHuongDan(Icons.build_circle, 'Sự cố đã xử lý', 'Sự cố bạn báo đã được khắc phục.'),
@@ -130,7 +136,7 @@ const Map<String, HuongDanManHinh> kHuongDanManHinh = {
     MucHuongDan(Icons.receipt_long, 'Mỗi thẻ là 1 báo cáo',
         'Gồm ảnh, loại sự cố, thời gian gửi, địa chỉ và mức độ (nếu đã có).'),
     MucHuongDan(Icons.hourglass_top, 'Đang chờ duyệt',
-        'AI đã chấm ảnh, đang chờ quản trị viên kiểm tra.'),
+        'AI chưa chắc chắn về ảnh (hoặc bạn chọn loại khác AI), đang chờ quản trị viên kiểm tra.'),
     MucHuongDan(Icons.check_circle_outline, 'Đã duyệt · đang chờ xử lý',
         'Sự cố đã hiện trên bản đồ, đang chờ được khắc phục.'),
     MucHuongDan(Icons.build_circle, 'Đã xử lý', 'Sự cố đã được khắc phục.'),

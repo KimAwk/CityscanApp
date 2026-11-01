@@ -52,7 +52,10 @@ const incidentSchema = new mongoose.Schema({
   reviewed_at: { type: Date, default: null },
   resolved_at: { type: Date, default: null },
   // [PHIÊN 13E] Ai đóng sự cố. null = tự đóng do nhiều người dân xác nhận "Đã hết"
-  resolved_by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null }
+  resolved_by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  // [PHIÊN 14B] true = AI tự duyệt (reviewed_by = null); quản trị viên duyệt lại thì về false
+  auto_approved: { type: Boolean, default: false },
+  auto_approved_at: { type: Date, default: null } // lúc AI tự duyệt (giữ lại kể cả khi admin xem lại sau)
 }, {
   timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' }
 });

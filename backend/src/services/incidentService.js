@@ -2,6 +2,9 @@ const Incident = require('../models/Incident');
 const Report = require('../models/Report');
 const layBanKinh = require('../config/mergeRadius');
 const { mucCaoHon } = require('./severityService');
+const { baoDaDuyet, canhBaoSuCoGanDay } = require('./notificationService'); // [PHIÊN 14B]
+
+const MUC = ['low', 'medium', 'high', 'danger'];
 
 // Sự cố còn "mở" thì mới gộp vào. Đã từ chối / đã xử lý / hết hạn thì báo mới sẽ tạo sự cố mới
 const TRANG_THAI_MO = ['pending_review', 'approved'];
@@ -72,6 +75,34 @@ exports.goNguoiBao = async (incident_id, user_id) => {
     suCo.status = 'rejected';
     await suCo.save();
   }
+  return suCo;
+};
+
+// [PHIÊN 14B] AI TỰ DUYỆT: báo cáo đã được AI xác nhận khớp loại -> đưa sự cố lên bản đồ ngay
+// - Sự cố đang chờ duyệt: duyệt luôn, mức = mức KNN (cao nhất trong các báo cáo), người duyệt = AI
+// - Sự cố đã do AI duyệt trước đó: nếu báo cáo mới cho mức cao hơn thì nâng mức
+// - Sự cố quản trị viên đã duyệt: giữ nguyên mức quản trị viên chốt
+// Sau đó báo cho người gửi và cảnh báo người ở gần nếu vừa thành mức nguy hiểm
+exports.tuDuyetSuCo = async (incident_id, user_id) => {
+  const suCo = await Incident.findById(incident_id);
+  if (!suCo || !['pending_review', 'approved'].includes(suCo.status)) return null;
+
+  const mucCu = suCo.severity;
+  if (suCo.status === 'pending_review') {
+    suCo.status = 'approved';
+    suCo.severity = suCo.ai_severity || 'medium';
+    suCo.auto_approved = true;
+    suCo.auto_approved_at = new Date();
+    suCo.reviewed_by = null;
+    suCo.reviewed_at = suCo.auto_approved_at;
+    await suCo.save();
+  } else if (suCo.auto_approved && MUC.indexOf(suCo.ai_severity) > MUC.indexOf(suCo.severity)) {
+    suCo.severity = suCo.ai_severity;
+    await suCo.save();
+  }
+
+  await baoDaDuyet([user_id], suCo, { boiAI: true });
+  await canhBaoSuCoGanDay(suCo, mucCu);
   return suCo;
 };
 

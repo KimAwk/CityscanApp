@@ -50,8 +50,13 @@ const List<(String, String, String, IconData)> _cacBuoc = [
   ('submitted', 'Gửi', 'Mô tả và gửi', Icons.send),
 ];
 
-// [PHIÊN 14B] Mô tả là BẮT BUỘC, tối thiểu số ký tự này
+// [PHIÊN 14B] Mô tả BẮT BUỘC (tối thiểu số ký tự này) khi AI không nhận ra sự cố hoặc người dùng
+// chọn loại khác loại AI nhận ra. Chọn đúng loại AI nhận ra thì mô tả không bắt buộc
 const int _moTaToiThieu = 10;
+
+// [PHIÊN 14B] AI tự duyệt khi loại AI nhận ra trùng loại người dùng chọn và độ tin cậy từ ngưỡng này
+// (khớp NGUONG_TU_DUYET ở backend/src/controllers/reportController.js)
+const double _nguongTuDuyet = 0.5;
 
 // Tab "Báo cáo" trong màn khung chính: gửi phản ánh
 // [PHIÊN 14B] Gửi theo 5 bước, thanh % hoàn thành ở trên cùng; chọn ảnh xong AI nhận diện ngay
@@ -124,6 +129,28 @@ class _ReportScreenState extends State<ReportScreen> {
   bool get _canTraLoi => _selectedCategory != null && _cacCauHoi[_selectedCategory] != null;
 
   bool get _aiXong => const ['detected', 'no_detection', 'error'].contains(_aiTrangThai);
+
+  // [PHIÊN 14B] Loại đang chọn trùng loại AI nhận ra trong ảnh
+  bool get _dungLoaiAI =>
+      _aiTrangThai == 'detected' && _aiLoai != null && _selectedCategory == _aiLoai;
+
+  // Mô tả chỉ bắt buộc khi AI không nhận ra / AI lỗi / người dùng chọn loại khác loại AI nhận ra
+  bool get _batBuocMoTa => !_dungLoaiAI;
+
+  // Dự kiến AI sẽ tự duyệt sau khi gửi (backend chấm lại đúng ảnh này)
+  bool get _seTuDuyet => _dungLoaiAI && (_aiTinCay ?? 0) >= _nguongTuDuyet;
+
+  // Vì sao báo cáo phải chờ quản trị viên duyệt (null: AI sẽ tự duyệt hoặc chưa đủ thông tin)
+  String? get _lyDoChoDuyet {
+    if (_image == null || !_aiXong || _selectedCategory == null) return null;
+    if (_seTuDuyet) return null;
+    if (_aiTrangThai == 'error') return 'AI đang bận nên chưa xem được ảnh';
+    if (_aiTrangThai == 'no_detection') return 'AI chưa nhận ra sự cố trong ảnh';
+    if (_aiLoai != null && _selectedCategory != _aiLoai) {
+      return 'bạn chọn "${_ten(_selectedCategory)}", khác loại AI nhận ra "${_ten(_aiLoai)}"';
+    }
+    return 'AI chưa đủ chắc chắn (độ tin cậy ${((_aiTinCay ?? 0) * 100).round()}%)';
+  }
 
   // Bước nào đã xong (chưa tính "Gửi": chỉ xong khi server nhận báo cáo)
   bool _xong(String buoc) => switch (buoc) {
@@ -347,8 +374,8 @@ class _ReportScreenState extends State<ReportScreen> {
     final dongY = await _hopCanhBao(
       tieuDe: 'Bạn có chắc chắn muốn gửi ảnh này?',
       noiDung:
-          'AI chưa nhận ra sự cố trong ảnh. Nếu ảnh gửi sai, báo cáo sẽ bị quản trị viên '
-          'từ chối và tính 1 lần vi phạm.',
+          'AI chưa nhận ra sự cố trong ảnh nên báo cáo sẽ chờ quản trị viên duyệt, bạn cần '
+          'mô tả rõ sự cố. Nếu ảnh gửi sai, báo cáo sẽ bị quản trị viên từ chối và tính 1 lần vi phạm.',
       nutDongY: 'Vẫn gửi',
       nutKhac: 'Chụp lại',
     );
@@ -369,8 +396,8 @@ class _ReportScreenState extends State<ReportScreen> {
       tieuDe: 'Có thể bạn chọn sai loại sự cố',
       noiDung:
           'AI nhận dạng ảnh là "${_ten(_aiLoai)}"$tinCay nhưng bạn chọn '
-          '"${_ten(loaiChon)}". Nếu chọn sai loại, báo cáo sẽ bị quản trị viên từ chối và '
-          'tính 1 lần vi phạm.',
+          '"${_ten(loaiChon)}". Báo cáo sẽ chờ quản trị viên duyệt và bạn cần mô tả rõ sự cố. '
+          'Nếu chọn sai loại, báo cáo sẽ bị quản trị viên từ chối và tính 1 lần vi phạm.',
       nutDongY: 'Vẫn chọn ${_ten(loaiChon)}',
       nutKhac: 'Dùng ${_ten(_aiLoai)}',
     );
@@ -496,7 +523,7 @@ class _ReportScreenState extends State<ReportScreen> {
   // ================= GỬI =================
 
   // Kiểm tra từng bước, thiếu bước nào thì báo và cuộn tới bước đó.
-  // [PHIÊN 14B] Mô tả bắt buộc; ảnh AI không nhận ra / chọn khác loại AI thì phải xác nhận
+  // [PHIÊN 14B] Ảnh AI không nhận ra / chọn khác loại AI: phải mô tả và xác nhận cảnh báo
   Future<bool> _kiemTra() async {
     String? loi;
     String? buoc;
@@ -515,8 +542,9 @@ class _ReportScreenState extends State<ReportScreen> {
     } else if (_latitude == null || _longitude == null) {
       loi = 'Vui lòng chọn vị trí sự cố';
       buoc = 'location';
-    } else if (_descriptionController.text.trim().length < _moTaToiThieu) {
-      loi = 'Vui lòng mô tả sự cố (ít nhất $_moTaToiThieu ký tự)';
+    } else if (_batBuocMoTa && _descriptionController.text.trim().length < _moTaToiThieu) {
+      loi =
+          'Vui lòng mô tả sự cố (ít nhất $_moTaToiThieu ký tự) vì ${_lyDoChoDuyet ?? 'AI chưa xác nhận ảnh'}';
       buoc = 'submitted';
     }
     if (loi != null) {
@@ -539,6 +567,7 @@ class _ReportScreenState extends State<ReportScreen> {
   // Gửi phản ánh
   Future<void> _submit() async {
     if (!await _kiemTra()) return;
+    final tuDuyet = _seTuDuyet; // ghi lại trước khi xóa form
 
     setState(() {
       _loading = true;
@@ -578,8 +607,15 @@ class _ReportScreenState extends State<ReportScreen> {
         _maPhien = _taoMaPhien();
         _daBaoLanCuoi = '';
       });
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('✅ Hoàn thành 100%: đã gửi phản ánh!')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tuDuyet
+                ? '✅ Hoàn thành 100%: đã gửi! AI nhận diện đúng nên sẽ tự duyệt báo cáo trong giây lát'
+                : '✅ Hoàn thành 100%: đã gửi! Báo cáo đang chờ quản trị viên duyệt',
+          ),
+        ),
+      );
       widget.onDaGui?.call();
       return;
     }
@@ -1053,6 +1089,40 @@ class _ReportScreenState extends State<ReportScreen> {
     );
   }
 
+  // [PHIÊN 14B] Báo trước báo cáo sẽ được AI tự duyệt hay chờ quản trị viên duyệt
+  Widget _huongDuyet() {
+    final lyDo = _lyDoChoDuyet;
+    if (!_seTuDuyet && lyDo == null) return const SizedBox.shrink();
+    final mau = _seTuDuyet ? Colors.green : Colors.orange;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: mau.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: mau.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(_seTuDuyet ? Icons.verified : Icons.admin_panel_settings, size: 20, color: mau),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _seTuDuyet
+                  ? 'AI nhận diện đúng loại bạn chọn (${_ten(_aiLoai)}, '
+                        '${((_aiTinCay ?? 0) * 100).round()}%): báo cáo sẽ được AI TỰ DUYỆT ngay '
+                        'sau khi gửi, không cần chờ quản trị viên. Mô tả không bắt buộc.'
+                  : 'Báo cáo sẽ CHỜ QUẢN TRỊ VIÊN DUYỆT vì $lyDo. '
+                        'Hãy mô tả rõ sự cố để được duyệt nhanh.',
+              style: const TextStyle(fontSize: 13, height: 1.35),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   // Bước 5: mô tả + gửi
   Widget _buocGui() {
     return _khungBuoc(
@@ -1061,15 +1131,16 @@ class _ReportScreenState extends State<ReportScreen> {
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _huongDuyet(),
           TextField(
             controller: _descriptionController,
             decoration: InputDecoration(
-              // [PHIÊN 14B] Mô tả luôn bắt buộc
-              labelText: 'Mô tả (bắt buộc)',
+              // [PHIÊN 14B] Chọn đúng loại AI nhận ra thì mô tả không bắt buộc
+              labelText: _batBuocMoTa ? 'Mô tả (bắt buộc)' : 'Mô tả (không bắt buộc)',
               hintText: 'VD: ổ gà sát lề phải, trước hẻm 364/5',
-              helperText: _aiTrangThai == 'no_detection'
-                  ? 'AI chưa thấy sự cố trong ảnh: mô tả thật rõ để quản trị viên xem xét'
-                  : 'Ít nhất $_moTaToiThieu ký tự: sự cố thế nào, ở chỗ nào',
+              helperText: _batBuocMoTa
+                  ? 'Ít nhất $_moTaToiThieu ký tự: sự cố thế nào, ở chỗ nào, để quản trị viên xem xét'
+                  : 'Có thể bỏ trống. Ghi thêm nếu muốn (VD: sự cố ở chỗ nào)',
               helperMaxLines: 2,
               border: const OutlineInputBorder(),
             ),

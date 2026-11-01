@@ -9,6 +9,7 @@ const {
   canhBaoSuCoGanDay
 } = require('../services/notificationService');
 const { ghiViPham, tomTatViPham } = require('../services/strikeService'); // [PHIÊN 14B]
+const { lamMoiTapMau } = require('../services/severityService'); // [PHIÊN 14B]
 
 // 4 mức độ, và thứ tự để sắp xếp (nặng nhất = số lớn nhất)
 const MUC = ['low', 'medium', 'high', 'danger'];
@@ -81,7 +82,8 @@ exports.getAdminIncidents = async (req, res) => {
         latitude: i.location.coordinates[1],
         longitude: i.location.coordinates[0],
         created_at: i.created_at,
-        reviewed_at: i.reviewed_at // [PHIÊN 13B] tính "đã chờ xử lý bao lâu"
+        reviewed_at: i.reviewed_at, // [PHIÊN 13B] tính "đã chờ xử lý bao lâu"
+        auto_approved: i.auto_approved === true // [PHIÊN 14B] AI tự duyệt
       };
     }));
   } catch (error) {
@@ -129,6 +131,8 @@ exports.getIncidentDetail = async (req, res) => {
         reviewed_by_name: tenNguoi(suCo.reviewed_by),
         resolved_at: suCo.resolved_at,
         resolved_by_name: tenNguoi(suCo.resolved_by), // [PHIÊN 13E] null = người dân tự đóng
+        auto_approved: suCo.auto_approved === true, // [PHIÊN 14B]
+        auto_approved_at: suCo.auto_approved_at || null,
         last_confirmed_at: suCo.last_confirmed_at
       },
       reports: reports.map(r => ({
@@ -145,6 +149,9 @@ exports.getIncidentDetail = async (req, res) => {
         ai_reason: r.ai_reason,
         ai_severity: r.ai_severity,
         ai_severity_reason: r.ai_severity_reason,
+        ai_severity_confidence: r.ai_severity_confidence, // [PHIÊN 14B]
+        auto_approved: r.auto_approved === true,
+        auto_decision: r.auto_decision,
         reject_reason: r.reject_reason,
         created_at: r.created_at
       }))
@@ -189,7 +196,9 @@ exports.approveIncident = async (req, res) => {
     suCo.status = 'approved';
     suCo.reviewed_by = req.user._id;
     suCo.reviewed_at = new Date();
+    suCo.auto_approved = false; // [PHIÊN 14B] quản trị viên đã xác nhận (kể cả sự cố AI duyệt trước đó)
     await suCo.save();
+    lamMoiTapMau(); // [PHIÊN 14B] mức vừa chốt thành mẫu học cho KNN
 
     // [PHIÊN 7] Ghi lại ai có báo cáo sắp được duyệt, để báo cho họ
     const reportSapDuyet = await Report.find({
@@ -238,7 +247,7 @@ exports.rejectIncident = async (req, res) => {
     const reportSapTuChoi = await Report.find({
       incident_id: suCo._id,
       status: { $ne: 'rejected' }
-    }).select('user_id').lean();
+    }).select('user_id auto_approved').lean();
 
     // Từ chối sự cố = từ chối luôn mọi báo cáo bên trong, cùng lý do
     await Report.updateMany(
@@ -247,8 +256,9 @@ exports.rejectIncident = async (req, res) => {
     );
 
     // [PHIÊN 14B] Mỗi người có báo cáo bị từ chối: +1 lần vi phạm, đủ 3 lần thì tự khóa
+    // Báo cáo AI đã tự duyệt thì không tính vi phạm (người dân làm đúng theo AI)
     const nguoiBiTuChoi = reportSapTuChoi.map(r => r.user_id);
-    const viPham = await ghiViPham(nguoiBiTuChoi);
+    const viPham = await ghiViPham(reportSapTuChoi.filter(r => !r.auto_approved).map(r => r.user_id));
 
     // [PHIÊN 7] Báo cho người gửi kèm lý do (+ số lần vi phạm)
     await baoBiTuChoi(nguoiBiTuChoi, suCo.category_code, reason, suCo._id, viPham);
@@ -365,8 +375,9 @@ exports.getAdminStats = async (req, res) => {
 
     const [suCo, baoCaoCoAI, baoCao7Ngay, soNguoiDung, tongBaoCao, soDuyet, soTuChoi] =
       await Promise.all([
-        Incident.find().select('status category_code severity ai_severity created_at reviewed_at').lean(),
-        Report.find({ status: 'confirmed', ai_confidence_score: { $ne: null } })
+        Incident.find().select('status category_code severity ai_severity created_at reviewed_at auto_approved').lean(),
+        // [PHIÊN 14B] Bỏ báo cáo AI tự duyệt: chỉ so với quyết định của quản trị viên
+        Report.find({ status: 'confirmed', auto_approved: { $ne: true }, ai_confidence_score: { $ne: null } })
           .select('incident_id ai_predicted_category').lean(),
         Report.find({ created_at: { $gte: tuNgay } }).select('created_at').lean(),
         User.countDocuments(),
@@ -410,7 +421,7 @@ exports.getAdminStats = async (req, res) => {
     });
 
     // 6. Mức AI gợi ý có khớp mức admin chốt không
-    const daChotMuc = suCo.filter(s => s.severity && s.ai_severity);
+    const daChotMuc = suCo.filter(s => s.severity && s.ai_severity && !s.auto_approved);
     const soKhop = daChotMuc.filter(s => s.severity === s.ai_severity).length;
 
     // 7. Thời gian duyệt: lấy TRUNG VỊ (không bị 1-2 sự cố để lâu kéo lệch như trung bình)

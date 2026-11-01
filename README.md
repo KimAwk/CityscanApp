@@ -50,6 +50,12 @@ flutter run
 
 Lần đầu dùng database mới: `npm run seed:categories` (tạo các loại vấn đề) và `npm run seed:admin` (đặt KimAnh làm Ban quản lý, QuangDieu làm Quản trị viên), chạy trong thư mục `backend`.
 
+## Duyệt báo cáo và đánh giá mức độ
+
+- **AI tự duyệt:** AI nhận ra trong ảnh đúng loại người gửi chọn với độ tin cậy ≥ 50% thì báo cáo được duyệt ngay, mức độ lấy theo KNN. AI không nhận ra sự cố, người gửi đổi sang loại khác loại AI nhận ra, AI chưa đủ chắc, loại "Khác" hoặc AI lỗi thì báo cáo chờ quản trị viên duyệt (lý do lưu ở `report.auto_decision`). Quản trị viên vẫn mở sự cố AI đã duyệt để xác nhận lại hoặc từ chối; báo cáo AI đã duyệt mà bị từ chối thì người gửi không bị tính vi phạm.
+- **Mô tả:** chỉ bắt buộc (≥ 10 ký tự) khi báo cáo phải chờ quản trị viên vì AI không nhận ra sự cố hoặc người gửi chọn loại khác loại AI nhận ra.
+- **Mức độ nguy hiểm bằng KNN** (`backend/src/services/severityService.js`): 3 đặc trưng chuẩn hóa 0–1 (câu trả lời của người gửi, số vật thể AI thấy, tỉ lệ diện tích vật thể trong ảnh), khoảng cách Euclid có trọng số 2:1:1, bỏ phiếu theo trọng số 1/(d + 0,05) trong các mẫu cùng loại, hòa thì chọn mức nặng hơn. k chọn tự động trong {3, 5, 7} bằng kiểm định chéo bỏ-một (LOOCV). Tập mẫu = 74 mẫu tham chiếu (`backend/src/data/severityReference.js`) + báo cáo quản trị viên đã chốt mức (trọng số 2), nên mô hình học dần theo quyết định thực tế. Dashboard của Ban quản lý hiện tham số, độ chính xác LOOCV và mức độ khớp với quản trị viên.
+
 ## Thành viên
 
 - Võ Kim Anh

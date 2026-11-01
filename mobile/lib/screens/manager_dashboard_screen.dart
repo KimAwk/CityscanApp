@@ -307,8 +307,10 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
           _theTienDoGui(),
           _theAIKhiGui(),
           _thePhienGanDay(),
+          _theTuDuyet(),
           _theAI(),
           _theBoLoc(),
+          _theKNN(),
           _theMucDo(),
           _theDiemTinCay(),
           _chanTrang(),
@@ -418,13 +420,17 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       '• Kỳ so sánh: theo tháng thì so với tháng trước (tháng đang chạy so với cùng số ngày đầu '
       'tháng trước); xem nhanh 7/30 ngày thì so với khoảng dài bằng nhau liền trước.\n'
       '• Báo cáo đã xử lý: báo cáo hợp lệ thuộc sự cố được đóng "Đã xử lý" trong kỳ.\n'
-      '• AI nhận diện đúng = báo cáo AI đoán đúng loại ÷ báo cáo đã duyệt có kết quả AI '
-      '(không tính loại "Khác"). Cùng cách tính với màn Tổng quan.\n'
+      '• AI nhận diện đúng = báo cáo AI đoán đúng loại ÷ báo cáo QUẢN TRỊ VIÊN đã duyệt có kết quả '
+      'AI (không tính loại "Khác" và báo cáo AI tự duyệt, vì AI không tự chấm chính mình). '
+      'Cùng cách tính với màn Tổng quan.\n'
+      '• AI tự động duyệt = báo cáo AI tự duyệt ÷ báo cáo AI đã xét (AI nhận ra đúng loại người gửi '
+      'chọn với độ tin cậy ≥ 50% thì tự duyệt; còn lại chuyển quản trị viên).\n'
       '• Sự cố nguy hiểm đang mở: tính tại thời điểm hiện tại (mức quản trị viên chốt).\n'
       '• Thời gian xử lý trung bình = trung bình (lúc đóng − lúc có báo cáo đầu tiên) của các sự cố '
       'xử lý xong trong kỳ; kèm trung vị để thấy ảnh hưởng của vài sự cố để quá lâu.\n'
       '• Tỉ lệ được duyệt = được duyệt ÷ (được duyệt + bị từ chối).\n'
       '• Hoàn tất gửi phản ánh = lượt gửi thành công ÷ lượt bắt đầu điền phản ánh.\n'
+      '• Người dân tham gia = số tài khoản khác nhau đã gửi ít nhất 1 báo cáo trong kỳ.\n'
       '• Thay đổi: số lượng tính theo %, tỉ lệ tính theo điểm phần trăm. '
       'Xanh = tốt lên, đỏ = xấu đi.';
 
@@ -454,7 +460,18 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
             value: Fmt.phanTram(kpi('ai_accuracy')['value']),
             ratio: Fmt.thuc(kpi('ai_accuracy')['value']),
             delta: DeltaText(kpi: kpi('ai_accuracy'), better: 1, laTiLe: true, compact: true),
-            caption: 'Trên ${_soNguyen(kpi('ai_samples')['value'])} báo cáo đã duyệt',
+            caption: 'Trên ${_soNguyen(kpi('ai_samples')['value'])} báo cáo QTV đã duyệt',
+          ),
+          KpiTile(
+            icon: Icons.smart_toy_outlined,
+            iconColor: DashColors.s3,
+            label: 'AI tự động duyệt',
+            value: Fmt.phanTram(kpi('auto_rate')['value']),
+            ratio: Fmt.thuc(kpi('auto_rate')['value']),
+            delta: DeltaText(kpi: kpi('auto_rate'), better: 1, laTiLe: true, compact: true),
+            caption:
+                '${_soNguyen(kpi('auto_approved')['value'])} báo cáo · '
+                '${_soNguyen(_m(_m(_d!['ai'])['auto_approval'])['overturned'])} bị lật lại',
           ),
           KpiTile(
             icon: Icons.warning_amber_rounded,
@@ -495,6 +512,14 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                 '${_soNguyen(kpi('sessions_submitted')['value'])}/'
                 '${_soNguyen(kpi('sessions_started')['value'])} lượt bắt đầu',
           ),
+          KpiTile(
+            icon: Icons.groups_outlined,
+            iconColor: DashColors.s5,
+            label: 'Người dân tham gia',
+            value: _soNguyen(kpi('active_reporters')['value']),
+            delta: DeltaText(kpi: kpi('active_reporters'), better: 1, compact: true),
+            caption: '${_soNguyen(kpi('new_users')['value'])} tài khoản mới trong kỳ',
+          ),
         ],
       ),
     );
@@ -511,6 +536,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
           '• Số báo cáo đang tồn và phần thuộc sự cố Nguy hiểm.\n'
           '• Tỉ lệ người dân hoàn tất gửi phản ánh và bước hay bị bỏ dở nhất (cần ≥ 3 lượt).\n'
           '• Độ chính xác nhận diện loại của AI (≥ 80% là tốt).\n'
+          '• Tỉ lệ AI tự duyệt và số báo cáo bị quản trị viên lật lại (cần ≥ 3 báo cáo).\n'
           '• Sự cố Nguy hiểm đã duyệt quá 24 giờ chưa xử lý (cảnh báo đỏ).\n'
           '• Khu vực có nhiều báo cáo nhất (cần ≥ 3 báo cáo).',
       child: ds.isEmpty
@@ -808,6 +834,8 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       ('Sự cố nguy hiểm mới', 'danger', 0, -1),
       ('Tỉ lệ được duyệt', 'approval_rate', 1, 1),
       ('AI nhận diện đúng', 'ai_accuracy', 1, 1),
+      ('AI tự động duyệt', 'auto_rate', 1, 1),
+      ('Thời gian QTV duyệt', 'median_review_hours', 2, -1),
       ('Thời gian xử lý TB', 'avg_resolve_hours', 2, -1),
       ('Hoàn tất gửi phản ánh', 'submission_rate', 1, 1),
       ('Người dân tham gia', 'active_reporters', 0, 1),
@@ -1269,8 +1297,10 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       title: 'Hiệu năng nhận diện của AI',
       subtitle: 'Model YOLO 4 lớp · so loại AI đoán với loại quản trị viên chốt',
       info:
-          '• Chỉ xét báo cáo đã được duyệt (biết loại thật) và đã được AI chấm. '
+          '• Chỉ xét báo cáo QUẢN TRỊ VIÊN đã duyệt (biết loại thật) và đã được AI chấm. '
           'Loại thật = loại quản trị viên chốt cho sự cố.\n'
+          '• Không tính báo cáo AI tự duyệt: loại của chúng do chính AI quyết định, đem ra chấm AI '
+          'sẽ luôn đúng 100% (thổi phồng số liệu).\n'
           '• Accuracy = số báo cáo AI đoán đúng loại ÷ tổng số báo cáo xét.\n'
           '• Precision (P) của loại X = số lần AI đoán X và đúng ÷ số lần AI đoán X.\n'
           '• Recall (R) của loại X = số báo cáo loại X được AI nhận ra ÷ số báo cáo loại X.\n'
@@ -1409,18 +1439,19 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     );
 
     return DashCard(
-      title: 'AI làm bộ lọc tự động',
-      subtitle: 'Nếu chỉ dựa vào AI để duyệt thì kết quả so với quản trị viên ra sao · $n báo cáo',
+      title: 'Kiểm chứng AI với quản trị viên',
+      subtitle: 'Kết luận của AI so với quyết định của quản trị viên · $n báo cáo',
       info:
           'Coi "AI xác nhận khớp loại" là AI nói báo cáo THẬT, so với quyết định của quản trị viên '
-          '(chỉ xét báo cáo đã xét và AI có kết luận):\n'
+          '(chỉ xét báo cáo quản trị viên đã xét và AI có kết luận; không tính báo cáo AI tự duyệt):\n'
           '• TP: AI khớp, quản trị viên duyệt (đúng).\n'
           '• FP: AI khớp, quản trị viên từ chối (AI báo nhầm).\n'
           '• FN: AI không khớp, quản trị viên vẫn duyệt (AI bỏ sót).\n'
           '• TN: AI không khớp, quản trị viên từ chối (AI chặn đúng).\n'
           'Precision = TP ÷ (TP + FP) · Recall = TP ÷ (TP + FN) · '
           'Specificity = TN ÷ (TN + FP) · Đồng thuận = (TP + TN) ÷ tổng.\n'
-          'Ý nghĩa: căn cứ để quyết định có cho AI tự duyệt báo cáo hay không.',
+          'Ý nghĩa: căn cứ để chứng minh luật "AI khớp loại thì tự duyệt" là an toàn. Precision cao '
+          '= khi AI khớp loại thì quản trị viên gần như luôn duyệt, nên cho AI tự duyệt nhóm này.',
       child: n == 0
           ? const DashEmpty('Chưa có báo cáo đã xét có kết luận của AI')
           : Column(
@@ -1468,14 +1499,291 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
-                    'Nếu tự động duyệt mọi báo cáo AI xác nhận khớp loại: giảm được '
-                    '${Fmt.phanTram(s['auto_share'])} khối lượng duyệt tay, trong đó '
-                    '${Fmt.phanTram(s['precision'])} là duyệt đúng.',
+                    'Trên các báo cáo quản trị viên tự xét: AI khớp loại ở '
+                    '${Fmt.phanTram(s['auto_share'])} số báo cáo và quản trị viên đồng ý '
+                    '${Fmt.phanTram(s['precision'])} trong số đó. Đây là căn cứ cho phép AI tự duyệt '
+                    'báo cáo khớp loại.',
                     style: const TextStyle(fontSize: 13, color: DashColors.ink, height: 1.4),
                   ),
                 ),
               ],
             ),
+    );
+  }
+
+  // [PHIÊN 14B] AI TỰ ĐỘNG DUYỆT: bao nhiêu báo cáo AI duyệt luôn, bao nhiêu chuyển QTV và vì sao
+  static const List<(String, String, Color)> _lyDoChuyenQTV = [
+    ('no_detection', 'AI không nhận ra sự cố', DashColors.s2),
+    ('category_mismatch', 'Người gửi đổi loại khác AI', DashColors.s4),
+    ('low_confidence', 'AI chưa chắc (< 50%)', DashColors.s5),
+    ('unsupported', 'Loại "Khác"', DashColors.s1),
+    ('ai_error', 'AI lỗi / bận', DashColors.neutral),
+  ];
+
+  Widget _theTuDuyet() {
+    final t = _m(_m(_d!['ai'])['auto_approval']);
+    final tong = Fmt.so(t['decided']);
+    final tuDuyet = Fmt.so(t['auto']);
+    final chuyen = Fmt.so(t['manual']);
+    final lyDo = _m(t['manual_reasons']);
+    final lonNhat = _lyDoChuyenQTV.fold<int>(
+      0,
+      (a, x) => Fmt.so(lyDo[x.$1]) > a ? Fmt.so(lyDo[x.$1]) : a,
+    );
+    final phan = [
+      DonutSlice('AI tự duyệt', tuDuyet, DashColors.s3),
+      DonutSlice('Chuyển QTV', chuyen, DashColors.s2),
+    ];
+
+    return DashCard(
+      title: 'AI tự động duyệt',
+      subtitle: 'Báo cáo AI duyệt luôn và báo cáo chuyển quản trị viên · $tong báo cáo',
+      info:
+          '• Quy tắc: AI nhận ra trong ảnh ĐÚNG loại người gửi chọn với độ tin cậy ≥ '
+          '${Fmt.phanTram(t['threshold'])} → AI tự duyệt, chốt mức theo KNN, gửi thông báo cho '
+          'người dân ngay.\n'
+          '• Chuyển quản trị viên khi: AI không nhận ra sự cố, người gửi đổi sang loại khác loại AI '
+          'nhận ra, AI chưa đủ chắc, loại "Khác" (AI chưa học), hoặc AI lỗi.\n'
+          '• Tỉ lệ tự duyệt = báo cáo AI tự duyệt ÷ báo cáo AI đã xét trong kỳ.\n'
+          '• Bị lật lại = AI đã tự duyệt nhưng quản trị viên kiểm tra lại và từ chối '
+          '(người gửi không bị tính vi phạm). Độ chính xác tự duyệt = 1 − bị lật lại ÷ tự duyệt.\n'
+          '• Ý nghĩa: giảm tải cho quản trị viên, người dân nhận kết quả tức thì; quản trị viên '
+          'chỉ tập trung vào báo cáo AI không chắc chắn.',
+      child: tong == 0
+          ? const DashEmpty('Chưa có báo cáo nào được AI xét trong kỳ')
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    DonutChart(
+                      slices: phan,
+                      size: 118,
+                      centerValue: Fmt.phanTram(t['auto_rate']),
+                      centerLabel: 'tự duyệt',
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          DonutLegend(phan),
+                          const SizedBox(height: 10),
+                          Text(
+                            'Quản trị viên duyệt mất trung vị '
+                            '${Fmt.thoiGian(t['admin_median_review_hours'])}; '
+                            'AI tự duyệt ngay sau khi chấm ảnh (vài giây).',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: DashColors.ink2,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TwoColumnGrid(
+                  children: [
+                    BigMetric(
+                      value: Fmt.phanTram(t['precision']),
+                      label: 'Độ chính xác tự duyệt',
+                      caption: '${Fmt.so(t['overturned'])}/$tuDuyet bị QTV lật lại',
+                      accent: (Fmt.so(t['overturned']) == 0) ? DashColors.good : DashColors.warning,
+                    ),
+                    BigMetric(
+                      value: '${Fmt.so(t['manual_pending'])}',
+                      label: 'Chuyển QTV, đang chờ',
+                      caption:
+                          '${Fmt.so(t['manual_confirmed'])} đã duyệt · '
+                          '${Fmt.so(t['manual_rejected'])} từ chối',
+                      accent: DashColors.s2,
+                    ),
+                  ],
+                ),
+                const DashSubtitle('Vì sao chuyển quản trị viên'),
+                if (chuyen == 0)
+                  const Text(
+                    'Mọi báo cáo trong kỳ đều được AI tự duyệt',
+                    style: TextStyle(fontSize: 12, color: DashColors.ink2),
+                  )
+                else
+                  for (final (ma, ten, mau) in _lyDoChuyenQTV)
+                    if (Fmt.so(lyDo[ma]) > 0)
+                      RankBar(
+                        label: ten,
+                        value: Fmt.so(lyDo[ma]),
+                        max: lonNhat == 0 ? 1 : lonNhat,
+                        color: mau,
+                        trailing:
+                            '${Fmt.so(lyDo[ma])} · ${(Fmt.so(lyDo[ma]) * 100 / chuyen).round()}%',
+                      ),
+              ],
+            ),
+    );
+  }
+
+  // [PHIÊN 14B] MÔ HÌNH KNN ĐÁNH GIÁ MỨC ĐỘ NGUY HIỂM: tham số, tập mẫu, độ chính xác kiểm định
+  Widget _theKNN() {
+    final k = _m(_m(_d!['ai'])['knn']);
+    if (k.isEmpty) return const SizedBox.shrink();
+    final w = _m(k['feature_weights']);
+    final wm = _m(k['sample_weights']);
+    final cacLoai = _l(k['categories']).map(_m).toList();
+    final cacK = _l(k['k_candidates']).map(_m).toList();
+    final kDung = Fmt.so(k['k']);
+    final coMauThat = Fmt.so(k['admin_samples']) > 0;
+
+    const dam = TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: DashColors.ink2);
+    const thuong = TextStyle(fontSize: 12, color: DashColors.ink);
+    Widget o(Widget x) => Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: x);
+    Widget so(String x, {bool dam = false}) => o(
+      Text(
+        x,
+        textAlign: TextAlign.right,
+        style: dam ? thuong.copyWith(fontWeight: FontWeight.bold) : thuong,
+      ),
+    );
+
+    return DashCard(
+      title: 'Mô hình KNN đánh giá mức độ',
+      subtitle:
+          'K-láng giềng gần nhất · k = $kDung · '
+          '${Fmt.so(k['reference_samples'])} mẫu tham chiếu + ${Fmt.so(k['admin_samples'])} mẫu QTV chốt',
+      info:
+          'Mỗi báo cáo được biểu diễn bằng 3 đặc trưng (chuẩn hóa 0 – 1):\n'
+          '• x1 = câu trả lời của người gửi theo thang nhẹ → nặng (vd ngập: mắt cá 0 · nửa bánh '
+          '0,5 · yên xe 1): thông tin ảnh không đo được (độ sâu, chắn đường, dây điện).\n'
+          '• x2 = số vật thể AI phát hiện ÷ 5 (tối đa 5).\n'
+          '• x3 = tỉ lệ diện tích vật thể trong ảnh ÷ mức tối đa theo loại '
+          '(ổ gà 40% · ngập 100% · sụt lở 60% · cây đổ 60%).\n'
+          'Khoảng cách Euclid có trọng số: d = √(${Fmt.so(w['answer'])}·Δx1² + '
+          '${Fmt.so(w['count'])}·Δx2² + ${Fmt.so(w['area'])}·Δx3²).\n'
+          '• Lấy k mẫu gần nhất CÙNG LOẠI sự cố; mỗi mẫu bỏ phiếu cho mức của nó với sức nặng '
+          '= trọng số mẫu ÷ (d + 0,05). Mẫu quản trị viên chốt nặng ${Fmt.so(wm['admin'])}, '
+          'mẫu tham chiếu nặng ${Fmt.so(wm['reference'])}.\n'
+          '• Mức nhiều phiếu nhất là kết quả, độ tin cậy = phiếu mức đó ÷ tổng phiếu; hòa thì chọn '
+          'mức NẶNG hơn (thà cảnh báo thừa còn hơn bỏ sót).\n'
+          '• k được chọn tự động trong {3, 5, 7} bằng kiểm định chéo bỏ-một (LOOCV): bỏ lần lượt '
+          'từng mẫu ra, dùng các mẫu còn lại dự đoán nó, k nào đúng nhiều nhất thì dùng.\n'
+          '• Học dần: mỗi lần quản trị viên chốt mức cho 1 sự cố, báo cáo đó thành mẫu mới. '
+          'Loại có từ 5 mẫu QTV trở lên thì độ chính xác được chấm trên mẫu thật này.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TwoColumnGrid(
+            children: [
+              BigMetric(
+                value: Fmt.phanTram(k['loocv_accuracy'], le: 1),
+                label: 'Độ chính xác LOOCV',
+                caption: 'Đúng mức trên ${Fmt.so(k['loocv_samples'])} mẫu',
+                accent: DashColors.s1,
+              ),
+              BigMetric(
+                value: Fmt.phanTram(k['loocv_within_one'], le: 1),
+                label: 'Lệch không quá 1 mức',
+                caption: coMauThat ? 'Có mẫu QTV chốt' : 'Trên mẫu tham chiếu',
+                accent: DashColors.s3,
+              ),
+            ],
+          ),
+          const DashSubtitle('Theo từng loại sự cố'),
+          Table(
+            columnWidths: const {
+              0: FlexColumnWidth(1.6),
+              1: FlexColumnWidth(0.9),
+              2: FlexColumnWidth(0.9),
+              3: FlexColumnWidth(1.1),
+              4: FlexColumnWidth(1.0),
+            },
+            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+            border: const TableBorder(
+              horizontalInside: BorderSide(color: DashColors.grid, width: 1),
+            ),
+            children: [
+              TableRow(
+                children: [
+                  o(const Text('Loại', style: dam)),
+                  o(const Text('Tham chiếu', textAlign: TextAlign.right, style: dam)),
+                  o(const Text('QTV chốt', textAlign: TextAlign.right, style: dam)),
+                  o(const Text('Chính xác', textAlign: TextAlign.right, style: dam)),
+                  o(const Text('Lệch ≤1', textAlign: TextAlign.right, style: dam)),
+                ],
+              ),
+              for (final x in cacLoai)
+                TableRow(
+                  children: [
+                    o(
+                      Row(
+                        children: [
+                          Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: DashColors.category[x['code']] ?? DashColors.neutral,
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              kCategoryNames[x['code']] ?? '${x['code']}',
+                              style: thuong,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    so('${Fmt.so(x['reference_samples'])}'),
+                    so('${Fmt.so(x['admin_samples'])}'),
+                    so(
+                      '${Fmt.phanTram(x['loocv_accuracy'])}'
+                      '${x['evaluated_on'] == 'admin' ? '*' : ''}',
+                      dam: true,
+                    ),
+                    so(Fmt.phanTram(x['loocv_within_one'])),
+                  ],
+                ),
+            ],
+          ),
+          if (cacLoai.any((x) => x['evaluated_on'] == 'admin'))
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text(
+                '* Chấm trên mẫu quản trị viên chốt (dữ liệu thật)',
+                style: TextStyle(fontSize: 11, color: DashColors.ink3),
+              ),
+            ),
+          if (cacK.isNotEmpty) ...[
+            const DashSubtitle('Chọn k bằng kiểm định chéo (LOOCV)'),
+            for (final x in cacK)
+              RankBar(
+                label: 'k = ${Fmt.so(x['k'])}${Fmt.so(x['k']) == kDung ? '  (đang dùng)' : ''}',
+                value: Fmt.thuc(x['accuracy']) ?? 0,
+                max: 1,
+                color: Fmt.so(x['k']) == kDung ? DashColors.s1 : DashColors.neutral,
+                trailing: Fmt.phanTram(x['accuracy'], le: 1),
+              ),
+          ],
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: DashColors.s1.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Text(
+              'Đánh giá "khách quan" của KNN so với quyết định thực tế của quản trị viên xem ở thẻ '
+              '"KNN so với quản trị viên" bên dưới.',
+              style: TextStyle(fontSize: 12, color: DashColors.ink, height: 1.4),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1486,16 +1794,17 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     final nhan = _l(cm['levels']).map((e) => kSeverityShort[e] ?? '$e').toList();
 
     return DashCard(
-      title: 'AI đánh giá mức độ nguy hiểm',
-      subtitle: 'So mức AI gợi ý với mức quản trị viên chốt · ${Fmt.so(sv['samples'])} sự cố',
+      title: 'KNN so với quản trị viên',
+      subtitle: 'Mức KNN gợi ý so với mức quản trị viên chốt · ${Fmt.so(sv['samples'])} sự cố',
       info:
-          '• Xét các sự cố tạo trong kỳ đã có cả mức AI gợi ý và mức quản trị viên chốt.\n'
-          '• Mức AI gợi ý = từ câu trả lời của người gửi, AI có thể nâng thêm 1 mức khi thấy '
-          'nhiều vật thể hoặc vật thể chiếm diện tích lớn trong ảnh.\n'
+          '• Xét các sự cố tạo trong kỳ đã có cả mức KNN gợi ý và mức QUẢN TRỊ VIÊN chốt '
+          '(không tính sự cố AI tự duyệt vì mức của chúng chính là mức KNN).\n'
+          '• Mức KNN gợi ý: xem thẻ "Mô hình KNN đánh giá mức độ". Sự cố có nhiều báo cáo thì '
+          'lấy mức cao nhất trong các báo cáo.\n'
           '• AI đánh giá nhẹ hơn: mức AI thấp hơn mức chốt → nguy cơ bỏ sót sự cố nguy hiểm, '
           'là chỉ số cần giảm nhất.\n'
           '• AI đánh giá nặng hơn: gây báo động thừa.\n'
-          '• Ma trận: hàng = mức quản trị viên chốt, cột = mức AI gợi ý.',
+          '• Ma trận: hàng = mức quản trị viên chốt, cột = mức KNN gợi ý.',
       child: Fmt.so(sv['samples']) == 0
           ? const DashEmpty('Chưa có sự cố nào được chốt mức trong kỳ')
           : Column(
@@ -1514,13 +1823,13 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                     ),
                     BigMetric(
                       value: Fmt.phanTram(sv['under_rate']),
-                      label: 'AI đánh giá nhẹ hơn',
+                      label: 'KNN đánh giá nhẹ hơn',
                       caption: 'Nguy cơ bỏ sót',
                       accent: DashColors.critical,
                     ),
                     BigMetric(
                       value: Fmt.phanTram(sv['over_rate']),
-                      label: 'AI đánh giá nặng hơn',
+                      label: 'KNN đánh giá nặng hơn',
                       caption: 'Báo động thừa',
                       accent: DashColors.warning,
                     ),
@@ -1535,7 +1844,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Hàng: mức quản trị viên chốt · Cột: mức AI gợi ý',
+                  'Hàng: mức quản trị viên chốt · Cột: mức KNN gợi ý',
                   style: TextStyle(fontSize: 11, color: DashColors.ink3),
                 ),
               ],

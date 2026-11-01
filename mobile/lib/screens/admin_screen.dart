@@ -473,6 +473,9 @@ class _AdminScreenState extends State<AdminScreen> {
                                 cho.value),
                           if (coBaoMoi)
                             _nhan(Icons.fiber_new, '$soMoi báo cáo mới', Colors.blue),
+                          // [PHIÊN 14B] Sự cố AI tự duyệt (quản trị viên vẫn mở ra kiểm tra lại được)
+                          if (s['auto_approved'] == true)
+                            _nhan(Icons.smart_toy, 'AI tự duyệt', Colors.teal),
                         ],
                       ),
                     ],

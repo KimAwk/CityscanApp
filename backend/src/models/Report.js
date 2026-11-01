@@ -72,6 +72,25 @@ const reportSchema = new mongoose.Schema({
     default: null
   },
   final_priority: { type: Number, default: null },
+  // [PHIÊN 14B] Mức độ do KNN đánh giá: độ tin cậy + đặc trưng đầu vào (để làm mẫu học khi admin chốt)
+  ai_severity_confidence: { type: Number, default: null },
+  ai_features: {
+    type: {
+      _id: false,
+      answer: String,
+      answer_level: Number,
+      count: Number,
+      area_ratio: Number,
+      confidence: Number,
+      ai_ok: Boolean
+    },
+    default: null
+  },
+  // [PHIÊN 14B] AI tự duyệt: true = AI xác nhận và duyệt luôn, không qua quản trị viên
+  auto_approved: { type: Boolean, default: false },
+  // Lý do quyết định: ai_matched (tự duyệt) | no_detection | category_mismatch | low_confidence
+  //                   | unsupported (loại Khác) | ai_error -> chờ quản trị viên
+  auto_decision: { type: String, default: null },
   created_at: {
     type: Date,
     default: Date.now

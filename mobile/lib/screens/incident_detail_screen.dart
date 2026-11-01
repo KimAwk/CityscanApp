@@ -49,6 +49,18 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     'rejected': 'Đã loại',
   };
 
+  // [PHIÊN 14B] Vì sao AI không tự duyệt báo cáo (report.auto_decision)
+  static const Map<String, String> _lyDoChuyenAdmin = {
+    'no_detection': 'AI không nhận ra sự cố trong ảnh',
+    'category_mismatch': 'người gửi chọn loại khác loại AI nhận ra',
+    'low_confidence': 'AI chưa đủ chắc chắn (tin cậy dưới 50%)',
+    'unsupported': 'loại "Khác" AI chưa nhận diện được',
+    'ai_error': 'AI lỗi, chưa xem được ảnh',
+  };
+
+  // [PHIÊN 14B] Sự cố do AI tự duyệt và quản trị viên chưa xem lại
+  bool get _laAIDuyet => _suCo?['auto_approved'] == true;
+
   @override
   void initState() {
     super.initState();
@@ -318,6 +330,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
               runSpacing: 6,
               children: [
                 _nhanNho(Icons.circle, _trangThaiSuCo[s['status']] ?? s['status'], mau: mauTT),
+                if (_laAIDuyet) _nhanNho(Icons.smart_toy, 'AI tự duyệt', mau: Colors.teal),
                 _nhanNho(Icons.people_outline, '${s['report_count']} người báo'),
                 _nhanNho(Icons.report_problem_outlined, 'Vẫn còn ${s['still_count'] ?? 0}'),
                 _nhanNho(Icons.check_circle_outline, 'Đã hết ${s['gone_count'] ?? 0}'),
@@ -458,6 +471,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
         ? '${((goc['ai_confidence_score'] as num) * 100).toStringAsFixed(0)}%'
         : '—';
     final daDuyet = s['status'] != 'pending_review';
+    final aiDuyet = _laAIDuyet && s['reviewed_by_name'] == null;
     // AI nhận ra loại khác với loại người gửi khai báo -> admin cần xem kỹ ảnh
     final khacLoai = aiDaCham && goc['ai_predicted_category'] != goc['category_code'];
 
@@ -490,7 +504,8 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                     SeverityChip(aiSeverity: s['ai_severity']),
                   ]),
                   const SizedBox(width: 6),
-                  _cot('Admin', Icons.verified_user_outlined, [
+                  _cot(aiDuyet ? 'AI tự duyệt' : 'Admin',
+                      aiDuyet ? Icons.smart_toy : Icons.verified_user_outlined, [
                     _chuNho('Chốt loại',
                         daDuyet ? (kCategoryNames[s['category_code']] ?? '—') : 'Chưa duyệt'),
                     const Text('Chốt mức', style: TextStyle(fontSize: 11, color: Colors.grey)),
@@ -534,6 +549,8 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
   Widget _phanDuyet() {
     final daDuyet = _suCo!['status'] == 'approved';
     final aiGoiY = kSeverityNames[_suCo!['ai_severity']];
+    // [PHIÊN 14B] Sự cố AI tự duyệt: quản trị viên vẫn kiểm tra lại được (xác nhận hoặc từ chối)
+    final aiDuyet = daDuyet && _laAIDuyet;
 
     return Card(
       color: Colors.blue.shade50,
@@ -543,9 +560,23 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              daDuyet ? 'Cập nhật sự cố' : 'Duyệt sự cố',
+              aiDuyet
+                  ? 'Kiểm tra sự cố AI đã tự duyệt'
+                  : daDuyet
+                      ? 'Cập nhật sự cố'
+                      : 'Duyệt sự cố',
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
+            if (aiDuyet)
+              const Padding(
+                padding: EdgeInsets.only(top: 4),
+                child: Text(
+                  'AI nhận diện đúng loại người gửi chọn nên đã tự duyệt và chốt mức theo KNN. '
+                  'Bấm "Xác nhận" để quản trị viên chốt lại, hoặc "Từ chối" nếu AI duyệt sai '
+                  '(người gửi không bị tính vi phạm).',
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                ),
+              ),
             const SizedBox(height: 8),
             const Text('Loại sự cố:'),
             DropdownButton<String>(
@@ -578,7 +609,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
               children: [
                 // [PHIÊN 13E] Sự cố đã duyệt (đang chờ xử lý) thì không từ chối nữa,
                 // chỉ cập nhật mức/loại hoặc đánh dấu đã xử lý
-                if (!daDuyet) ...[
+                if (!daDuyet || aiDuyet) ...[
                   Expanded(
                     child: OutlinedButton(
                       onPressed: _dangGui ? null : _tuChoiSuCo,
@@ -595,7 +626,11 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                       backgroundColor: Colors.green,
                       foregroundColor: Colors.white,
                     ),
-                    child: Text(daDuyet ? 'Cập nhật' : 'Duyệt'),
+                    child: Text(aiDuyet
+                        ? 'Xác nhận'
+                        : daDuyet
+                            ? 'Cập nhật'
+                            : 'Duyệt'),
                   ),
                 ),
               ],
@@ -626,9 +661,16 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
       ));
     }
 
-    // Admin duyệt hoặc từ chối
+    // [PHIÊN 14B] AI tự duyệt (giữ mốc này kể cả khi quản trị viên xem lại sau)
+    final tAIDuyet = _docGio(s['auto_approved_at']);
+    if (tAIDuyet != null) {
+      suKien.add(_SuKien(tAIDuyet, Icons.smart_toy, Colors.teal, 'AI tự duyệt',
+          'AI nhận diện đúng loại người gửi chọn · mức theo KNN'));
+    }
+
+    // Admin duyệt hoặc từ chối (AI tự duyệt thì không có người duyệt: mốc đã thêm ở trên)
     final tDuyet = _docGio(s['reviewed_at']);
-    if (tDuyet != null) {
+    if (tDuyet != null && !(tAIDuyet != null && s['reviewed_by_name'] == null)) {
       final nguoi = s['reviewed_by_name'] ?? 'admin';
       if (s['status'] == 'rejected') {
         suKien.add(_SuKien(tDuyet, Icons.cancel, Colors.red, 'Bị từ chối',
@@ -814,14 +856,43 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
               const SizedBox(height: 6),
               Row(
                 children: [
-                  const Text('Mức gợi ý: ', style: TextStyle(fontWeight: FontWeight.w600)),
+                  const Text('Mức KNN gợi ý: ', style: TextStyle(fontWeight: FontWeight.w600)),
                   SeverityChip(aiSeverity: r['ai_severity']),
+                  if (r['ai_severity_confidence'] != null)
+                    Text('  tin cậy ${((r['ai_severity_confidence'] as num) * 100).round()}%',
+                        style: const TextStyle(fontSize: 12, color: Colors.black54)),
                 ],
               ),
               if (r['ai_severity_reason'] != null)
                 Text(r['ai_severity_reason'],
                     style: const TextStyle(fontStyle: FontStyle.italic, fontSize: 12)),
             ],
+
+            // [PHIÊN 14B] Báo cáo được AI tự duyệt hay chuyển quản trị viên, vì sao
+            if (r['auto_decision'] != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(r['auto_approved'] == true ? Icons.smart_toy : Icons.admin_panel_settings,
+                        size: 16, color: r['auto_approved'] == true ? Colors.teal : Colors.orange),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        r['auto_approved'] == true
+                            ? 'AI tự duyệt: nhận diện đúng loại người gửi chọn'
+                            : 'Chuyển quản trị viên duyệt: '
+                                '${_lyDoChuyenAdmin[r['auto_decision']] ?? r['auto_decision']}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: r['auto_approved'] == true ? Colors.teal : Colors.deepOrange,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
 
             if (biLoai && r['reject_reason'] != null)
               Padding(

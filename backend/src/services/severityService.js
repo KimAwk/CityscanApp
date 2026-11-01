@@ -1,71 +1,262 @@
-// GỢI Ý MỨC ĐỘ NGUY HIỂM cho 1 report
-// Mức gốc lấy từ câu trả lời của người gửi, kết quả AI có thể nâng thêm 1 mức
+// ĐÁNH GIÁ MỨC ĐỘ NGUY HIỂM cho 1 report
+// [PHIÊN 14B] Dùng thuật toán K-láng giềng gần nhất (KNN) thay cho luật cố định:
+//   1. Mỗi báo cáo được mô tả bằng 3 đặc trưng (đã chuẩn hóa về 0..1):
+//        x1 = mức câu trả lời của người gửi (vd ngập: mắt cá 0 · nửa bánh 0,5 · yên xe 1)
+//        x2 = số vật thể AI phát hiện (tối đa 5)   -> min(số, 5) / 5
+//        x3 = tỉ lệ diện tích vật thể trong ảnh    -> min(tỉ lệ, Amax) / Amax
+//             (Amax theo loại: ổ gà 40% · ngập 100% · sụt lở 60% · cây đổ 60%)
+//   2. Khoảng cách Euclid có trọng số: d = √(2·Δx1² + Δx2² + Δx3²)
+//      (câu trả lời nặng gấp đôi vì chứa thông tin ảnh không đo được: độ sâu, chắn đường, dây điện)
+//   3. Lấy k mẫu gần nhất CÙNG LOẠI sự cố, mỗi mẫu bỏ phiếu cho mức của nó với sức nặng
+//      = trọng số mẫu / (d + 0,05): mẫu càng gần càng có tiếng nói lớn
+//   4. Mức nhiều phiếu nhất là kết quả; độ tin cậy = phiếu của mức đó / tổng phiếu.
+//      Hòa phiếu thì chọn mức NẶNG hơn (thà cảnh báo thừa còn hơn bỏ sót)
+//   5. k được CHỌN TỰ ĐỘNG trong {3, 5, 7} bằng kiểm định chéo bỏ-một (LOOCV): k nào dự đoán
+//      đúng nhiều nhất trên tập mẫu hiện có thì dùng (hòa thì lấy k lớn hơn, ổn định hơn)
+// Tập mẫu = bộ mẫu tham chiếu (data/severityReference.js, trọng số 1)
+//         + báo cáo thật đã được quản trị viên chốt mức (trọng số 2) -> mô hình học dần
+
+const Report = require('../models/Report');
+const Incident = require('../models/Incident');
+const { THANG_TRA_LOI, TEN_TRA_LOI, MAU_THAM_CHIEU, DIEN_TICH_TOI_DA } = require('../data/severityReference');
 
 // Thứ tự 4 mức từ nhẹ đến nặng
 const MUC = ['low', 'medium', 'high', 'danger'];
+const TEN_MUC = { low: 'Thấp', medium: 'Trung bình', high: 'Cao', danger: 'Nguy hiểm' };
+const TEN_LOAI = { pothole: 'ổ gà', flood: 'vùng ngập', landslide: 'vùng sụt lở', fallen_tree: 'cây đổ' };
 
-// Câu trả lời (mã) -> mức gốc. Mã phải khớp với câu hỏi trong app (report_screen.dart)
-const MUC_GOC = {
-  pothole: { le: 'low', giua_lan: 'medium' },
-  flood: { mat_ca: 'low', nua_banh: 'high', yen_xe: 'danger' },
-  landslide: { khong_chan: 'medium', mot_phan: 'high', chan_het: 'danger' },
-  fallen_tree: { khong_chan: 'low', chan_duong: 'high', vuong_dien: 'danger' }
-};
-
-// Không có câu trả lời (loại "Khác", hoặc report cũ) thì dùng mức này
-const MUC_MAC_DINH = 'medium';
-
-// Ngưỡng để AI nâng 1 mức. Số chọn theo kinh nghiệm, sẽ hiệu chỉnh qua thực nghiệm
-const NGUONG_AI = {
-  pothole: { count: 3, area_ratio: 0.15, mucToiDa: 'high' }, // ổ gà tối đa mức Cao
-  flood: { area_ratio: 0.5 },
-  landslide: { area_ratio: 0.3 },
-  fallen_tree: { area_ratio: 0.3 }
-};
+const K_UNG_VIEN = [3, 5, 7];
+const K_MAC_DINH = 5;
+const TRONG_SO_DAC_TRUNG = [2, 1, 1];
+const TRONG_SO_MAU = { reference: 1, admin: 2 };
+const SO_VAT_THE_TOI_DA = 5;
+const EPSILON = 0.05;
+const MUC_MAC_DINH = 'medium'; // loại "Khác": chưa có mô hình
+const THOI_GIAN_LUU_DEM = 5 * 60 * 1000; // tập mẫu đọc lại từ database tối đa 5 phút 1 lần
 
 // Loại này có câu hỏi không
-exports.coCauHoi = (category_code) => Boolean(MUC_GOC[category_code]);
+exports.coCauHoi = (category_code) => Boolean(THANG_TRA_LOI[category_code]);
 
 // Câu trả lời có đúng mã cho loại này không
 exports.cauTraLoiHopLe = (category_code, answer) =>
-  Boolean(MUC_GOC[category_code] && MUC_GOC[category_code][answer]);
+  Boolean(THANG_TRA_LOI[category_code] && THANG_TRA_LOI[category_code].includes(answer));
 
 // Trả về mức nặng hơn trong 2 mức (null coi như nhẹ nhất)
 exports.mucCaoHon = (a, b) => (MUC.indexOf(a) >= MUC.indexOf(b) ? a : b);
 
-// Gợi ý mức độ. aiResult có thể null (AI lỗi hoặc không có ảnh)
-// Trả về { severity, reason }
-exports.goiYMucDo = (category_code, answer, aiResult) => {
-  const bangGoc = MUC_GOC[category_code] || {};
-  let muc = bangGoc[answer] || MUC_MAC_DINH;
-  const lyDo = [
-    bangGoc[answer]
-      ? `Người gửi chọn "${answer}" → ${muc}`
-      : `Không có câu trả lời → mặc định ${muc}`
-  ];
+// ===================== ĐẶC TRƯNG =====================
 
-  // Chỉ xét vật thể ĐÚNG loại người gửi khai (summary do AI service tổng hợp theo loại)
-  const nguong = NGUONG_AI[category_code];
+// Đặc trưng thô của 1 báo cáo (lưu vào report.ai_features để sau này làm mẫu học)
+const tinhDacTrung = (category_code, answer, aiResult) => {
+  const thang = THANG_TRA_LOI[category_code];
+  const viTri = thang ? thang.indexOf(answer) : -1;
   const tongHop = aiResult && aiResult.summary ? aiResult.summary[category_code] : null;
+  return {
+    answer,
+    // Không trả lời thì lấy giữa thang (không thiên về nhẹ hay nặng)
+    answer_level: viTri >= 0 ? viTri / (thang.length - 1) : 0.5,
+    count: tongHop ? tongHop.count : 0,
+    area_ratio: tongHop ? tongHop.area_ratio : 0,
+    confidence: tongHop && tongHop.max_confidence !== undefined ? tongHop.max_confidence : null,
+    ai_ok: Boolean(aiResult)
+  };
+};
+exports.tinhDacTrung = tinhDacTrung;
 
-  if (nguong && tongHop) {
-    const duSoLuong = nguong.count !== undefined && tongHop.count >= nguong.count;
-    const duDienTich = tongHop.area_ratio >= nguong.area_ratio;
+// Đặc trưng -> vectơ đã chuẩn hóa 0..1
+const vecto = (category_code, f) => {
+  const amax = DIEN_TICH_TOI_DA[category_code] || 0.5;
+  return [
+    f.answer_level,
+    Math.min(f.count || 0, SO_VAT_THE_TOI_DA) / SO_VAT_THE_TOI_DA,
+    Math.min(f.area_ratio || 0, amax) / amax
+  ];
+};
 
-    if (duSoLuong || duDienTich) {
-      const viTriMoi = Math.min(
-        MUC.indexOf(muc) + 1,
-        MUC.indexOf(nguong.mucToiDa || 'danger')
-      );
-      const mucMoi = MUC[viTriMoi];
-      if (mucMoi !== muc) {
-        lyDo.push(
-          `AI thấy ${tongHop.count} vật thể, chiếm ${Math.round(tongHop.area_ratio * 100)}% ảnh → nâng lên ${mucMoi}`
-        );
-        muc = mucMoi;
-      }
-    }
+const khoangCach = (a, b) =>
+  Math.sqrt(a.reduce((tong, v, i) => tong + TRONG_SO_DAC_TRUNG[i] * (v - b[i]) ** 2, 0));
+
+// ===================== TẬP MẪU =====================
+
+const mauThamChieu = () => {
+  const theoLoai = {};
+  Object.entries(MAU_THAM_CHIEU).forEach(([loai, ds]) => {
+    const thang = THANG_TRA_LOI[loai];
+    theoLoai[loai] = ds.map(([answer, count, area, label]) => ({
+      x: vecto(loai, { answer_level: thang.indexOf(answer) / (thang.length - 1), count, area_ratio: area }),
+      label,
+      source: 'reference',
+      w: TRONG_SO_MAU.reference
+    }));
+  });
+  return theoLoai;
+};
+
+let boNhoDem = { luc: 0, theoLoai: null, k: K_MAC_DINH, bangK: [] };
+
+// Tập mẫu theo loại = mẫu tham chiếu + báo cáo đã được QUẢN TRỊ VIÊN chốt mức
+// (bỏ sự cố AI tự duyệt, vì mức đó do chính mô hình đưa ra, học lại sẽ tự khẳng định sai lầm)
+const layTapMau = async () => {
+  if (boNhoDem.theoLoai && Date.now() - boNhoDem.luc < THOI_GIAN_LUU_DEM) return boNhoDem;
+
+  const theoLoai = mauThamChieu();
+  const reports = await Report.find({
+    status: 'confirmed',
+    'ai_features.answer_level': { $ne: null }
+  }).select('incident_id category_code ai_features').lean();
+  const suCo = await Incident.find({
+    _id: { $in: reports.map(r => r.incident_id) },
+    severity: { $ne: null },
+    auto_approved: { $ne: true }
+  }).select('category_code severity').lean();
+  const suCoTheoId = new Map(suCo.map(i => [String(i._id), i]));
+
+  reports.forEach(r => {
+    const sc = suCoTheoId.get(String(r.incident_id));
+    // Quản trị viên đổi loại khi duyệt thì đặc trưng (đo theo loại cũ) không còn đúng -> bỏ
+    if (!sc || sc.category_code !== r.category_code || !theoLoai[sc.category_code]) return;
+    theoLoai[sc.category_code].push({
+      x: vecto(sc.category_code, r.ai_features),
+      label: sc.severity,
+      source: 'admin',
+      w: TRONG_SO_MAU.admin
+    });
+  });
+
+  // Chọn k bằng LOOCV trên toàn bộ tập mẫu (mọi loại)
+  const bangK = K_UNG_VIEN.map(k => ({ k, ...kiemDinh(theoLoai, k) }));
+  const tot = bangK.reduce((a, b) => (b.accuracy >= a.accuracy ? b : a));
+
+  boNhoDem = { luc: Date.now(), theoLoai, k: tot.k, bangK };
+  return boNhoDem;
+};
+
+// Quản trị viên vừa chốt mức -> đọc lại tập mẫu ở lần dự đoán sau
+exports.lamMoiTapMau = () => { boNhoDem = { luc: 0, theoLoai: null, k: K_MAC_DINH, bangK: [] }; };
+
+// ===================== THUẬT TOÁN KNN =====================
+
+const duDoan = (x, tapMau, k) => {
+  const ganNhat = tapMau
+    .map(m => ({ ...m, d: khoangCach(x, m.x) }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, k);
+  const phieu = {};
+  let tong = 0;
+  ganNhat.forEach(m => {
+    const w = m.w / (m.d + EPSILON);
+    phieu[m.label] = (phieu[m.label] || 0) + w;
+    tong += w;
+  });
+  const nhan = Object.keys(phieu)
+    .sort((a, b) => phieu[b] - phieu[a] || MUC.indexOf(b) - MUC.indexOf(a))[0];
+  return { severity: nhan, confidence: tong ? phieu[nhan] / tong : null, neighbors: ganNhat };
+};
+
+// Kiểm định chéo bỏ-một (LOOCV) 1 loại: lần lượt bỏ 1 mẫu ra, dùng các mẫu còn lại dự đoán nó.
+// chiAdmin = true: chỉ chấm trên mẫu quản trị viên chốt (dữ liệu thật), mẫu tham chiếu vẫn làm hàng xóm
+const kiemDinhLoai = (tapMau, k, chiAdmin = false) => {
+  let xet = 0;
+  let dung = 0;
+  let lech1 = 0;
+  tapMau.forEach((m, i) => {
+    if (chiAdmin && m.source !== 'admin') return;
+    const conLai = tapMau.filter((_, j) => j !== i);
+    if (conLai.length === 0) return;
+    const kq = duDoan(m.x, conLai, k);
+    xet++;
+    if (kq.severity === m.label) dung++;
+    if (Math.abs(MUC.indexOf(kq.severity) - MUC.indexOf(m.label)) <= 1) lech1++;
+  });
+  return { xet, dung, lech1 };
+};
+
+// LOOCV gộp mọi loại với 1 giá trị k
+const kiemDinh = (theoLoai, k) => {
+  let xet = 0;
+  let dung = 0;
+  let lech1 = 0;
+  Object.values(theoLoai).forEach(tapMau => {
+    const kq = kiemDinhLoai(tapMau, k);
+    xet += kq.xet;
+    dung += kq.dung;
+    lech1 += kq.lech1;
+  });
+  return { samples: xet, accuracy: xet ? dung / xet : 0, within_one: xet ? lech1 / xet : 0 };
+};
+
+const moTaDacTrung = (category_code, f) => {
+  const phan = [];
+  if (f.answer) phan.push(`người gửi chọn "${TEN_TRA_LOI[f.answer] || f.answer}"`);
+  if (f.ai_ok) {
+    phan.push(f.count
+      ? `AI thấy ${f.count} ${TEN_LOAI[category_code] || 'vật thể'}, chiếm ${Math.round(f.area_ratio * 100)}% ảnh`
+      : `AI không thấy ${TEN_LOAI[category_code] || 'vật thể'} trong ảnh`);
+  } else {
+    phan.push('AI không đo được ảnh, chỉ dựa vào câu trả lời');
+  }
+  return phan.join(', ');
+};
+
+// ĐÁNH GIÁ MỨC ĐỘ 1 báo cáo. aiResult có thể null (AI lỗi hoặc không có ảnh)
+// Trả về { severity, confidence, features, reason }
+exports.danhGiaMucDo = async (category_code, answer, aiResult) => {
+  const f = tinhDacTrung(category_code, answer, aiResult);
+  const { theoLoai, k } = await layTapMau();
+  const tapMau = theoLoai[category_code];
+  if (!tapMau || tapMau.length === 0) {
+    return {
+      severity: MUC_MAC_DINH,
+      confidence: null,
+      features: f,
+      reason: `Loại "Khác" chưa có mô hình: mặc định ${TEN_MUC[MUC_MAC_DINH]}, chờ quản trị viên đánh giá`
+    };
   }
 
-  return { severity: muc, reason: lyDo.join('; ') };
+  const kq = duDoan(vecto(category_code, f), tapMau, k);
+  const cungMuc = kq.neighbors.filter(n => n.label === kq.severity);
+  const tuAdmin = kq.neighbors.filter(n => n.source === 'admin').length;
+  const reason =
+    `KNN (k=${k}, ${tapMau.length} mẫu): ${cungMuc.length}/${kq.neighbors.length} ca gần nhất ở mức ` +
+    `${TEN_MUC[kq.severity]}, độ tin cậy ${Math.round(kq.confidence * 100)}%` +
+    `${tuAdmin ? `, ${tuAdmin} ca do quản trị viên chốt` : ''}. Căn cứ: ${moTaDacTrung(category_code, f)}`;
+
+  return { severity: kq.severity, confidence: kq.confidence, features: f, reason };
+};
+
+// ===================== ĐÁNH GIÁ MÔ HÌNH (cho Dashboard) =====================
+// Độ chính xác LOOCV từng loại với k đang dùng. Loại có từ 5 mẫu quản trị viên chốt trở lên thì
+// chấm trên mẫu thật đó (khách quan hơn); chưa đủ thì chấm trên cả tập (gồm mẫu tham chiếu)
+exports.thongTinMoHinh = async () => {
+  const { theoLoai, k, bangK } = await layTapMau();
+  const cacLoai = Object.entries(theoLoai).map(([code, tapMau]) => {
+    const mauThat = tapMau.filter(m => m.source === 'admin');
+    const doTren = mauThat.length >= 5 ? 'admin' : 'all';
+    const kq = kiemDinhLoai(tapMau, k, doTren === 'admin');
+    return {
+      code,
+      reference_samples: tapMau.length - mauThat.length,
+      admin_samples: mauThat.length,
+      evaluated_on: doTren,
+      loocv_samples: kq.xet,
+      loocv_accuracy: kq.xet ? kq.dung / kq.xet : null,
+      loocv_within_one: kq.xet ? kq.lech1 / kq.xet : null
+    };
+  });
+  const tong = (key) => cacLoai.reduce((s, c) => s + c[key], 0);
+  const tongXet = tong('loocv_samples');
+  const tongDung = cacLoai.reduce((s, c) => s + (c.loocv_accuracy || 0) * c.loocv_samples, 0);
+  const tongLech1 = cacLoai.reduce((s, c) => s + (c.loocv_within_one || 0) * c.loocv_samples, 0);
+  return {
+    k,
+    k_candidates: bangK.map(b => ({ k: b.k, accuracy: b.accuracy, within_one: b.within_one })),
+    feature_weights: { answer: TRONG_SO_DAC_TRUNG[0], count: TRONG_SO_DAC_TRUNG[1], area: TRONG_SO_DAC_TRUNG[2] },
+    sample_weights: TRONG_SO_MAU,
+    categories: cacLoai,
+    reference_samples: tong('reference_samples'),
+    admin_samples: tong('admin_samples'),
+    loocv_samples: tongXet,
+    loocv_accuracy: tongXet ? tongDung / tongXet : null,
+    loocv_within_one: tongXet ? tongLech1 / tongXet : null
+  };
 };
