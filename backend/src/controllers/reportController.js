@@ -7,6 +7,15 @@ const { ganHoacTaoMoi, goNguoiBao, tinhLaiMucAI } = require('../services/inciden
 const { coCauHoi, cauTraLoiHopLe, goiYMucDo } = require('../services/severityService');
 const { baoBiTuChoi } = require('../services/notificationService');
 const { danhDauDaGui } = require('./reportSessionController'); // [PHIÊN 14B]
+const { SO_LAN_KHOA, ghiViPham } = require('../services/strikeService'); // [PHIÊN 14B]
+
+// [PHIÊN 14B] Lý do (dễ hiểu) khi AI không nhận ra sự cố, theo kết quả đo chất lượng ảnh của ai-service
+const LY_DO_ANH = {
+  too_dark: 'Ảnh quá tối: hãy chụp ở nơi đủ sáng hoặc bật đèn flash',
+  too_bright: 'Ảnh bị lóa / quá sáng: tránh chụp ngược sáng',
+  blurry: 'Ảnh bị mờ hoặc rung: giữ máy chắc tay, chạm vào sự cố trên màn hình để lấy nét',
+  too_small: 'Ảnh quá nhỏ (độ phân giải thấp): hãy chụp trực tiếp bằng camera'
+};
 
 // [PHIÊN 14B] Các loại model AI nhận diện được, và tên tiếng Việt để báo cho người dùng
 const LOAI_AI = ['pothole', 'flood', 'landslide', 'fallen_tree'];
@@ -194,11 +203,24 @@ exports.previewAI = async (req, res) => {
     // detections đã xếp tin cậy cao nhất lên đầu (ai-service/app.py)
     const hopLe = kq.detections.filter(d => LOAI_AI.includes(String(d.label).toLowerCase()));
     if (hopLe.length === 0) {
+      // Giải thích vì sao: lỗi chất lượng ảnh (nếu đo được) + các nguyên nhân thường gặp
+      const loiAnh = (kq.quality?.issues || []).filter(v => LY_DO_ANH[v]).map(v => LY_DO_ANH[v]);
+      const reasons = [
+        ...loiAnh,
+        'Không thấy ổ gà, ngập nước, sụt lở hay cây đổ trong ảnh: có thể chụp quá xa, '
+          + 'sự cố bị che khuất, hoặc ảnh không phải hiện trường',
+        'Sự cố có thể thuộc loại "Khác" mà AI chưa được huấn luyện để nhận diện'
+      ];
       return res.json({
         status: 'no_detection',
         count: 0,
-        message: 'AI chưa thấy sự cố rõ ràng trong ảnh. Hãy chụp gần hơn, đủ sáng, '
-          + 'hoặc vẫn gửi kèm mô tả để quản trị viên xem xét'
+        reasons,
+        quality: kq.quality || null,
+        strikes: req.user.reject_strikes || 0,
+        strike_limit: SO_LAN_KHOA,
+        message: loiAnh.length
+          ? 'AI chưa nhận ra sự cố, có thể do chất lượng ảnh. Hãy chụp lại'
+          : 'AI chưa thấy sự cố rõ ràng trong ảnh. Hãy chụp lại gần hơn'
       });
     }
 
@@ -210,6 +232,8 @@ exports.previewAI = async (req, res) => {
       label,
       confidence: dau.confidence,
       count: soVatThe,
+      strikes: req.user.reject_strikes || 0, // [PHIÊN 14B] để app cảnh báo nếu chọn khác loại AI thấy
+      strike_limit: SO_LAN_KHOA,
       message: `AI nhận diện: ${TEN_LOAI[label]} (độ tin cậy ${Math.round(dau.confidence * 100)}%`
         + `${soVatThe > 1 ? `, ${soVatThe} vị trí` : ''})`
     });
@@ -326,14 +350,18 @@ exports.rejectReport = async (req, res) => {
       return res.status(400).json({ message: 'Vui lòng nhập lý do (ít nhất 5 ký tự)' });
     }
 
-    const report = await Report.findByIdAndUpdate(
-      req.params.id,
+    // [PHIÊN 14B] Chỉ từ chối báo cáo chưa bị từ chối (tránh tính vi phạm 2 lần)
+    const report = await Report.findOneAndUpdate(
+      { _id: req.params.id, status: { $ne: 'rejected' } },
       { status: 'rejected', reject_reason: reason, reviewed_by: req.user._id },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!report) {
-      return res.status(404).json({ message: 'Không tìm thấy phản ánh' });
+      const coTonTai = await Report.exists({ _id: req.params.id });
+      return res.status(coTonTai ? 400 : 404).json({
+        message: coTonTai ? 'Báo cáo này đã bị từ chối trước đó' : 'Không tìm thấy phản ánh'
+      });
     }
 
     // Report bị từ chối thì không tính lượt báo của người đó nữa
@@ -342,9 +370,20 @@ exports.rejectReport = async (req, res) => {
       await tinhLaiMucAI(report.incident_id); // bỏ report này ra khi tính mức
     }
     
-    // [PHIÊN 7] Báo cho người gửi kèm lý do
-    await baoBiTuChoi([report.user_id], report.category_code, reason, report.incident_id);
-    res.json({ message: 'Đã loại báo cáo', report });
+    // [PHIÊN 14B] Tính 1 lần vi phạm cho người gửi, đủ 3 lần thì tự khóa tài khoản
+    const viPham = await ghiViPham([report.user_id]);
+    const v = viPham.get(String(report.user_id));
+
+    // [PHIÊN 7] Báo cho người gửi kèm lý do (+ số lần vi phạm)
+    await baoBiTuChoi([report.user_id], report.category_code, reason, report.incident_id, viPham);
+    res.json({
+      message: 'Đã loại báo cáo' + (v
+        ? (v.locked && v.strikes >= SO_LAN_KHOA
+          ? `. Người gửi đủ ${SO_LAN_KHOA} lần bị từ chối nên tài khoản đã bị khóa tự động`
+          : ` (người gửi: ${v.strikes}/${SO_LAN_KHOA} lần vi phạm)`)
+        : ''),
+      report
+    });
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }

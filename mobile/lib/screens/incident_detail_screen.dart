@@ -162,6 +162,10 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
             maxLines: 3,
             decoration: InputDecoration(
               hintText: 'Lý do (người gửi sẽ thấy)',
+              // [PHIÊN 14B] Nhắc quản trị viên hệ quả của việc từ chối
+              helperText: 'Mỗi báo cáo bị từ chối tính 1 lần vi phạm cho người gửi; '
+                  'đủ 3 lần tài khoản tự bị khóa',
+              helperMaxLines: 3,
               errorText: loi,
               border: const OutlineInputBorder(),
             ),
@@ -851,4 +855,4 @@ class _SuKien {
   final String tieuDe;
   final String? chiTiet;
   const _SuKien(this.thoiDiem, this.icon, this.mau, this.tieuDe, this.chiTiet);
-}
+}

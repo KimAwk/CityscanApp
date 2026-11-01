@@ -8,7 +8,7 @@ const { ROLES, ROLE_RANK, ROLE_NAMES, laNhanSu } = require('../config/roles'); /
 exports.getUsers = async (req, res) => {
   try {
     const users = await User.find()
-      .select('username full_name role created_at avatar_url is_locked locked_reason')
+      .select('username full_name role created_at avatar_url is_locked locked_reason reject_strikes')
       .sort({ created_at: -1 })
       .lean();
     // [PHIÊN 14] Quyền cao lên đầu: Ban quản lý -> Quản trị viên -> Người dùng
@@ -136,6 +136,7 @@ exports.setLock = async (req, res) => {
     user.is_locked = khoa;
     user.locked_reason = khoa ? lyDo : '';
     user.locked_at = khoa ? new Date() : null;
+    if (!khoa) user.reject_strikes = 0; // [PHIÊN 14B] mở khóa = cho làm lại, đếm vi phạm từ 0
     if (khoa) user.fcm_tokens = []; // không gửi thông báo đẩy tới máy của tài khoản bị khóa
     await user.save();
 

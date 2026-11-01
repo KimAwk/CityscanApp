@@ -61,20 +61,7 @@ const incidentSchema = new mongoose.Schema({
 incidentSchema.index({ location: '2dsphere' });
 
 
-// Gỡ 1 người khỏi sự cố (khi report của họ bị admin từ chối)
-// Không còn ai báo thì sự cố coi như bị từ chối, không hiện lên bản đồ
-exports.goNguoiBao = async (incident_id, user_id) => {
-  const suCo = await Incident.findOneAndUpdate(
-    { _id: incident_id, reporter_ids: user_id },
-    { $pull: { reporter_ids: user_id }, $inc: { report_count: -1 } },
-    { returnDocument: 'after' }
-  );
+// [PHIÊN 14B] Hàm goNguoiBao đã chuyển sang services/incidentService.js
+// (để ở file model thì bị module.exports bên dưới ghi đè, reportController gọi sẽ lỗi)
 
-  if (suCo && suCo.report_count <= 0) {
-    suCo.status = 'rejected';
-    await suCo.save();
-  }
-  return suCo;
-};
-
-module.exports = mongoose.model('Incident', incidentSchema);
+module.exports = mongoose.model('Incident', incidentSchema);

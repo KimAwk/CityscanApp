@@ -50,8 +50,8 @@ const List<(String, String, String, IconData)> _cacBuoc = [
   ('submitted', 'Gửi', 'Mô tả và gửi', Icons.send),
 ];
 
-// Mô tả tối thiểu khi AI chưa thấy sự cố trong ảnh (để quản trị viên có thêm thông tin)
-const int _moTaToiThieuKhiAIKhongThay = 10;
+// [PHIÊN 14B] Mô tả là BẮT BUỘC, tối thiểu số ký tự này
+const int _moTaToiThieu = 10;
 
 // Tab "Báo cáo" trong màn khung chính: gửi phản ánh
 // [PHIÊN 14B] Gửi theo 5 bước, thanh % hoàn thành ở trên cùng; chọn ảnh xong AI nhận diện ngay
@@ -84,6 +84,13 @@ class _ReportScreenState extends State<ReportScreen> {
   String _aiThongBao = '';
   bool _loaiTuAI = false; // loại đang chọn là do AI điền (người dùng chưa tự đổi)
   int _lanNhanDien = 0; // chọn ảnh liên tục: chỉ nhận kết quả của ảnh mới nhất
+  List<String> _aiLyDo = []; // lý do AI không nhận ra sự cố (để giải thích cho người dùng)
+
+  // [PHIÊN 14B] Cảnh báo vi phạm: báo cáo bị quản trị viên từ chối đủ 3 lần thì khóa tài khoản
+  int? _soLanViPham; // số lần đã bị từ chối (server trả về khi AI xem ảnh)
+  int _gioiHanViPham = 3;
+  bool _daXacNhanAnh = false; // người dùng xác nhận vẫn gửi ảnh AI không nhận ra
+  String? _daXacNhanLoai; // loại người dùng xác nhận vẫn chọn dù khác loại AI nhận ra
 
   // [PHIÊN 14B] Phiên điền phản ánh: mã ngẫu nhiên, báo tiến độ lên server
   String _maPhien = _taoMaPhien();
@@ -192,6 +199,9 @@ class _ReportScreenState extends State<ReportScreen> {
       _aiLoai = null;
       _aiTinCay = null;
       _aiThongBao = '';
+      _aiLyDo = [];
+      _daXacNhanAnh = false; // ảnh mới thì phải xác nhận lại
+      _daXacNhanLoai = null;
     });
 
     final kq = await ApiService.previewAI(anh.path);
@@ -204,6 +214,9 @@ class _ReportScreenState extends State<ReportScreen> {
       _aiThongBao = (kq['message'] ?? '').toString();
       _aiLoai = trangThai == 'detected' && kCategoryNames.containsKey(loai) ? loai : null;
       _aiTinCay = (kq['confidence'] as num?)?.toDouble();
+      _aiLyDo = ((kq['reasons'] as List?) ?? []).map((e) => e.toString()).toList();
+      if (kq['strikes'] != null) _soLanViPham = (kq['strikes'] as num).toInt();
+      if (kq['strike_limit'] != null) _gioiHanViPham = (kq['strike_limit'] as num).toInt();
       // Người dùng chưa chọn loại (hoặc loại đang chọn cũng do AI điền) thì điền theo AI
       if (_aiLoai != null && (_selectedCategory == null || _loaiTuAI)) {
         if (_selectedCategory != _aiLoai) _traLoi = null;
@@ -212,6 +225,162 @@ class _ReportScreenState extends State<ReportScreen> {
       }
     });
     _baoTienDo();
+    // [PHIÊN 14B] AI không nhận ra sự cố: hiện thông báo kèm lý do, gợi ý chụp lại
+    if (trangThai == 'no_detection') _hoiChupLai();
+  }
+
+  // ================= CẢNH BÁO =================
+
+  String _ten(String? loai) => kCategoryNames[loai] ?? 'Khác';
+
+  // Hộp cảnh báo chung: trả về true (bấm nút đồng ý), false (bấm nút còn lại), null (bấm ra ngoài)
+  Future<bool?> _hopCanhBao({
+    required String tieuDe,
+    required String noiDung,
+    required String nutDongY,
+    required String nutKhac,
+  }) {
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.warning_amber_rounded, color: Colors.deepOrange, size: 40),
+        title: Text(tieuDe, textAlign: TextAlign.center),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(noiDung, style: const TextStyle(height: 1.4)),
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.red.shade50,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.gpp_maybe, color: Colors.red, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Báo cáo bị quản trị viên từ chối $_gioiHanViPham lần, '
+                      'tài khoản sẽ bị khóa.'
+                      '${_soLanViPham != null ? '\nBạn đã bị từ chối $_soLanViPham/$_gioiHanViPham lần.' : ''}',
+                      style: const TextStyle(fontSize: 13, color: Colors.red, height: 1.35),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actionsAlignment: MainAxisAlignment.spaceBetween,
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(nutKhac)),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.deepOrange,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(nutDongY),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // [PHIÊN 14B] AI không nhận ra sự cố: báo lý do, mời chụp lại; bấm "Vẫn gửi" thì hỏi chắc chắn
+  Future<void> _hoiChupLai() async {
+    final chon = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.image_search, color: Colors.orange, size: 40),
+        title: const Text('AI chưa nhận dạng được sự cố', textAlign: TextAlign.center),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Có thể do:', style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 6),
+              ...(_aiLyDo.isEmpty ? [_aiThongBao] : _aiLyDo).map(
+                (lyDo) => Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('•  '),
+                      Expanded(child: Text(lyDo, style: const TextStyle(height: 1.35))),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Bạn nên chụp lại ảnh rõ, gần sự cố hơn để báo cáo được duyệt nhanh.',
+                style: TextStyle(fontWeight: FontWeight.w500),
+              ),
+            ],
+          ),
+        ),
+        actionsAlignment: MainAxisAlignment.spaceBetween,
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, 'gui'), child: const Text('Vẫn gửi')),
+          ElevatedButton.icon(
+            onPressed: () => Navigator.pop(ctx, 'chup'),
+            icon: const Icon(Icons.camera_alt, size: 18),
+            label: const Text('Chụp lại'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (chon == 'chup') _showImageSourceMenu();
+    if (chon == 'gui') await _xacNhanGuiAnh();
+  }
+
+  // Hỏi chắc chắn khi vẫn gửi ảnh AI không nhận ra. Trả về true nếu người dùng đồng ý
+  Future<bool> _xacNhanGuiAnh() async {
+    final dongY = await _hopCanhBao(
+      tieuDe: 'Bạn có chắc chắn muốn gửi ảnh này?',
+      noiDung:
+          'AI chưa nhận ra sự cố trong ảnh. Nếu ảnh gửi sai, báo cáo sẽ bị quản trị viên '
+          'từ chối và tính 1 lần vi phạm.',
+      nutDongY: 'Vẫn gửi',
+      nutKhac: 'Chụp lại',
+    );
+    if (!mounted) return false;
+    if (dongY == true) {
+      setState(() => _daXacNhanAnh = true);
+      return true;
+    }
+    if (dongY == false) _showImageSourceMenu();
+    return false;
+  }
+
+  // [PHIÊN 14B] Người dùng chọn loại khác loại AI nhận ra: cảnh báo có thể chọn sai.
+  // Trả về true nếu người dùng xác nhận giữ loại mình chọn
+  Future<bool> _canhBaoSaiLoai(String loaiChon) async {
+    final tinCay = _aiTinCay == null ? '' : ' (độ tin cậy ${(_aiTinCay! * 100).round()}%)';
+    final dongY = await _hopCanhBao(
+      tieuDe: 'Có thể bạn chọn sai loại sự cố',
+      noiDung:
+          'AI nhận dạng ảnh là "${_ten(_aiLoai)}"$tinCay nhưng bạn chọn '
+          '"${_ten(loaiChon)}". Nếu chọn sai loại, báo cáo sẽ bị quản trị viên từ chối và '
+          'tính 1 lần vi phạm.',
+      nutDongY: 'Vẫn chọn ${_ten(loaiChon)}',
+      nutKhac: 'Dùng ${_ten(_aiLoai)}',
+    );
+    if (!mounted) return false;
+    if (dongY == true) {
+      setState(() => _daXacNhanLoai = loaiChon);
+      return true;
+    }
+    if (dongY == false && _aiLoai != null) _chonLoai(_aiLoai!, tuAI: true);
+    return false;
   }
 
   // Menu chọn nguồn ảnh
@@ -245,12 +414,17 @@ class _ReportScreenState extends State<ReportScreen> {
   }
 
   void _chonLoai(String loai, {bool tuAI = false}) {
+    final doiLoai = _selectedCategory != loai;
     setState(() {
-      if (_selectedCategory != loai) _traLoi = null; // loại khác thì câu hỏi khác, phải chọn lại
+      if (doiLoai) _traLoi = null; // loại khác thì câu hỏi khác, phải chọn lại
       _selectedCategory = loai;
       _loaiTuAI = tuAI;
     });
     _baoTienDo();
+    // [PHIÊN 14B] Tự đổi sang loại khác loại AI nhận ra thì cảnh báo ngay
+    if (!tuAI && doiLoai && _aiLoai != null && loai != _aiLoai && _daXacNhanLoai != loai) {
+      _canhBaoSaiLoai(loai);
+    }
   }
 
   // ================= VỊ TRÍ =================
@@ -321,8 +495,9 @@ class _ReportScreenState extends State<ReportScreen> {
 
   // ================= GỬI =================
 
-  // Kiểm tra từng bước, thiếu bước nào thì báo và cuộn tới bước đó
-  bool _kiemTra() {
+  // Kiểm tra từng bước, thiếu bước nào thì báo và cuộn tới bước đó.
+  // [PHIÊN 14B] Mô tả bắt buộc; ảnh AI không nhận ra / chọn khác loại AI thì phải xác nhận
+  Future<bool> _kiemTra() async {
     String? loi;
     String? buoc;
     if (_image == null) {
@@ -340,22 +515,30 @@ class _ReportScreenState extends State<ReportScreen> {
     } else if (_latitude == null || _longitude == null) {
       loi = 'Vui lòng chọn vị trí sự cố';
       buoc = 'location';
-    } else if (_aiTrangThai == 'no_detection' &&
-        _descriptionController.text.trim().length < _moTaToiThieuKhiAIKhongThay) {
-      loi =
-          'AI chưa thấy sự cố trong ảnh: vui lòng mô tả rõ (ít nhất '
-          '$_moTaToiThieuKhiAIKhongThay ký tự) để quản trị viên xem xét';
+    } else if (_descriptionController.text.trim().length < _moTaToiThieu) {
+      loi = 'Vui lòng mô tả sự cố (ít nhất $_moTaToiThieu ký tự)';
       buoc = 'submitted';
     }
-    if (loi == null) return true;
-    setState(() => _message = loi!);
-    _cuonToi(buoc!);
-    return false;
+    if (loi != null) {
+      setState(() => _message = loi!);
+      _cuonToi(buoc!);
+      return false;
+    }
+    setState(() => _message = '');
+
+    // Chưa xác nhận các cảnh báo thì hỏi lại ngay lúc gửi
+    if (_aiTrangThai == 'no_detection' && !_daXacNhanAnh) {
+      if (!await _xacNhanGuiAnh()) return false;
+    }
+    if (_aiLoai != null && _selectedCategory != _aiLoai && _daXacNhanLoai != _selectedCategory) {
+      if (!await _canhBaoSaiLoai(_selectedCategory!)) return false;
+    }
+    return mounted;
   }
 
   // Gửi phản ánh
   Future<void> _submit() async {
-    if (!_kiemTra()) return;
+    if (!await _kiemTra()) return;
 
     setState(() {
       _loading = true;
@@ -388,6 +571,9 @@ class _ReportScreenState extends State<ReportScreen> {
         _aiLoai = null;
         _aiTinCay = null;
         _aiThongBao = '';
+        _aiLyDo = [];
+        _daXacNhanAnh = false;
+        _daXacNhanLoai = null;
         _descriptionController.clear();
         _maPhien = _taoMaPhien();
         _daBaoLanCuoi = '';
@@ -644,15 +830,16 @@ class _ReportScreenState extends State<ReportScreen> {
           if (_aiLoai != null && _selectedCategory != null && _selectedCategory != _aiLoai) ...[
             const SizedBox(height: 6),
             Text(
-              'Bạn đang chọn "${kCategoryNames[_selectedCategory]}" nhưng AI thấy '
-              '"${kCategoryNames[_aiLoai]}". Hãy kiểm tra lại.',
+              'Bạn đang chọn "${_ten(_selectedCategory)}" nhưng AI thấy "${_ten(_aiLoai)}". '
+              '${_daXacNhanLoai == _selectedCategory ? 'Bạn đã xác nhận giữ loại này: nếu sai, '
+                        'báo cáo bị từ chối sẽ tính 1 lần vi phạm.' : 'Có thể bạn chọn sai loại.'}',
               style: const TextStyle(fontSize: 12, color: Colors.deepOrange),
             ),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton(
                 onPressed: () => _chonLoai(_aiLoai!, tuAI: true),
-                child: Text('Dùng loại AI gợi ý: ${kCategoryNames[_aiLoai]}'),
+                child: Text('Dùng loại AI gợi ý: ${_ten(_aiLoai)}'),
               ),
             ),
           ] else if (_loaiTuAI)
@@ -670,19 +857,32 @@ class _ReportScreenState extends State<ReportScreen> {
         Icons.image_search,
         _aiThongBao,
         them: [
+          // [PHIÊN 14B] Lý do vì sao AI không nhận ra
+          ..._aiLyDo.map(
+            (lyDo) => Padding(
+              padding: const EdgeInsets.only(top: 4, left: 28),
+              child: Text('• $lyDo', style: const TextStyle(fontSize: 12, color: Colors.black87)),
+            ),
+          ),
+          if (_daXacNhanAnh)
+            const Padding(
+              padding: EdgeInsets.only(top: 6, left: 28),
+              child: Text(
+                'Bạn đã xác nhận vẫn gửi ảnh này: nếu sai, báo cáo bị từ chối sẽ tính 1 lần vi phạm.',
+                style: TextStyle(fontSize: 12, color: Colors.deepOrange),
+              ),
+            ),
           const SizedBox(height: 6),
           Wrap(
             spacing: 8,
             children: [
-              OutlinedButton.icon(
+              ElevatedButton.icon(
                 onPressed: _showImageSourceMenu,
                 icon: const Icon(Icons.camera_alt, size: 18),
                 label: const Text('Chụp lại'),
               ),
-              TextButton(
-                onPressed: () => _cuonToi('submitted'),
-                child: const Text('Vẫn gửi (kèm mô tả)'),
-              ),
+              if (!_daXacNhanAnh)
+                TextButton(onPressed: _xacNhanGuiAnh, child: const Text('Vẫn gửi')),
             ],
           ),
         ],
@@ -855,7 +1055,6 @@ class _ReportScreenState extends State<ReportScreen> {
 
   // Bước 5: mô tả + gửi
   Widget _buocGui() {
-    final batBuocMoTa = _aiTrangThai == 'no_detection';
     return _khungBuoc(
       5,
       'submitted',
@@ -865,11 +1064,12 @@ class _ReportScreenState extends State<ReportScreen> {
           TextField(
             controller: _descriptionController,
             decoration: InputDecoration(
-              labelText: batBuocMoTa ? 'Mô tả (bắt buộc)' : 'Mô tả (không bắt buộc)',
+              // [PHIÊN 14B] Mô tả luôn bắt buộc
+              labelText: 'Mô tả (bắt buộc)',
               hintText: 'VD: ổ gà sát lề phải, trước hẻm 364/5',
-              helperText: batBuocMoTa
-                  ? 'AI chưa thấy sự cố trong ảnh, hãy mô tả rõ để quản trị viên xem xét'
-                  : null,
+              helperText: _aiTrangThai == 'no_detection'
+                  ? 'AI chưa thấy sự cố trong ảnh: mô tả thật rõ để quản trị viên xem xét'
+                  : 'Ít nhất $_moTaToiThieu ký tự: sự cố thế nào, ở chỗ nào',
               helperMaxLines: 2,
               border: const OutlineInputBorder(),
             ),

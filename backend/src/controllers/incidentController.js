@@ -8,6 +8,7 @@ const {
   baoDaXuLy,
   canhBaoSuCoGanDay
 } = require('../services/notificationService');
+const { ghiViPham, tomTatViPham } = require('../services/strikeService'); // [PHIÊN 14B]
 
 // 4 mức độ, và thứ tự để sắp xếp (nặng nhất = số lớn nhất)
 const MUC = ['low', 'medium', 'high', 'danger'];
@@ -245,9 +246,13 @@ exports.rejectIncident = async (req, res) => {
       { status: 'rejected', reject_reason: reason, reviewed_by: req.user._id }
     );
 
-        // [PHIÊN 7] Báo cho người gửi kèm lý do
-    await baoBiTuChoi(reportSapTuChoi.map(r => r.user_id), suCo.category_code, reason, suCo._id);
-    res.json({ message: 'Đã từ chối sự cố', incident: suCo });
+    // [PHIÊN 14B] Mỗi người có báo cáo bị từ chối: +1 lần vi phạm, đủ 3 lần thì tự khóa
+    const nguoiBiTuChoi = reportSapTuChoi.map(r => r.user_id);
+    const viPham = await ghiViPham(nguoiBiTuChoi);
+
+    // [PHIÊN 7] Báo cho người gửi kèm lý do (+ số lần vi phạm)
+    await baoBiTuChoi(nguoiBiTuChoi, suCo.category_code, reason, suCo._id, viPham);
+    res.json({ message: 'Đã từ chối sự cố' + tomTatViPham(viPham), incident: suCo });
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }
@@ -444,4 +449,4 @@ exports.getAdminStats = async (req, res) => {
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }
-};
+};

@@ -44,6 +44,8 @@ const userSchema = new mongoose.Schema({
   is_locked: { type: Boolean, default: false },
   locked_reason: { type: String, default: '' },
   locked_at: { type: Date, default: null },
+  // [PHIÊN 14B] Số báo cáo bị từ chối (vi phạm). Đủ 3 thì tự khóa; mở khóa thì về 0
+  reject_strikes: { type: Number, default: 0 },
   created_at: {
     type: Date,
     default: Date.now
@@ -54,4 +56,4 @@ const userSchema = new mongoose.Schema({
 userSchema.index({ last_location: '2dsphere' });
 userSchema.index({ home_location: '2dsphere' }); // [PHIÊN 9] tìm người có nhà gần sự cố
 
-module.exports = mongoose.model('User', userSchema);
+module.exports = mongoose.model('User', userSchema);

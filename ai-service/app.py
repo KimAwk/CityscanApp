@@ -4,7 +4,7 @@ import threading
 
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageFilter, ImageOps, ImageStat, UnidentifiedImageError
 from ultralytics import YOLO
 
 # ===== Cấu hình (đổi được bằng biến môi trường, không cần sửa code) =====
@@ -22,6 +22,17 @@ if not os.path.exists(MODEL_PATH):
     print('   Model (.pt) không nằm trong Git. Lấy file cityscan_model.pt từ thành viên')
     print('   đã train (qua Drive/Zalo) rồi đặt vào thư mục ai-service.')
     sys.exit(1)
+
+# [PHIÊN 14B] Ngưỡng đánh giá chất lượng ảnh, để giải thích cho người dùng vì sao AI không nhận ra sự cố.
+# Hiệu chỉnh trên ảnh trong dataset/test: ảnh gốc có độ nét >= 168, ảnh làm mờ (Gaussian 1.5 px)
+# phần lớn dưới 110; ảnh làm tối 4 lần có độ sáng <= 43, ảnh thường >= 70
+DO_SANG_TOI = 50      # độ sáng trung bình (0 - 255) dưới mức này: ảnh quá tối
+DO_SANG_LOA = 215     # trên mức này: ảnh bị lóa / cháy sáng
+DO_NET_MO = 100       # độ nét (phương sai ảnh biên Laplacian) dưới mức này: ảnh mờ / rung
+CANH_NHO_NHAT = 300   # cạnh ngắn của ảnh dưới mức này (pixel): ảnh quá nhỏ
+
+# Bộ lọc Laplacian: làm nổi đường biên. Ảnh nét có nhiều biên rõ -> phương sai lớn
+LOC_BIEN = ImageFilter.Kernel((3, 3), [0, 1, 0, 1, -4, 1, 0, 1, 0], scale=1, offset=128)
 
 app = Flask(__name__)
 CORS(app)
@@ -42,6 +53,26 @@ def home():
     })
 
 
+def danh_gia_chat_luong(image):
+    """[PHIÊN 14B] Đo độ sáng, độ nét, kích thước ảnh. Trả về các vấn đề phát hiện được."""
+    xam = image.convert('L')
+    xam.thumbnail((800, 800))  # thu nhỏ: nhanh hơn và ngưỡng không phụ thuộc độ phân giải ảnh gốc
+    do_sang = ImageStat.Stat(xam).mean[0]
+    do_net = ImageStat.Stat(xam.filter(LOC_BIEN)).var[0]
+
+    van_de = []
+    if do_sang < DO_SANG_TOI:
+        van_de.append('too_dark')
+    elif do_sang > DO_SANG_LOA:
+        van_de.append('too_bright')
+    # Ảnh tối thì ít biên sẵn rồi, không kết luận mờ để tránh báo sai 2 lỗi
+    if 'too_dark' not in van_de and do_net < DO_NET_MO:
+        van_de.append('blurry')
+    if min(image.size) < CANH_NHO_NHAT:
+        van_de.append('too_small')
+    return {'brightness': round(do_sang, 1), 'sharpness': round(do_net, 1), 'issues': van_de}
+
+
 @app.route('/predict', methods=['POST'])
 def predict():
     file = request.files.get('image')
@@ -59,6 +90,7 @@ def predict():
 
     width, height = image.size
     image_area = float(width * height)
+    chat_luong = danh_gia_chat_luong(image)  # [PHIÊN 14B]
 
     try:
         with model_lock:
@@ -98,6 +130,7 @@ def predict():
         'count': len(detections),
         'summary': summary,
         'image_size': {'width': width, 'height': height},
+        'quality': chat_luong,  # [PHIÊN 14B] độ sáng, độ nét, các vấn đề của ảnh
     })
 
 

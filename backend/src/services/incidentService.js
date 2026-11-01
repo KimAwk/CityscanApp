@@ -57,6 +57,24 @@ exports.ganHoacTaoMoi = async ({ category_code, longitude, latitude, user_id }) 
   return { incident: daCapNhat, laMoi: false };
 };
 
+// Gỡ 1 người khỏi sự cố (khi report của họ bị admin từ chối)
+// Không còn ai báo thì sự cố coi như bị từ chối, không hiện lên bản đồ
+// [PHIÊN 14B] Chuyển từ models/Incident.js sang đây: ở file model hàm này không được export
+// (bị module.exports ghi đè) nên nút "Loại báo cáo" của admin bị lỗi
+exports.goNguoiBao = async (incident_id, user_id) => {
+  const suCo = await Incident.findOneAndUpdate(
+    { _id: incident_id, reporter_ids: user_id },
+    { $pull: { reporter_ids: user_id }, $inc: { report_count: -1 } },
+    { returnDocument: 'after' }
+  );
+
+  if (suCo && suCo.report_count <= 0) {
+    suCo.status = 'rejected';
+    await suCo.save();
+  }
+  return suCo;
+};
+
 // [PHIÊN 4] Tính lại mức AI gợi ý của sự cố = mức CAO NHẤT trong các report còn hiệu lực
 // Gọi sau khi AI chấm xong 1 report, hoặc khi admin từ chối 1 report
 exports.tinhLaiMucAI = async (incident_id) => {
@@ -69,4 +87,4 @@ exports.tinhLaiMucAI = async (incident_id) => {
   const muc = reports.reduce((cao, r) => mucCaoHon(cao, r.ai_severity), null);
   await Incident.updateOne({ _id: incident_id }, { ai_severity: muc });
   return muc;
-};
+};

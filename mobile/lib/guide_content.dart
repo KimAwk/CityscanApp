@@ -96,17 +96,22 @@ const Map<String, HuongDanManHinh> kHuongDanManHinh = {
     MucHuongDan(Icons.photo_camera, '1. Ảnh hiện trường',
         'Bắt buộc. Chụp rõ sự cố, đủ sáng. Không gửi lại ảnh đã gửi trước đó.'),
     MucHuongDan(Icons.auto_awesome, '2. AI nhận diện',
-        'Chọn ảnh xong AI tự nhận diện loại sự cố và điền sẵn cho bạn. Nếu AI chưa thấy sự cố, '
-        'hãy chụp lại gần hơn, hoặc vẫn gửi kèm mô tả để quản trị viên xem xét.'),
+        'Chọn ảnh xong AI tự nhận diện loại sự cố và điền sẵn cho bạn. Nếu AI chưa nhận ra, '
+        'app báo lý do (ảnh tối, mờ, chụp quá xa...) và mời chụp lại. Vẫn gửi được nhưng phải '
+        'xác nhận chịu trách nhiệm nếu ảnh sai.'),
     MucHuongDan(Icons.category, '3. Loại & mức độ',
-        'Kiểm tra loại AI gợi ý, đổi nếu chưa đúng. Bấm dấu ? để xem mỗi loại gồm những gì. '
+        'Bắt buộc. Kiểm tra loại AI gợi ý; đổi sang loại khác loại AI nhận ra thì app sẽ cảnh báo. '
+        'Bấm dấu ? để xem mỗi loại gồm những gì. '
         'Trả lời 1 câu hỏi nhanh để hệ thống đánh giá mức độ nguy hiểm (loại "Khác" không có câu hỏi).'),
     MucHuongDan(Icons.location_on, '4. Vị trí sự cố',
         '"GPS hiện tại" lấy chỗ bạn đang đứng. "Chọn / Chỉnh trên bản đồ" khi sự cố ở chỗ khác '
         'hoặc GPS chưa chính xác.'),
     MucHuongDan(Icons.send, '5. Mô tả và gửi',
-        'Mô tả không bắt buộc (bắt buộc khi AI chưa thấy sự cố trong ảnh). Mỗi người gửi tối đa '
-        '5 báo cáo trong 10 phút để tránh trùng lặp.'),
+        'Mô tả bắt buộc, ít nhất 10 ký tự. Mỗi người gửi tối đa 5 báo cáo trong 10 phút để '
+        'tránh trùng lặp.'),
+    MucHuongDan(Icons.gpp_maybe, 'Gửi sai sẽ bị khóa',
+        'Báo cáo sai ảnh hoặc sai loại sự cố bị quản trị viên từ chối 3 lần thì tài khoản tự bị '
+        'khóa. Mỗi lần bị từ chối bạn sẽ nhận thông báo kèm số lần vi phạm.'),
   ]),
   'thong_bao': HuongDanManHinh('Thông báo', [
     MucHuongDan(Icons.check_circle, 'Báo cáo được duyệt',

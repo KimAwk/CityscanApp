@@ -1,6 +1,7 @@
 const Notification = require('../models/Notification');
 const User = require('../models/User');
 const { guiDay } = require('./pushService');
+const { SO_LAN_KHOA } = require('./strikeService'); // [PHIÊN 14B]
 
 const TEN_LOAI = {
   pothole: 'ổ gà',
@@ -62,13 +63,24 @@ exports.baoDaDuyet = (userIds, suCo) =>
   });
 
 // Báo cáo bị từ chối (kèm lý do)
-exports.baoBiTuChoi = (userIds, category_code, lyDo, incident_id) =>
-  taoThongBao(userIds, {
-    type: 'report_rejected',
-    title: 'Báo cáo bị từ chối',
-    body: `Báo cáo ${TEN_LOAI[category_code] || 'sự cố'} của bạn bị từ chối. Lý do: ${lyDo}`,
-    incident_id
-  });
+// [PHIÊN 14B] viPham (không bắt buộc): Map userId -> { strikes, locked } để báo thêm số lần vi phạm
+exports.baoBiTuChoi = async (userIds, category_code, lyDo, incident_id, viPham = null) => {
+  const noiDung = `Báo cáo ${TEN_LOAI[category_code] || 'sự cố'} của bạn bị từ chối. Lý do: ${lyDo}`;
+  if (!viPham) {
+    return taoThongBao(userIds, { type: 'report_rejected', title: 'Báo cáo bị từ chối', body: noiDung, incident_id });
+  }
+  // Mỗi người 1 nội dung riêng vì số lần vi phạm khác nhau
+  for (const id of [...new Set((userIds || []).map(String))]) {
+    const v = viPham.get(id);
+    const them = !v ? ''
+      : v.locked
+        ? ` Bạn đã bị từ chối ${v.strikes}/${SO_LAN_KHOA} lần nên tài khoản đã bị khóa.`
+        : ` Cảnh báo: bạn đã bị từ chối ${v.strikes}/${SO_LAN_KHOA} lần. `
+          + `Đủ ${SO_LAN_KHOA} lần tài khoản sẽ bị khóa.`;
+    const cau = them && !/[.!?]$/.test(noiDung) ? `${noiDung}.` : noiDung;
+    await taoThongBao([id], { type: 'report_rejected', title: 'Báo cáo bị từ chối', body: cau + them, incident_id });
+  }
+};
 
 // Sự cố đã xử lý: báo cho tất cả người đã báo
 exports.baoDaXuLy = (suCo) =>
@@ -154,4 +166,4 @@ exports.canhBaoSuCoGanDay = async (suCo, mucCu) => {
 };
 
 exports.khoangCach = khoangCach;
-exports.taoThongBao = taoThongBao; // [PHIÊN 7B] dùng cho script gửi thử
+exports.taoThongBao = taoThongBao; // [PHIÊN 7B] dùng cho script gửi thử

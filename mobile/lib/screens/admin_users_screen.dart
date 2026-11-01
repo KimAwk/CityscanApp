@@ -272,7 +272,8 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Mở khóa tài khoản?'),
-          content: Text('${_ten(u)} sẽ đăng nhập và gửi báo cáo lại được.'),
+          content: Text('${_ten(u)} sẽ đăng nhập và gửi báo cáo lại được. '
+              'Số lần vi phạm được đếm lại từ 0.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
             ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Mở khóa')),
@@ -491,6 +492,20 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                       ],
                     ),
                     const SizedBox(height: 6),
+                    // [PHIÊN 14B] Số lần vi phạm: đủ 3 lần bị từ chối thì tự khóa
+                    if (_so(u['reject_strikes']) > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Text(
+                          'Vi phạm ${_so(u['reject_strikes'])}/3 lần'
+                          '${_so(u['reject_strikes']) >= 3 ? ' · đã tự khóa' : ''}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: _so(u['reject_strikes']) >= 2 ? Colors.red : Colors.orange,
+                          ),
+                        ),
+                      ),
                     Text(
                       'Gửi ${_so(u['report_total'])} · Duyệt ${_so(u['report_confirmed'])} · '
                       'Từ chối ${_so(u['report_rejected'])}'
