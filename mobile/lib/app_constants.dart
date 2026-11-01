@@ -50,3 +50,27 @@ const Map<String, IconData> kCategoryIcons = {
   'fallen_tree': Icons.park,
   'other': Icons.report,
 };
+
+// [PHIÊN 14] 3 quyền tài khoản (khớp backend/src/config/roles.js)
+const List<String> kRoleLevels = ['user', 'admin', 'manager']; // thấp -> cao
+
+const Map<String, String> kRoleNames = {
+  'user': 'Người dùng',
+  'admin': 'Quản trị viên',
+  'manager': 'Ban quản lý',
+};
+
+const Map<String, Color> kRoleColors = {
+  'user': Colors.blueGrey,
+  'admin': Colors.orange,
+  'manager': Color(0xFF6250D6), // tím
+};
+
+const Map<String, IconData> kRoleIcons = {
+  'user': Icons.person,
+  'admin': Icons.admin_panel_settings,
+  'manager': Icons.workspace_premium,
+};
+
+// Nhân sự quản trị = Quản trị viên hoặc Ban quản lý (được vào màn quản trị)
+bool laNhanSu(String? role) => role == 'admin' || role == 'manager';

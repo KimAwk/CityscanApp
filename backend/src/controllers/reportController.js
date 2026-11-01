@@ -6,6 +6,11 @@ const { analyzeImage, tinhDiemTinCay } = require('../services/aiService');
 const { ganHoacTaoMoi, goNguoiBao, tinhLaiMucAI } = require('../services/incidentService');
 const { coCauHoi, cauTraLoiHopLe, goiYMucDo } = require('../services/severityService');
 const { baoBiTuChoi } = require('../services/notificationService');
+const { danhDauDaGui } = require('./reportSessionController'); // [PHIÊN 14B]
+
+// [PHIÊN 14B] Các loại model AI nhận diện được, và tên tiếng Việt để báo cho người dùng
+const LOAI_AI = ['pothole', 'flood', 'landslide', 'fallen_tree'];
+const TEN_LOAI = { pothole: 'Ổ gà', flood: 'Ngập nước', landslide: 'Sụt lở', fallen_tree: 'Cây đổ' };
 
 // [PHIÊN 8] Chống spam: tối đa 5 báo cáo trong 10 phút cho mỗi tài khoản
 const GIOI_HAN_SO_BAO = 5;
@@ -105,6 +110,18 @@ exports.createReport = async (req, res) => {
       throw loi;
     }
 
+    // [PHIÊN 14B] Phiên điền phản ánh lên 100% (lỗi ở đây không ảnh hưởng việc gửi)
+    try {
+      await danhDauDaGui({
+        key: req.body.session_key,
+        userId: user_id,
+        reportId: report._id,
+        categoryCode: category_code
+      });
+    } catch (loi) {
+      console.error('Lỗi cập nhật phiên gửi phản ánh:', loi.message);
+    }
+
     // Trả về ngay cho người dùng (không bắt họ chờ AI)
     res.status(201).json({
       message: laMoi
@@ -155,6 +172,51 @@ exports.createReport = async (req, res) => {
       xoaAnhDaUpload(req.files);
       res.status(500).json({ message: 'Lỗi server', error: error.message });
     }
+  }
+};
+
+// [PHIÊN 14B] AI XEM TRƯỚC ẢNH ngay khi người dùng chụp / chọn ảnh, TRƯỚC khi gửi
+// POST /api/reports/ai-preview (form-data: image). Không lưu báo cáo, xem xong xóa ảnh tạm.
+// Trả về: { status: 'detected' | 'no_detection' | 'error', label, confidence, count, message }
+exports.previewAI = async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ message: 'Không nhận được ảnh' });
+  }
+  try {
+    const kq = await analyzeImage(`/uploads/${req.file.filename}`);
+    if (!kq || !Array.isArray(kq.detections)) {
+      return res.json({
+        status: 'error',
+        message: 'AI đang bận nên chưa nhận diện được. Bạn vẫn gửi phản ánh bình thường'
+      });
+    }
+
+    // detections đã xếp tin cậy cao nhất lên đầu (ai-service/app.py)
+    const hopLe = kq.detections.filter(d => LOAI_AI.includes(String(d.label).toLowerCase()));
+    if (hopLe.length === 0) {
+      return res.json({
+        status: 'no_detection',
+        count: 0,
+        message: 'AI chưa thấy sự cố rõ ràng trong ảnh. Hãy chụp gần hơn, đủ sáng, '
+          + 'hoặc vẫn gửi kèm mô tả để quản trị viên xem xét'
+      });
+    }
+
+    const dau = hopLe[0];
+    const label = String(dau.label).toLowerCase();
+    const soVatThe = hopLe.filter(d => String(d.label).toLowerCase() === label).length;
+    res.json({
+      status: 'detected',
+      label,
+      confidence: dau.confidence,
+      count: soVatThe,
+      message: `AI nhận diện: ${TEN_LOAI[label]} (độ tin cậy ${Math.round(dau.confidence * 100)}%`
+        + `${soVatThe > 1 ? `, ${soVatThe} vị trí` : ''})`
+    });
+  } catch (error) {
+    res.json({ status: 'error', message: 'Chưa nhận diện được ảnh. Bạn vẫn gửi phản ánh bình thường' });
+  } finally {
+    fs.unlink(req.file.path, () => {}); // ảnh xem trước không giữ lại
   }
 };
 
@@ -314,4 +376,4 @@ exports.getMyReports = async (req, res) => {
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }
-};
+};

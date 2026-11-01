@@ -89,21 +89,24 @@ const Map<String, HuongDanManHinh> kHuongDanManHinh = {
         'Đưa bản đồ về chỗ bạn đang đứng (chấm xanh dương). Nút + và - để phóng to, thu nhỏ.'),
   ]),
   'bao_cao': HuongDanManHinh('Gửi báo cáo', [
-    MucHuongDan(Icons.category, 'Loại vấn đề',
-        'Chọn đúng loại sự cố. Bấm dấu ? cạnh chữ "Loại vấn đề" để xem mỗi loại gồm những gì.'),
-    MucHuongDan(Icons.quiz, 'Câu hỏi nhanh',
-        'Trả lời 1 câu (VD: nước ngập tới đâu) để hệ thống đánh giá mức độ nguy hiểm ban đầu. '
-        'Loại "Khác" không có câu hỏi.'),
-    MucHuongDan(Icons.location_on, 'Vị trí sự cố',
+    // [PHIÊN 14B] Gửi theo 5 bước, có thanh % hoàn thành và AI nhận diện ngay khi chọn ảnh
+    MucHuongDan(Icons.linear_scale, 'Thanh tiến độ',
+        'Gửi phản ánh gồm 5 bước, mỗi bước 20%: Ảnh → AI nhận diện → Loại & mức độ → Vị trí → Gửi. '
+        'Bấm vào tên bước trên thanh để nhảy tới phần đó.'),
+    MucHuongDan(Icons.photo_camera, '1. Ảnh hiện trường',
+        'Bắt buộc. Chụp rõ sự cố, đủ sáng. Không gửi lại ảnh đã gửi trước đó.'),
+    MucHuongDan(Icons.auto_awesome, '2. AI nhận diện',
+        'Chọn ảnh xong AI tự nhận diện loại sự cố và điền sẵn cho bạn. Nếu AI chưa thấy sự cố, '
+        'hãy chụp lại gần hơn, hoặc vẫn gửi kèm mô tả để quản trị viên xem xét.'),
+    MucHuongDan(Icons.category, '3. Loại & mức độ',
+        'Kiểm tra loại AI gợi ý, đổi nếu chưa đúng. Bấm dấu ? để xem mỗi loại gồm những gì. '
+        'Trả lời 1 câu hỏi nhanh để hệ thống đánh giá mức độ nguy hiểm (loại "Khác" không có câu hỏi).'),
+    MucHuongDan(Icons.location_on, '4. Vị trí sự cố',
         '"GPS hiện tại" lấy chỗ bạn đang đứng. "Chọn / Chỉnh trên bản đồ" khi sự cố ở chỗ khác '
         'hoặc GPS chưa chính xác.'),
-    MucHuongDan(Icons.edit_note, 'Mô tả',
-        'Không bắt buộc. Ghi thêm chi tiết để dễ tìm đúng chỗ, VD: "sát lề phải, trước hẻm 364".'),
-    MucHuongDan(Icons.photo_camera, 'Thêm ảnh',
-        'Bắt buộc. Chụp rõ sự cố, đủ sáng. AI dùng ảnh này để kiểm tra. '
-        'Không gửi lại ảnh đã gửi trước đó.'),
-    MucHuongDan(Icons.send, 'Gửi phản ánh',
-        'Gửi lên hệ thống để chờ duyệt. Mỗi người gửi tối đa 5 báo cáo trong 10 phút để tránh trùng lặp.'),
+    MucHuongDan(Icons.send, '5. Mô tả và gửi',
+        'Mô tả không bắt buộc (bắt buộc khi AI chưa thấy sự cố trong ảnh). Mỗi người gửi tối đa '
+        '5 báo cáo trong 10 phút để tránh trùng lặp.'),
   ]),
   'thong_bao': HuongDanManHinh('Thông báo', [
     MucHuongDan(Icons.check_circle, 'Báo cáo được duyệt',
@@ -148,4 +151,4 @@ const Map<String, HuongDanManHinh> kHuongDanManHinh = {
     MucHuongDan(Icons.school, 'Xem lại hướng dẫn', 'Mở lại phần giới thiệu và hướng dẫn từng mục.'),
     MucHuongDan(Icons.logout, 'Đăng xuất', 'Thoát tài khoản trên máy này.'),
   ]),
-};
+};

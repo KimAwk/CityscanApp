@@ -1,30 +1,43 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import '../services/api_service.dart';
 import 'admin_dashboard_screen.dart';
 import 'admin_screen.dart';
+import 'manager_dashboard_screen.dart'; // [PHIÊN 14]
 import 'map_screen.dart';
 import 'profile_screen.dart';
 
-// [PHIÊN 13] MÀN KHUNG CỦA ADMIN: 4 tab ở dưới, đồng bộ kiểu với màn người dùng
-// Tổng quan · Duyệt · Bản đồ · Tài khoản
+// [PHIÊN 13] MÀN KHUNG CỦA QUẢN TRỊ: các tab ở dưới, đồng bộ kiểu với màn người dùng
+//   Quản trị viên : Tổng quan · Duyệt · Bản đồ · Tài khoản
+// [PHIÊN 14] Ban quản lý: Tổng quan · Dashboard · Duyệt · Bản đồ · Tài khoản
 class AdminHomeScreen extends StatefulWidget {
-  const AdminHomeScreen({super.key});
+  final bool laBanQuanLy; // [PHIÊN 14] true = có thêm tab Dashboard điều hành
+  const AdminHomeScreen({super.key, this.laBanQuanLy = false});
 
   @override
   State<AdminHomeScreen> createState() => _AdminHomeScreenState();
 }
 
-class _AdminHomeScreenState extends State<AdminHomeScreen> {
-  static const int _tabTongQuan = 0;
-  static const int _tabDuyet = 1;
-  static const int _tabBanDo = 2;
-  static const int _tabTaiKhoan = 3;
+// [PHIÊN 14] Các tab có thể có. Thứ tự hiển thị lấy theo danh sách _cacTab bên dưới
+enum _Tab { tongQuan, dashboard, duyet, banDo, taiKhoan }
 
-  int _tab = _tabTongQuan;
-  final Set<int> _daMo = {_tabTongQuan};        // tab chưa mở thì chưa tạo
-  final List<int> _lanMo = List.filled(4, 0);   // tăng số -> tab tạo lại -> tải dữ liệu mới
-  int _choDuyet = 0;                            // số sự cố chờ duyệt, hiện đỏ trên tab Duyệt
+class _AdminHomeScreenState extends State<AdminHomeScreen> {
+  // [PHIÊN 14] Danh sách tab theo quyền: chỉ Ban quản lý có tab Dashboard
+  late final List<_Tab> _cacTab = [
+    _Tab.tongQuan,
+    if (widget.laBanQuanLy) _Tab.dashboard,
+    _Tab.duyet,
+    _Tab.banDo,
+    _Tab.taiKhoan,
+  ];
+
+  _Tab _tab = _Tab.tongQuan;
+  final Set<_Tab> _daMo = {_Tab.tongQuan}; // tab chưa mở thì chưa tạo
+  // Tăng số -> tab tạo lại -> tải dữ liệu mới
+  final Map<_Tab, int> _lanMo = {for (final t in _Tab.values) t: 0};
+  int _choDuyet = 0; // số sự cố chờ duyệt, hiện đỏ trên tab Duyệt
   Timer? _hoiDinhKy;
 
   // [PHIÊN 13B] Lọc sẵn khi mở tab Duyệt từ ô số liệu ở Tổng quan
@@ -47,98 +60,105 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   Future<void> _demChoDuyet() async {
     final tk = await ApiService.getAdminStats();
     if (!mounted || tk == null) return;
-    setState(() =>
-        _choDuyet = (tk['incidents']?['pending_review'] as num?)?.toInt() ?? 0);
+    setState(() => _choDuyet = (tk['incidents']?['pending_review'] as num?)?.toInt() ?? 0);
   }
 
-  void _chonTab(int i) {
+  void _chonTab(_Tab t) {
     setState(() {
-      if (i != _tabBanDo) _lanMo[i]++; // mở lại tab thì tải số liệu mới (bản đồ giữ nguyên)
-      _tab = i;
-      _daMo.add(i);
+      // Mở lại tab thì tải số liệu mới.
+      // Bản đồ và Dashboard giữ nguyên (Dashboard giữ kỳ đang chọn, kéo xuống để tải lại)
+      if (t != _Tab.banDo && t != _Tab.dashboard) _lanMo[t] = _lanMo[t]! + 1;
+      _tab = t;
+      _daMo.add(t);
     });
     _demChoDuyet();
   }
 
   // Bấm tab Duyệt ở thanh dưới: bỏ lọc, mở tab "Chờ duyệt"
-  void _bamThanhDuoi(int i) {
-    if (i == _tabDuyet) {
+  void _bamThanhDuoi(_Tab t) {
+    if (t == _Tab.duyet) {
       _locMuc = null;
       _tabDuyetBanDau = 0;
     }
-    _chonTab(i);
+    _chonTab(t);
   }
 
   // Bấm ô số liệu ở Tổng quan: mở tab Duyệt với bộ lọc tương ứng
   void _moDuyet(String? locMuc, int tab) {
     _locMuc = locMuc;
     _tabDuyetBanDau = tab;
-    _chonTab(_tabDuyet);
+    _chonTab(_Tab.duyet);
   }
 
-  Widget _man(int i) {
-    if (!_daMo.contains(i)) return const SizedBox.shrink();
-    switch (i) {
-      case _tabTongQuan:
-        return AdminDashboardScreen(
-          key: ValueKey('tongquan_${_lanMo[i]}'),
-          onMoDuyet: _moDuyet,
-        );
-      case _tabDuyet:
-        return AdminScreen(
-          key: ValueKey('duyet_${_lanMo[i]}'),
-          locMucBanDau: _locMuc,
-          tabBanDau: _tabDuyetBanDau,
-        );
-      case _tabBanDo:
-        return const MapScreen();
-      default:
-        return ProfileScreen(key: ValueKey('taikhoan_${_lanMo[_tabTaiKhoan]}'));
-    }
+  Widget _man(_Tab t) {
+    if (!_daMo.contains(t)) return const SizedBox.shrink();
+    return switch (t) {
+      _Tab.tongQuan => AdminDashboardScreen(
+        key: ValueKey('tongquan_${_lanMo[t]}'),
+        onMoDuyet: _moDuyet,
+      ),
+      _Tab.dashboard => const ManagerDashboardScreen(), // [PHIÊN 14]
+      _Tab.duyet => AdminScreen(
+        key: ValueKey('duyet_${_lanMo[t]}'),
+        locMucBanDau: _locMuc,
+        tabBanDau: _tabDuyetBanDau,
+      ),
+      _Tab.banDo => const MapScreen(),
+      _Tab.taiKhoan => ProfileScreen(key: ValueKey('taikhoan_${_lanMo[t]}')),
+    };
   }
+
+  BottomNavigationBarItem _nutTab(_Tab t) => switch (t) {
+    _Tab.tongQuan => const BottomNavigationBarItem(
+      icon: Icon(Icons.dashboard_outlined),
+      activeIcon: Icon(Icons.dashboard),
+      label: 'Tổng quan',
+    ),
+    _Tab.dashboard => const BottomNavigationBarItem(
+      icon: Icon(Icons.analytics_outlined),
+      activeIcon: Icon(Icons.analytics),
+      label: 'Dashboard',
+    ),
+    _Tab.duyet => BottomNavigationBarItem(
+      icon: Badge(
+        isLabelVisible: _choDuyet > 0,
+        label: Text(_choDuyet > 99 ? '99+' : '$_choDuyet'),
+        child: const Icon(Icons.fact_check_outlined),
+      ),
+      activeIcon: const Icon(Icons.fact_check),
+      label: 'Duyệt',
+    ),
+    _Tab.banDo => const BottomNavigationBarItem(
+      icon: Icon(Icons.map_outlined),
+      activeIcon: Icon(Icons.map),
+      label: 'Bản đồ',
+    ),
+    _Tab.taiKhoan => const BottomNavigationBarItem(
+      icon: Icon(Icons.person_outline),
+      activeIcon: Icon(Icons.person),
+      label: 'Tài khoản',
+    ),
+  };
 
   @override
   Widget build(BuildContext context) {
+    final viTri = _cacTab.indexOf(_tab);
+
     // Nút Back: đang ở tab khác thì về Tổng quan, đang ở Tổng quan thì thoát app
     return PopScope(
-      canPop: _tab == _tabTongQuan,
-      onPopInvoked: (daThoat) {
-        if (!daThoat) _chonTab(_tabTongQuan);
+      canPop: _tab == _Tab.tongQuan,
+      onPopInvokedWithResult: (daThoat, _) {
+        if (!daThoat) _chonTab(_Tab.tongQuan);
       },
       child: Scaffold(
-        body: IndexedStack(index: _tab, children: List.generate(4, _man)),
+        body: IndexedStack(index: viTri, children: _cacTab.map(_man).toList()),
         bottomNavigationBar: BottomNavigationBar(
-          currentIndex: _tab,
-          onTap: _bamThanhDuoi,
+          currentIndex: viTri,
+          onTap: (i) => _bamThanhDuoi(_cacTab[i]),
           type: BottomNavigationBarType.fixed,
           selectedItemColor: Colors.blue,
           unselectedItemColor: Colors.grey,
-          items: [
-            const BottomNavigationBarItem(
-              icon: Icon(Icons.dashboard_outlined),
-              activeIcon: Icon(Icons.dashboard),
-              label: 'Tổng quan',
-            ),
-            BottomNavigationBarItem(
-              icon: Badge(
-                isLabelVisible: _choDuyet > 0,
-                label: Text(_choDuyet > 99 ? '99+' : '$_choDuyet'),
-                child: const Icon(Icons.fact_check_outlined),
-              ),
-              activeIcon: const Icon(Icons.fact_check),
-              label: 'Duyệt',
-            ),
-            const BottomNavigationBarItem(
-              icon: Icon(Icons.map_outlined),
-              activeIcon: Icon(Icons.map),
-              label: 'Bản đồ',
-            ),
-            const BottomNavigationBarItem(
-              icon: Icon(Icons.person_outline),
-              activeIcon: Icon(Icons.person),
-              label: 'Tài khoản',
-            ),
-          ],
+          items: _cacTab.map(_nutTab).toList(),
         ),
       ),
     );

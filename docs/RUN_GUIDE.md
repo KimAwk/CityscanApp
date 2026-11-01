@@ -1,6 +1,6 @@
 # CityScan – Thứ tự chạy
 
-Chạy đúng thứ tự 1 → 4, mỗi bước 1 terminal riêng.
+Chạy đúng thứ tự 1 → 3, mỗi bước 1 terminal riêng.
 
 ## 1. AI service
 ```

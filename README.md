@@ -48,7 +48,7 @@ flutter pub get
 flutter run
 ```
 
-Lần đầu dùng database mới: `npm run seed:categories` (tạo các loại vấn đề) và `npm run seed:admin` (đặt tài khoản KimAnh làm admin), chạy trong thư mục `backend`.
+Lần đầu dùng database mới: `npm run seed:categories` (tạo các loại vấn đề) và `npm run seed:admin` (đặt KimAnh làm Ban quản lý, QuangDieu làm Quản trị viên), chạy trong thư mục `backend`.
 
 ## Thành viên
 

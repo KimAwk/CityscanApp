@@ -8,6 +8,9 @@ const { verifyToken, requireAdmin } = require('../middleware/auth');
 // upload.array('images', 3) = nhận tối đa 3 ảnh, tên trường là 'images'
 router.post('/', verifyToken, upload.array('images', 3), reportController.createReport);
 
+// [PHIÊN 14B] AI xem trước 1 ảnh ngay khi người dùng chụp/chọn (chưa lưu báo cáo)
+router.post('/ai-preview', verifyToken, upload.single('image'), reportController.previewAI);
+
 // Lấy phản ánh cho bản đồ (công khai: chỉ trả sự cố đã duyệt)
 router.get('/map', reportController.getMapReports);
 

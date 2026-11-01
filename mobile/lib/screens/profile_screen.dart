@@ -309,7 +309,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final ten = (_hoSo!['full_name'] ?? '').toString();
     final username = (_hoSo!['username'] ?? '').toString();
     final hienThi = ten.isNotEmpty ? ten : username;
-    final laAdmin = _hoSo!['role'] == 'admin';
+    // [PHIÊN 14] 3 quyền: Ban quản lý (tím), Quản trị viên (cam), Người dùng (xanh)
+    final role = (_hoSo!['role'] ?? 'user').toString();
+    final iconQuyen = role == 'manager'
+        ? kRoleIcons['manager']!
+        : (role == 'admin' ? Icons.verified_user : Icons.person);
+    final mauQuyen = role == 'manager'
+        ? kRoleColors['manager']!
+        : (role == 'admin' ? Colors.orange : Colors.blue);
     final ngayThamGia = _ngay(_hoSo!['created_at']);
 
     return Card(
@@ -331,9 +338,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 4,
                     children: [
-                      Icon(laAdmin ? Icons.verified_user : Icons.person,
-                          size: 16, color: laAdmin ? Colors.orange : Colors.blue),
-                      Text(laAdmin ? 'Quản trị viên' : 'Người dùng'),
+                      Icon(iconQuyen, size: 16, color: mauQuyen),
+                      Text(kRoleNames[role] ?? 'Người dùng'),
                       if (ngayThamGia.isNotEmpty)
                         Text('· Tham gia $ngayThamGia',
                             style: const TextStyle(color: Colors.grey)),

@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { laNhanSu } = require('../config/roles'); // [PHIÊN 14]
 
 // Kiểm tra token đăng nhập. Gắn người dùng (lấy mới từ DB) vào req.user
 // Lấy từ DB mỗi lần để khi admin đổi quyền thì có hiệu lực ngay, không phải chờ token hết hạn
@@ -36,10 +37,19 @@ exports.verifyToken = async (req, res, next) => {
   }
 };
 
-// Chỉ cho admin đi tiếp. Luôn đặt SAU verifyToken
+// Chỉ cho nhân sự quản trị đi tiếp. Luôn đặt SAU verifyToken
+// [PHIÊN 14] Ban quản lý có MỌI quyền của admin nên cũng qua được cửa này
 exports.requireAdmin = (req, res, next) => {
-  if (!req.user || req.user.role !== 'admin') {
-    return res.status(403).json({ message: 'Chỉ admin mới có quyền thực hiện' });
+  if (!req.user || !laNhanSu(req.user.role)) {
+    return res.status(403).json({ message: 'Chỉ quản trị viên mới có quyền thực hiện' });
+  }
+  next();
+};
+
+// [PHIÊN 14] Chỉ cho Ban quản lý đi tiếp (Dashboard điều hành). Luôn đặt SAU verifyToken
+exports.requireManager = (req, res, next) => {
+  if (!req.user || req.user.role !== 'manager') {
+    return res.status(403).json({ message: 'Chỉ Ban quản lý mới có quyền truy cập' });
   }
   next();
 };

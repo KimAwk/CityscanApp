@@ -125,6 +125,7 @@ class ApiService {
     required String addressText,
     required String imagePath,
     String? answer, // [PHIÊN 4] câu trả lời theo loại, null nếu loại không có câu hỏi
+    String? sessionKey, // [PHIÊN 14B] mã phiên điền phản ánh, để server đánh dấu đã gửi (100%)
   }) async {
     try {
       final uri = Uri.parse('$baseUrl/reports');
@@ -137,6 +138,7 @@ class ApiService {
       request.fields['longitude'] = longitude.toString();
       request.fields['address_text'] = addressText;
       if (answer != null) request.fields['answer'] = answer;
+      if (sessionKey != null) request.fields['session_key'] = sessionKey;
 
       request.files.add(await http.MultipartFile.fromPath(
         'images',
@@ -335,7 +337,7 @@ class ApiService {
     return null; // null = lỗi, khác với danh sách rỗng
   }
 
-  // ĐỔI QUYỀN TÀI KHOẢN (admin). role: 'admin' hoặc 'user'
+  // ĐỔI QUYỀN TÀI KHOẢN. [PHIÊN 14] role: 'user' | 'admin' | 'manager'
   static Future<Map<String, dynamic>> setUserRole(String userId, String role) async {
     try {
       final response = await http
@@ -468,6 +470,83 @@ class ApiService {
     return null;
   }
   
+  // [PHIÊN 14] DASHBOARD ĐIỀU HÀNH (chỉ Ban quản lý)
+  // [PHIÊN 14B] month: 'YYYY-MM' (xem theo tháng) HOẶC range: '7d' | '30d' (xem nhanh)
+  // Trả về { success: true, data: {...} } hoặc { success: false, message } để màn hình hiện đúng lỗi
+  static Future<Map<String, dynamic>> getDashboard({String? month, String? range}) async {
+    try {
+      final query = month != null ? 'month=$month' : 'range=${range ?? '30d'}';
+      final response = await http
+          .get(Uri.parse('$baseUrl/dashboard?$query'), headers: await _headers())
+          .timeout(const Duration(seconds: 20));
+      _checkAuth(response);
+      final data = _decode(response);
+      if (response.statusCode == 200 && data is Map) {
+        return {'success': true, 'data': Map<String, dynamic>.from(data)};
+      }
+      return {'success': false, 'message': _message(data, 'Không tải được dashboard')};
+    } catch (_) {
+      return {'success': false, 'message': _loiKetNoi};
+    }
+  }
+
+  // ===== [PHIÊN 14B] GỬI PHẢN ÁNH THEO BƯỚC =====
+
+  // AI xem trước 1 ảnh ngay khi người dùng chọn (chưa lưu báo cáo)
+  // Trả về { status: 'detected' | 'no_detection' | 'error', label, confidence, count, message }
+  static Future<Map<String, dynamic>> previewAI(String imagePath) async {
+    try {
+      final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/reports/ai-preview'));
+      request.headers.addAll(await _headers(json: false));
+      request.files.add(await http.MultipartFile.fromPath(
+        'image',
+        imagePath,
+        contentType: MediaType('image', 'jpeg'),
+      ));
+      final streamed = await request.send().timeout(const Duration(seconds: 40));
+      final response = await http.Response.fromStream(streamed);
+      _checkAuth(response);
+      final data = _decode(response);
+      if (response.statusCode == 200 && data is Map && data['status'] != null) {
+        return Map<String, dynamic>.from(data);
+      }
+      return {'status': 'error', 'message': _message(data, 'Chưa nhận diện được ảnh')};
+    } catch (_) {
+      return {
+        'status': 'error',
+        'message': 'Chưa nhận diện được ảnh (mạng chậm). Bạn vẫn gửi phản ánh bình thường',
+      };
+    }
+  }
+
+  // Báo tiến độ điền phản ánh lên server (để Ban quản lý thống kê). Lỗi thì bỏ qua, không làm phiền
+  // steps: các bước đã xong trong 'photo' | 'ai' | 'category' | 'location'
+  static Future<void> updateReportSession(
+    String key, {
+    required List<String> steps,
+    String? aiStatus,
+    String? aiLabel,
+    double? aiConfidence,
+    String? categoryCode,
+  }) async {
+    try {
+      final response = await http
+          .put(
+            Uri.parse('$baseUrl/report-sessions/$key'),
+            headers: await _headers(),
+            body: jsonEncode({
+              'steps': steps,
+              'ai_status': ?aiStatus,
+              'ai_label': ?aiLabel,
+              'ai_confidence': ?aiConfidence,
+              'category_code': ?categoryCode,
+            }),
+          )
+          .timeout(_timeout);
+      _checkAuth(response);
+    } catch (_) {}
+  }
+
   // [PHIÊN 13D] Khóa / mở khóa tài khoản (admin). Trả về { success, message }
   static Future<Map<String, dynamic>> setUserLock(
       String userId, bool locked, String reason) async {

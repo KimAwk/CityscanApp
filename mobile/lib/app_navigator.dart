@@ -11,9 +11,12 @@ class AppNavigator {
 
   // Mở màn chính theo quyền và xóa các màn trước đó
   // (bấm Back sẽ không quay lại màn đăng nhập/đăng ký)
+  // [PHIÊN 14] Quản trị viên và Ban quản lý cùng vào màn quản trị; Ban quản lý có thêm tab Dashboard
   static void openHome(Map<String, dynamic> user) {
-    final Widget home =
-        user['role'] == 'admin' ? const AdminHomeScreen() : const HomeScreen();
+    final role = user['role'];
+    final Widget home = (role == 'admin' || role == 'manager')
+        ? AdminHomeScreen(laBanQuanLy: role == 'manager')
+        : const HomeScreen();
     navigatorKey.currentState?.pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => home),
       (route) => false,

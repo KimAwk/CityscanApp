@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../app_constants.dart'; // [PHIÊN 14] tên, màu, icon của 3 quyền
 import '../app_navigator.dart';
 import '../config.dart';
 import '../services/api_service.dart';
@@ -7,6 +8,9 @@ import '../services/auth_storage.dart';
 // Admin xem danh sách tài khoản và cấp / bỏ quyền admin
 // [PHIÊN 13D] Thêm: thống kê báo cáo từng người, nhãn "Nghi spam", khóa / mở khóa,
 //             tìm kiếm (gõ không dấu được) + lọc
+// [PHIÊN 14] 3 quyền: Người dùng · Quản trị viên · Ban quản lý
+//   - Quản trị viên chỉ đổi qua lại Người dùng <-> Quản trị viên, không đụng tới Ban quản lý
+//   - Ban quản lý đổi được mọi quyền (server kiểm tra lại, app chỉ ẩn bớt lựa chọn)
 class AdminUsersScreen extends StatefulWidget {
   const AdminUsersScreen({super.key});
 
@@ -25,7 +29,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   ];
   static const Map<String, String> _cacBoLoc = {
     'tat_ca': 'Tất cả',
-    'admin': 'Admin',
+    'quan_tri': 'Quản trị', // [PHIÊN 14] Quản trị viên + Ban quản lý
     'bi_khoa': 'Bị khóa',
     'nghi_spam': 'Nghi spam',
   };
@@ -34,6 +38,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   bool _loading = true;
   bool _loi = false;
   String? _myId;
+  String? _myRole; // [PHIÊN 14] quyền của người đang dùng màn này
 
   final _timController = TextEditingController();
   String _tuKhoa = '';
@@ -61,6 +66,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     if (!mounted) return;
     setState(() {
       _myId = me?['id']?.toString();
+      _myRole = me?['role']?.toString();
       _users = users ?? [];
       _loi = users == null;
       _loading = false;
@@ -112,7 +118,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   List<Map<String, dynamic>> get _dsLoc {
     final tu = _boDau(_tuKhoa.trim());
     return _users.map((u) => Map<String, dynamic>.from(u)).where((u) {
-      if (_boLoc == 'admin' && u['role'] != 'admin') return false;
+      if (_boLoc == 'quan_tri' && !laNhanSu(u['role']?.toString())) return false;
       if (_boLoc == 'bi_khoa' && u['is_locked'] != true) return false;
       if (_boLoc == 'nghi_spam' && !_nghiSpam(u)) return false;
       if (tu.isEmpty) return true;
@@ -120,23 +126,46 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     }).toList();
   }
 
-  // ---------- Đổi quyền (giữ nguyên logic cũ) ----------
-  Future<void> _doiQuyen(Map<String, dynamic> user) async {
-    final laAdmin = user['role'] == 'admin';
+  // ---------- [PHIÊN 14] Đổi quyền: 3 cấp ----------
+
+  // Hệ quả của từng quyền, hiện trong hộp xác nhận
+  static const Map<String, String> _moTaQuyen = {
+    'manager': 'có toàn quyền quản trị, xem Dashboard điều hành và cấp quyền Ban quản lý.',
+    'admin': 'được duyệt sự cố và quản lý tài khoản người dùng.',
+    'user': 'trở thành tài khoản thường, không vào được màn quản trị.',
+  };
+
+  String _role(Map<String, dynamic> u) => (u['role'] ?? 'user').toString();
+
+  // Các quyền mà người đang dùng màn này được phép đổi cho tài khoản u
+  List<String> _quyenDoiDuoc(Map<String, dynamic> u) {
+    final hienTai = _role(u);
+    final toiLaBanQuanLy = _myRole == 'manager';
+    if (!toiLaBanQuanLy && hienTai == 'manager') return []; // admin không đụng tới Ban quản lý
+    final cacQuyen = toiLaBanQuanLy ? kRoleLevels.reversed : const ['admin', 'user'];
+    return cacQuyen.where((r) => r != hienTai).toList();
+  }
+
+  // "Nâng lên Ban quản lý" / "Hạ xuống Quản trị viên" / "Chuyển về Người dùng"
+  String _nhanDoiQuyen(String hienTai, String moi) {
+    if (moi == 'user') return 'Chuyển về ${kRoleNames['user']}';
+    final nang = kRoleLevels.indexOf(moi) > kRoleLevels.indexOf(hienTai);
+    return '${nang ? 'Nâng lên' : 'Hạ xuống'} ${kRoleNames[moi]}';
+  }
+
+  Future<void> _doiQuyen(Map<String, dynamic> user, String roleMoi) async {
     final laChinhMinh = user['_id'].toString() == _myId;
-    final roleMoi = laAdmin ? 'user' : 'admin';
+    final hienTai = _role(user);
 
     // Hỏi lại trước khi đổi quyền
     final dongY = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(laAdmin ? 'Bỏ quyền admin?' : 'Cấp quyền admin?'),
+        title: Text('${_nhanDoiQuyen(hienTai, roleMoi)}?'),
         content: Text(
           laChinhMinh
-              ? 'Đây là tài khoản của bạn. Sau khi bỏ quyền, bạn sẽ không vào được màn quản trị nữa.'
-              : laAdmin
-                  ? '${_ten(user)} (${user['username']}) sẽ trở thành tài khoản thường.'
-                  : '${_ten(user)} (${user['username']}) sẽ có toàn quyền duyệt sự cố và quản lý tài khoản.',
+              ? 'Đây là tài khoản của bạn. Sau khi đổi, bạn sẽ ${_moTaQuyen[roleMoi]}'
+              : '${_ten(user)} (${user['username']}) sẽ ${_moTaQuyen[roleMoi]}',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
@@ -151,11 +180,11 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     _bao(result['message']);
 
     if (result['success'] == true) {
-      if (laChinhMinh && roleMoi == 'user') {
-        // Tự bỏ quyền của mình: chuyển về màn của tài khoản thường
+      if (laChinhMinh) {
+        // Tự đổi quyền của mình: mở lại màn chính đúng với quyền mới
         final me = await AuthStorage.getUser();
         if (me != null) {
-          me['role'] = 'user';
+          me['role'] = roleMoi;
           await AuthStorage.saveUser(me);
           AppNavigator.openHome(me);
         }
@@ -262,11 +291,12 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
 
   // Bấm vào 1 tài khoản: menu thao tác
   void _moMenu(Map<String, dynamic> u) {
-    final laAdmin = u['role'] == 'admin';
+    final role = _role(u);
     final laChinhMinh = u['_id'].toString() == _myId;
     final biKhoa = u['is_locked'] == true;
-    // Không tự khóa mình; muốn khóa admin thì phải bỏ quyền admin trước
-    final khoaDuoc = !laChinhMinh && (!laAdmin || biKhoa);
+    final cacQuyen = _quyenDoiDuoc(u);
+    // Không tự khóa mình; muốn khóa nhân sự quản trị thì phải hạ quyền trước
+    final khoaDuoc = !laChinhMinh && (!laNhanSu(role) || biKhoa);
 
     showModalBottomSheet(
       context: context,
@@ -276,20 +306,30 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
           children: [
             ListTile(
               title: Text(_ten(u), style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text('@${u['username']}'),
+              subtitle: Text('@${u['username']} · ${kRoleNames[role] ?? role}'),
             ),
             const Divider(height: 1),
-            ListTile(
-              leading: Icon(laAdmin ? Icons.person_remove : Icons.admin_panel_settings,
-                  color: Colors.blue),
-              title: Text(laAdmin ? 'Bỏ quyền admin' : 'Cấp quyền admin'),
-              enabled: !biKhoa,
-              subtitle: biKhoa ? const Text('Mở khóa trước khi đổi quyền') : null,
-              onTap: () {
-                Navigator.pop(ctx);
-                _doiQuyen(u);
-              },
-            ),
+            if (cacQuyen.isEmpty)
+              const ListTile(
+                enabled: false,
+                leading: Icon(Icons.lock_outline),
+                title: Text('Không đổi được quyền tài khoản này'),
+                subtitle: Text('Chỉ Ban quản lý mới thay đổi được quyền Ban quản lý'),
+              ),
+            // [PHIÊN 14] Mỗi quyền đổi được là 1 dòng
+            ...cacQuyen.map((r) {
+              final canMoKhoa = biKhoa && laNhanSu(r); // tài khoản đang khóa không cấp quyền quản trị
+              return ListTile(
+                leading: Icon(kRoleIcons[r], color: canMoKhoa ? Colors.grey : kRoleColors[r]),
+                title: Text(_nhanDoiQuyen(role, r)),
+                enabled: !canMoKhoa,
+                subtitle: canMoKhoa ? const Text('Mở khóa trước khi cấp quyền quản trị') : null,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _doiQuyen(u, r);
+                },
+              );
+            }),
             ListTile(
               leading: Icon(biKhoa ? Icons.lock_open : Icons.lock,
                   color: khoaDuoc ? (biKhoa ? Colors.green : Colors.red) : Colors.grey),
@@ -297,8 +337,8 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
               enabled: khoaDuoc,
               subtitle: laChinhMinh
                   ? const Text('Không thể tự khóa tài khoản của mình')
-                  : (laAdmin && !biKhoa)
-                      ? const Text('Bỏ quyền admin trước khi khóa')
+                  : (laNhanSu(role) && !biKhoa)
+                      ? const Text('Hạ về Người dùng trước khi khóa')
                       : null,
               onTap: () {
                 Navigator.pop(ctx);
@@ -330,6 +370,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
       );
 
   Widget _thanhTimLoc() {
+    final soBanQuanLy = _users.where((u) => u['role'] == 'manager').length; // [PHIÊN 14]
     final soAdmin = _users.where((u) => u['role'] == 'admin').length;
     final soKhoa = _users.where((u) => u['is_locked'] == true).length;
     final soSpam = _users.where((u) => _nghiSpam(Map<String, dynamic>.from(u))).length;
@@ -377,7 +418,8 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
             ),
           ),
           Text(
-            '${_users.length} tài khoản · $soAdmin admin · $soKhoa bị khóa · $soSpam nghi spam',
+            '${_users.length} tài khoản · $soBanQuanLy ban quản lý · $soAdmin quản trị viên · '
+            '$soKhoa bị khóa · $soSpam nghi spam',
             style: const TextStyle(fontSize: 12, color: Colors.grey),
           ),
           const SizedBox(height: 4),
@@ -387,7 +429,8 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   }
 
   Widget _theNguoiDung(Map<String, dynamic> u) {
-    final laAdmin = u['role'] == 'admin';
+    final role = _role(u); // [PHIÊN 14]
+    final mauQuyen = kRoleColors[role] ?? Colors.blueGrey;
     final laChinhMinh = u['_id'].toString() == _myId;
     final biKhoa = u['is_locked'] == true;
     final nghiSpam = _nghiSpam(u);
@@ -409,7 +452,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
             children: [
               CircleAvatar(
                 radius: 24,
-                backgroundColor: laAdmin ? Colors.orange : Colors.blueGrey,
+                backgroundColor: mauQuyen,
                 backgroundImage: avatar.isEmpty ? null : NetworkImage(AppConfig.imageUrl(avatar)),
                 child: avatar.isEmpty
                     ? Text(ten.isEmpty ? '?' : ten[0].toUpperCase(),
@@ -440,9 +483,8 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                       spacing: 6,
                       runSpacing: 4,
                       children: [
-                        _nhan(laAdmin ? 'Admin' : 'Người dùng',
-                            laAdmin ? Colors.orange : Colors.blueGrey,
-                            laAdmin ? Icons.admin_panel_settings : Icons.person),
+                        _nhan(kRoleNames[role] ?? role, mauQuyen,
+                            kRoleIcons[role] ?? Icons.person),
                         if (biKhoa) _nhan('Đã khóa', Colors.red, Icons.lock),
                         if (nghiSpam && !biKhoa)
                           _nhan('Nghi spam', Colors.deepOrange, Icons.report),
