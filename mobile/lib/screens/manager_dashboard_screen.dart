@@ -8,6 +8,8 @@ import '../widgets/dashboard_charts.dart';
 import '../widgets/dashboard_widgets.dart';
 import '../widgets/severity_chip.dart';
 import '../theme/app_theme.dart'; // [PHIÊN 15]
+import '../theme/app_motion.dart'; // [PHIÊN 16]
+import '../widgets/thong_bao_app.dart'; // [PHIÊN 16]
 
 // [PHIÊN 14] DASHBOARD ĐIỀU HÀNH - CHỈ BAN QUẢN LÝ
 // [PHIÊN 14B] Làm lại theo góp ý:
@@ -142,7 +144,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     });
     // Đã có số liệu cũ mà tải lại lỗi: giữ số cũ, báo lỗi nhẹ
     if (_loi != null && _d != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_loi!)));
+      hienThongBaoNhanh(context, _loi!, loai: LoaiThongBao.loi); // [PHIÊN 16]
     }
   }
 
@@ -457,7 +459,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
 
   Widget _noiDung() {
     if (_d == null) {
-      if (_loi == null) return const Center(child: CircularProgressIndicator());
+      if (_loi == null) return const DanhSachXuong(anh: 0, soThe: 4); // [PHIÊN 16]
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -517,7 +519,14 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
   Widget _tab(List<Widget> cacThe) => RefreshIndicator(
     onRefresh: _tai,
     // Chừa chỗ dưới cùng cho nút trợ lý để không che thẻ cuối
-    child: ListView(padding: const EdgeInsets.only(top: 6, bottom: 88), children: cacThe),
+    // [PHIÊN 16] Các thẻ hiện lần lượt khi mở tab / đổi kỳ
+    child: ListView(
+      padding: const EdgeInsets.only(top: 6, bottom: 88),
+      children: [
+        for (var i = 0; i < cacThe.length; i++)
+          XuatHien.thuTu(i, key: ValueKey('${_tenKy}_$i'), child: cacThe[i]),
+      ],
+    ),
   );
 
   // Tiêu đề 1 nhóm (không có khung thẻ), có nút (i)

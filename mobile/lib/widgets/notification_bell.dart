@@ -3,6 +3,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import '../screens/notifications_screen.dart';
 import '../services/api_service.dart';
+import 'thong_bao_app.dart'; // [PHIÊN 16]
 
 bool _daNgheDoiToken = false;
 
@@ -83,12 +84,13 @@ class _NotificationBellState extends State<NotificationBell> {
         _kiemTra();
         final n = tinNhan.notification;
         if (n == null || !mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('${n.title ?? ''}\n${n.body ?? ''}'),
-            duration: const Duration(seconds: 6),
-            action: SnackBarAction(label: 'Xem', onPressed: _mo),
-          ),
+        hienThongBaoNhanh(
+          context,
+          n.body ?? '',
+          tieuDe: n.title,
+          thoiGian: const Duration(seconds: 6),
+          nutHanhDong: 'Xem',
+          khiBam: _mo,
         );
       }));
 

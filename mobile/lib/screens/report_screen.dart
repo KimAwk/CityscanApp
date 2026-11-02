@@ -12,6 +12,8 @@ import 'location_picker_screen.dart';
 import '../app_constants.dart';
 import '../widgets/help_button.dart'; // [PHIÊN 11]
 import '../theme/app_theme.dart'; // [PHIÊN 15]
+import '../theme/app_motion.dart'; // [PHIÊN 16]
+import '../widgets/thong_bao_app.dart'; // [PHIÊN 16]
 import '../guide_content.dart';
 
 // [PHIÊN 4] Câu hỏi theo từng loại sự cố
@@ -72,7 +74,12 @@ class ReportScreen extends StatefulWidget {
   State<ReportScreen> createState() => _ReportScreenState();
 }
 
-class _ReportScreenState extends State<ReportScreen> {
+class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderStateMixin {
+  // [PHIÊN 16] Vạch quét chạy lên xuống trên ảnh trong lúc AI đang xem ảnh
+  late final AnimationController _quet = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  );
   final _descriptionController = TextEditingController();
   String? _selectedCategory; // [PHIÊN 14B] chưa chọn sẵn: người dùng chọn hoặc AI gợi ý
   File? _image;
@@ -82,7 +89,10 @@ class _ReportScreenState extends State<ReportScreen> {
   String? _traLoi; // [PHIÊN 4] mã câu trả lời đang chọn
   bool _dangLayViTri = false;
   bool _loading = false;
-  String _message = '';
+  String _message = ''; // lỗi khi gửi (server trả về)
+  String _loiViTri = ''; // [PHIÊN 16] GPS tắt / chưa cấp quyền: hiện ngay trong bước Vị trí
+  String? _buocLoi; // [PHIÊN 16] bước còn thiếu khi bấm Gửi: viền cam + rung nhẹ
+  int _lanLoi = 0; // tăng mỗi lần bấm Gửi mà thiếu -> rung lại
 
   // [PHIÊN 14B] Kết quả AI nhận diện ảnh: null (chưa có ảnh) | dang_xu_ly | detected | no_detection | error
   String? _aiTrangThai;
@@ -122,6 +132,7 @@ class _ReportScreenState extends State<ReportScreen> {
 
   @override
   void dispose() {
+    _quet.dispose();
     _descriptionController.dispose();
     super.dispose();
   }
@@ -221,6 +232,7 @@ class _ReportScreenState extends State<ReportScreen> {
       _image = File(picked.path);
       _message = '';
     });
+    if (!giamChuyenDong(context)) _quet.repeat(reverse: true);
     _baoTienDo();
     _nhanDienAnh(_image!);
   }
@@ -240,6 +252,7 @@ class _ReportScreenState extends State<ReportScreen> {
 
     final kq = await ApiService.previewAI(anh.path);
     if (!mounted || lan != _lanNhanDien) return;
+    _quet.stop();
 
     final trangThai = (kq['status'] ?? 'error').toString();
     final loai = kq['label']?.toString();
@@ -268,115 +281,55 @@ class _ReportScreenState extends State<ReportScreen> {
 
   String _ten(String? loai) => kCategoryNames[loai] ?? 'sự cố';
 
+  // Khung nhắc luật vi phạm, gắn vào các hộp cảnh báo khi gửi
+  Widget _nhacViPham() => KhungThongBao(
+    loai: LoaiThongBao.loi,
+    icon: Icons.gpp_maybe_rounded,
+    tieuDe: 'Bị từ chối $_gioiHanViPham lần sẽ khóa tài khoản',
+    noiDung: _soLanViPham == null
+        ? 'Báo cáo sai bị quản trị viên từ chối sẽ tính 1 lần vi phạm.'
+        : 'Bạn đã bị từ chối $_soLanViPham/$_gioiHanViPham lần.',
+  );
+
   // Hộp cảnh báo chung: trả về true (bấm nút đồng ý), false (bấm nút còn lại), null (bấm ra ngoài)
+  // [PHIÊN 16] Dùng hộp thoại chung kiểu biển báo (widgets/thong_bao_app.dart)
   Future<bool?> _hopCanhBao({
     required String tieuDe,
     required String noiDung,
     required String nutDongY,
     required String nutKhac,
+    IconData? iconNutKhac,
   }) {
-    return showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        icon: const Icon(Icons.warning_amber_rounded, color: AppColors.cam, size: 40),
-        title: Text(tieuDe, textAlign: TextAlign.center),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(noiDung, style: const TextStyle(height: 1.4)),
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppColors.nguyNhat,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(Icons.gpp_maybe, color: AppColors.nguy, size: 20),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Báo cáo bị quản trị viên từ chối $_gioiHanViPham lần, '
-                      'tài khoản sẽ bị khóa.'
-                      '${_soLanViPham != null ? '\nBạn đã bị từ chối $_soLanViPham/$_gioiHanViPham lần.' : ''}',
-                      style: const TextStyle(fontSize: 13, color: AppColors.nguy, height: 1.35),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        actionsAlignment: MainAxisAlignment.spaceBetween,
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(nutKhac)),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.cam,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(nutDongY),
-          ),
-        ],
-      ),
+    return hienHopThoai<bool>(
+      context,
+      loai: LoaiThongBao.canhBao,
+      icon: Icons.warning_amber_rounded,
+      tieuDe: tieuDe,
+      noiDung: noiDung,
+      phanThem: _nhacViPham(),
+      nut: [
+        NutHopThoai(nutKhac, false, chinh: true, icon: iconNutKhac ?? Icons.photo_camera_rounded),
+        NutHopThoai(nutDongY, true),
+      ],
     );
   }
 
   // [PHIÊN 14B] AI không nhận ra sự cố: báo lý do, mời chụp lại; bấm "Vẫn gửi" thì hỏi chắc chắn
   Future<void> _hoiChupLai() async {
-    final chon = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        icon: const Icon(Icons.image_search, color: AppColors.cam, size: 40),
-        title: const Text('AI chưa nhận dạng được sự cố', textAlign: TextAlign.center),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Có thể do:', style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 6),
-              ...(_aiLyDo.isEmpty ? [_aiThongBao] : _aiLyDo).map(
-                (lyDo) => Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('•  '),
-                      Expanded(child: Text(lyDo, style: const TextStyle(height: 1.35))),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Bạn nên chụp lại ảnh rõ, gần sự cố hơn để báo cáo được duyệt nhanh.',
-                style: TextStyle(fontWeight: FontWeight.w500),
-              ),
-            ],
-          ),
-        ),
-        actionsAlignment: MainAxisAlignment.spaceBetween,
-        actions: [
-          // [PHIÊN 14D] Ảnh vết nứt: AI chưa học loại này, chọn luôn loại Nứt đường
-          TextButton.icon(
-            onPressed: () => Navigator.pop(ctx, 'nut'),
-            icon: Icon(kCategoryIcons['crack'], size: 18),
-            label: const Text('Là vết nứt đường'),
-          ),
-          TextButton(onPressed: () => Navigator.pop(ctx, 'gui'), child: const Text('Vẫn gửi')),
-          ElevatedButton.icon(
-            onPressed: () => Navigator.pop(ctx, 'chup'),
-            icon: const Icon(Icons.camera_alt, size: 18),
-            label: const Text('Chụp lại'),
-          ),
-        ],
-      ),
+    final chon = await hienHopThoai<String>(
+      context,
+      loai: LoaiThongBao.canhBao,
+      icon: Icons.image_search_rounded,
+      tieuDe: 'AI chưa nhận ra sự cố trong ảnh',
+      noiDung: 'Chụp lại ảnh rõ và gần sự cố hơn để báo cáo được duyệt nhanh.',
+      tieuDeChiTiet: 'Có thể do',
+      chiTiet: _aiLyDo.isEmpty ? [_aiThongBao] : _aiLyDo,
+      nut: [
+        const NutHopThoai('Chụp lại', 'chup', chinh: true, icon: Icons.photo_camera_rounded),
+        // [PHIÊN 14D] Ảnh vết nứt: AI chưa học loại này, chọn luôn loại Nứt đường
+        NutHopThoai('Là vết nứt đường', 'nut', icon: kCategoryIcons['crack']),
+        const NutHopThoai('Vẫn gửi ảnh này', 'gui'),
+      ],
     );
     if (!mounted) return;
     if (chon == 'chup') _showImageSourceMenu();
@@ -387,11 +340,11 @@ class _ReportScreenState extends State<ReportScreen> {
   // Hỏi chắc chắn khi vẫn gửi ảnh AI không nhận ra. Trả về true nếu người dùng đồng ý
   Future<bool> _xacNhanGuiAnh() async {
     final dongY = await _hopCanhBao(
-      tieuDe: 'Bạn có chắc chắn muốn gửi ảnh này?',
+      tieuDe: 'Bạn chắc chắn gửi ảnh này?',
       noiDung:
-          'AI chưa nhận ra sự cố trong ảnh nên báo cáo sẽ chờ quản trị viên duyệt, bạn cần '
-          'mô tả rõ sự cố. Nếu ảnh gửi sai, báo cáo sẽ bị quản trị viên từ chối và tính 1 lần vi phạm.',
-      nutDongY: 'Vẫn gửi',
+          'AI chưa nhận ra sự cố trong ảnh nên báo cáo sẽ chờ quản trị viên duyệt và bạn cần '
+          'mô tả rõ sự cố. Nếu ảnh gửi sai, báo cáo sẽ bị từ chối.',
+      nutDongY: 'Vẫn gửi ảnh này',
       nutKhac: 'Chụp lại',
     );
     if (!mounted) return false;
@@ -410,11 +363,11 @@ class _ReportScreenState extends State<ReportScreen> {
     final dongY = await _hopCanhBao(
       tieuDe: 'Có thể bạn chọn sai loại sự cố',
       noiDung:
-          'AI nhận dạng ảnh là "${_ten(_aiLoai)}"$tinCay nhưng bạn chọn '
-          '"${_ten(loaiChon)}". Báo cáo sẽ chờ quản trị viên duyệt và bạn cần mô tả rõ sự cố. '
-          'Nếu chọn sai loại, báo cáo sẽ bị quản trị viên từ chối và tính 1 lần vi phạm.',
+          'AI nhận ra ảnh là "${_ten(_aiLoai)}"$tinCay nhưng bạn chọn "${_ten(loaiChon)}". '
+          'Báo cáo sẽ chờ quản trị viên duyệt và bạn cần mô tả rõ sự cố.',
       nutDongY: 'Vẫn chọn ${_ten(loaiChon)}',
       nutKhac: 'Dùng ${_ten(_aiLoai)}',
+      iconNutKhac: kCategoryIcons[_aiLoai] ?? Icons.auto_awesome_rounded,
     );
     if (!mounted) return false;
     if (dongY == true) {
@@ -425,37 +378,93 @@ class _ReportScreenState extends State<ReportScreen> {
     return false;
   }
 
-  // Menu chọn nguồn ảnh
+  // Menu chọn nguồn ảnh: 2 ô lớn cạnh nhau
   void _showImageSourceMenu() {
+    Widget o(IconData icon, String chu, String phu, ImageSource nguon, {bool chinh = false}) =>
+        Expanded(
+          child: NhanNhun(
+            child: Material(
+              color: chinh ? AppColors.nhua : AppColors.nen,
+              borderRadius: BorderRadius.circular(AppTheme.boThe),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(AppTheme.boThe),
+                onTap: () {
+                  Navigator.pop(context);
+                  _pickImage(nguon);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(icon, size: 30, color: chinh ? AppColors.vang : AppColors.nhua),
+                      const SizedBox(height: 14),
+                      Text(
+                        chu,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: chinh ? Colors.white : AppColors.chu,
+                        ),
+                      ),
+                      Text(
+                        phu,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: chinh ? const Color(0xFFB7C2CC) : AppColors.chu2,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
     showModalBottomSheet(
       context: context,
+      showDragHandle: true,
       builder: (_) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.camera_alt),
-              title: const Text('Chụp ảnh'),
-              onTap: () {
-                Navigator.pop(context);
-                _pickImage(ImageSource.camera);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library),
-              title: const Text('Chọn từ thư viện'),
-              onTap: () {
-                Navigator.pop(context);
-                _pickImage(ImageSource.gallery);
-              },
-            ),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Thêm ảnh hiện trường',
+                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.3),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  o(
+                    Icons.photo_camera_rounded,
+                    'Chụp ảnh',
+                    'Mở máy ảnh',
+                    ImageSource.camera,
+                    chinh: true,
+                  ),
+                  const SizedBox(width: 10),
+                  o(
+                    Icons.photo_library_rounded,
+                    'Thư viện',
+                    'Chọn ảnh có sẵn',
+                    ImageSource.gallery,
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
   void _chonLoai(String loai, {bool tuAI = false}) {
+    // [PHIÊN 17] AI đang quét: chưa cho chọn loại. [PHIÊN 18] Chưa có ảnh: cũng chưa cho chọn
+    if (_aiTrangThai == 'dang_xu_ly' || _image == null) return;
     final doiLoai = _selectedCategory != loai;
     setState(() {
       if (doiLoai) _traLoi = null; // loại khác thì câu hỏi khác, phải chọn lại
@@ -475,12 +484,12 @@ class _ReportScreenState extends State<ReportScreen> {
   Future<void> _getLocation() async {
     setState(() {
       _dangLayViTri = true;
-      _message = '';
+      _loiViTri = '';
     });
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
-        _message = 'GPS đang tắt. Bật GPS hoặc chọn vị trí trên bản đồ';
+        _loiViTri = 'GPS đang tắt. Bật GPS hoặc chọn vị trí trên bản đồ';
         return;
       }
       var permission = await Geolocator.checkPermission();
@@ -489,7 +498,7 @@ class _ReportScreenState extends State<ReportScreen> {
       }
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
-        _message = 'Chưa cấp quyền vị trí. Bạn có thể chọn vị trí trên bản đồ';
+        _loiViTri = 'Chưa cấp quyền vị trí. Bạn có thể chọn vị trí trên bản đồ';
         return;
       }
 
@@ -501,7 +510,7 @@ class _ReportScreenState extends State<ReportScreen> {
       // [PHIÊN 7] Gửi vị trí lên server để nhận cảnh báo sự cố nguy hiểm ở gần (không chờ)
       ApiService.updateMyLocation(pos.latitude, pos.longitude);
     } catch (e) {
-      _message = 'Không lấy được GPS. Bạn có thể chọn vị trí trên bản đồ';
+      _loiViTri = 'Không lấy được GPS. Bạn có thể chọn vị trí trên bản đồ';
     } finally {
       // Cập nhật giao diện 1 lần cho mọi trường hợp ở trên
       if (mounted) {
@@ -530,44 +539,60 @@ class _ReportScreenState extends State<ReportScreen> {
       _latitude = ketQua.toaDo.latitude;
       _longitude = ketQua.toaDo.longitude;
       _diaChi = ketQua.diaChi;
-      _message = '';
+      _loiViTri = '';
     });
     _baoTienDo();
   }
 
   // ================= GỬI =================
 
+  // Mô tả đã đủ chưa (chỉ tính khi mô tả bắt buộc)
+  bool get _thieuMoTa => _batBuocMoTa && _descriptionController.text.trim().length < _moTaToiThieu;
+
+  // Bước này đang bị đánh dấu thiếu (sau khi bấm Gửi) và vẫn chưa được bổ sung
+  bool _dangLoi(String buoc) =>
+      _buocLoi == buoc && (buoc == 'submitted' ? _thieuMoTa : !_xong(buoc));
+
   // Kiểm tra từng bước, thiếu bước nào thì báo và cuộn tới bước đó.
   // [PHIÊN 14B] Ảnh AI không nhận ra / chọn khác loại AI: phải mô tả và xác nhận cảnh báo
+  // [PHIÊN 16] Thiếu bước nào: thanh báo nổi + khung bước đó viền cam và rung nhẹ
   Future<bool> _kiemTra() async {
     String? loi;
     String? buoc;
     if (_image == null) {
-      loi = 'Vui lòng thêm ảnh hiện trường';
+      loi = 'Thêm ảnh hiện trường để gửi báo cáo';
       buoc = 'photo';
     } else if (_aiTrangThai == 'dang_xu_ly') {
-      loi = 'AI đang nhận diện ảnh, vui lòng đợi vài giây';
+      loi = 'AI đang nhận diện ảnh, đợi vài giây rồi gửi';
       buoc = 'ai';
     } else if (_selectedCategory == null) {
-      loi = 'Vui lòng chọn loại sự cố';
+      loi = 'Chọn loại sự cố';
       buoc = 'category';
     } else if (_canTraLoi && _traLoi == null) {
-      loi = 'Vui lòng trả lời: ${_cacCauHoi[_selectedCategory]!.hoi}';
+      loi = 'Trả lời câu hỏi: ${_cacCauHoi[_selectedCategory]!.hoi}';
       buoc = 'category';
     } else if (_latitude == null || _longitude == null) {
-      loi = 'Vui lòng chọn vị trí sự cố';
+      loi = 'Chọn vị trí sự cố';
       buoc = 'location';
-    } else if (_batBuocMoTa && _descriptionController.text.trim().length < _moTaToiThieu) {
+    } else if (_thieuMoTa) {
       loi =
-          'Vui lòng mô tả sự cố (ít nhất $_moTaToiThieu ký tự) vì ${_lyDoChoDuyet ?? 'AI chưa xác nhận ảnh'}';
+          'Mô tả sự cố ít nhất $_moTaToiThieu ký tự vì ${_lyDoChoDuyet ?? 'AI chưa xác nhận ảnh'}';
       buoc = 'submitted';
     }
     if (loi != null) {
-      setState(() => _message = loi!);
+      setState(() {
+        _message = '';
+        _buocLoi = buoc;
+        _lanLoi++;
+      });
+      hienThongBaoNhanh(context, loi, tieuDe: 'Còn thiếu thông tin', loai: LoaiThongBao.canhBao);
       _cuonToi(buoc!);
       return false;
     }
-    setState(() => _message = '');
+    setState(() {
+      _message = '';
+      _buocLoi = null;
+    });
 
     // Chưa xác nhận các cảnh báo thì hỏi lại ngay lúc gửi
     // [PHIÊN 14D] Loại AI chưa học (nứt đường) thì AI không nhận ra là bình thường, không hỏi lại
@@ -582,6 +607,7 @@ class _ReportScreenState extends State<ReportScreen> {
 
   // Gửi phản ánh
   Future<void> _submit() async {
+    FocusScope.of(context).unfocus();
     if (!await _kiemTra()) return;
     final tuDuyet = _seTuDuyet; // ghi lại trước khi xóa form
 
@@ -608,6 +634,7 @@ class _ReportScreenState extends State<ReportScreen> {
       setState(() {
         _loading = false;
         _message = '';
+        _buocLoi = null;
         _image = null;
         _traLoi = null;
         _selectedCategory = null;
@@ -623,28 +650,29 @@ class _ReportScreenState extends State<ReportScreen> {
         _maPhien = _taoMaPhien();
         _daBaoLanCuoi = '';
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            tuDuyet
-                ? '✅ Hoàn thành 100%: đã gửi! AI nhận diện đúng nên sẽ tự duyệt báo cáo trong giây lát'
-                : '✅ Hoàn thành 100%: đã gửi! Báo cáo đang chờ quản trị viên duyệt',
-          ),
-        ),
+      // [PHIÊN 16] Hộp báo thành công có dấu tích tự vẽ, đóng hộp thì sang tab Lịch sử
+      await hienThanhCong(
+        context,
+        tieuDe: 'Đã gửi báo cáo',
+        noiDung: tuDuyet
+            ? 'AI nhận ra đúng sự cố nên báo cáo sẽ được duyệt trong giây lát.'
+            : 'Báo cáo đang chờ quản trị viên duyệt. Kết quả sẽ có trong mục Thông báo.',
       );
       widget.onDaGui?.call();
       return;
     }
     setState(() {
       _loading = false;
-      _message = '❌ ${result['message']}';
+      _message = '${result['message']}';
     });
+    hienThongBaoNhanh(context, _message, tieuDe: 'Chưa gửi được', loai: LoaiThongBao.loi);
   }
 
   // ================= GIAO DIỆN =================
 
   // [PHIÊN 14B] Thanh tiến độ ghim trên cùng: % hoàn thành + 5 bước (bấm để cuộn tới)
   // [PHIÊN 15] Thanh tiến độ vẽ như một đoạn đường: phần đã đi là mặt nhựa có vạch vàng
+  // [PHIÊN 16] Thêm "xe" chạy theo đầu đoạn đường đã đi, % đếm lên, dấu tích bật ra khi xong bước
   Widget _thanhTienDo() {
     final pt = _phanTram;
     final tiepTheo = _buocTiepTheo;
@@ -654,67 +682,126 @@ class _ReportScreenState extends State<ReportScreen> {
         color: Colors.white,
         border: Border(bottom: BorderSide(color: AppColors.vien)),
       ),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
-                '$pt%',
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 22,
-                  letterSpacing: -0.5,
-                  color: pt == 100 ? AppColors.tot : AppColors.chu,
+              TweenAnimationBuilder<double>(
+                tween: Tween(end: pt.toDouble()),
+                duration: Nhip.cham,
+                curve: Nhip.ra,
+                builder: (_, v, _) => Text(
+                  '${v.round()}%',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 24,
+                    letterSpacing: -0.6,
+                    height: 1.1,
+                    color: pt == 100 ? AppColors.tot : AppColors.chu,
+                  ),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: 3),
-                  child: Text(
-                    tiepTheo == null
-                        ? 'Đã đủ thông tin'
-                        : tiepTheo.$1 == 'submitted'
-                        ? 'Bấm "Gửi phản ánh" để hoàn tất'
-                        : 'Tiếp theo: ${tiepTheo.$3}',
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13, color: AppColors.chu2),
+                  child: AnimatedSwitcher(
+                    duration: Nhip.vua,
+                    transitionBuilder: (c, a) => FadeTransition(
+                      opacity: a,
+                      child: SlideTransition(
+                        position: Tween(begin: const Offset(0, 0.4), end: Offset.zero).animate(a),
+                        child: c,
+                      ),
+                    ),
+                    child: Text(
+                      tiepTheo == null
+                          ? 'Đã đủ thông tin'
+                          : tiepTheo.$1 == 'submitted'
+                          ? 'Bấm "Gửi phản ánh" để hoàn tất'
+                          : 'Tiếp theo: ${tiepTheo.$3}',
+                      key: ValueKey(tiepTheo?.$1),
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13, color: AppColors.chu2),
+                    ),
                   ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 8),
-          // Đoạn đường chạy mượt từ % cũ tới % mới
-          TweenAnimationBuilder<double>(
-            tween: Tween(end: pt / 100),
-            duration: const Duration(milliseconds: 450),
-            curve: Curves.easeOut,
-            builder: (_, v, _) => Container(
-              height: 12,
-              decoration: BoxDecoration(
-                color: const Color(0xFFD9E0E6),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              alignment: Alignment.centerLeft,
-              child: FractionallySizedBox(
-                widthFactor: v.clamp(0.0, 1.0),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: AppColors.nhua,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  alignment: Alignment.center,
-                  child: const SizedBox(height: 2.5, child: VachKeDuong(day: 2.5, dai: 9, cach: 6)),
-                ),
+          // Đoạn đường chạy mượt từ % cũ tới % mới, đầu đoạn có "xe" chạy theo
+          SizedBox(
+            height: 24,
+            child: LayoutBuilder(
+              builder: (_, kt) => TweenAnimationBuilder<double>(
+                tween: Tween(end: pt / 100),
+                duration: Nhip.cham,
+                curve: Nhip.ra,
+                builder: (_, v, _) {
+                  final rong = kt.maxWidth;
+                  final dau = (rong * v).clamp(0.0, rong);
+                  return Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.centerLeft,
+                    children: [
+                      Container(
+                        height: 12,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFDDE3E9),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                      Container(
+                        width: dau,
+                        height: 12,
+                        decoration: BoxDecoration(
+                          color: AppColors.nhua,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        padding: const EdgeInsets.only(left: 4, right: 14),
+                        alignment: Alignment.center,
+                        child: dau < 30
+                            ? null
+                            : const SizedBox(
+                                height: 2.5,
+                                child: VachKeDuong(day: 2.5, dai: 9, cach: 6),
+                              ),
+                      ),
+                      Positioned(
+                        left: (dau - 12).clamp(0.0, rong - 24),
+                        child: Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: pt == 100 ? AppColors.tot : AppColors.vang,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 2.5),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x33000000),
+                                blurRadius: 6,
+                                offset: Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Icon(
+                            pt == 100 ? Icons.check_rounded : Icons.navigation_rounded,
+                            size: 13,
+                            color: pt == 100 ? Colors.white : AppColors.nhua,
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Row(
             children: _cacBuoc.map((b) {
               final xong = _xong(b.$1);
@@ -732,15 +819,29 @@ class _ReportScreenState extends State<ReportScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Column(
                       children: [
-                        Icon(xong ? Icons.check_circle_rounded : b.$4, size: 19, color: mauBuoc),
+                        AnimatedSwitcher(
+                          duration: Nhip.vua,
+                          transitionBuilder: (c, a) => ScaleTransition(
+                            scale: CurvedAnimation(parent: a, curve: Nhip.nay),
+                            child: c,
+                          ),
+                          child: Icon(
+                            xong ? Icons.check_circle_rounded : b.$4,
+                            key: ValueKey(xong),
+                            size: 19,
+                            color: mauBuoc,
+                          ),
+                        ),
                         const SizedBox(height: 2),
-                        Text(
-                          b.$2,
+                        AnimatedDefaultTextStyle(
+                          duration: Nhip.vua,
                           style: TextStyle(
+                            fontFamily: AppTheme.font,
                             fontSize: 11.5,
                             color: mauBuoc,
                             fontWeight: dangLam || xong ? FontWeight.w700 : FontWeight.w500,
                           ),
+                          child: Text(b.$2),
                         ),
                       ],
                     ),
@@ -755,117 +856,340 @@ class _ReportScreenState extends State<ReportScreen> {
   }
 
   // Khung cho 1 bước: số thứ tự, tên, dấu tích khi xong
+  // [PHIÊN 16] Bước cần làm tiếp: viền xanh; bước còn thiếu khi bấm Gửi: viền cam + rung nhẹ
   Widget _khungBuoc(int so, String maBuoc, Widget noiDung, {Widget? phai}) {
     final b = _cacBuoc[so - 1];
     final xong = _xong(maBuoc);
+    final loi = _dangLoi(maBuoc);
+    final dangLam = !xong && _buocTiepTheo?.$1 == maBuoc;
+    final mauVien = loi
+        ? AppColors.cam
+        : dangLam
+        ? AppColors.xanh.withValues(alpha: 0.55)
+        : AppColors.vien;
+
+    Widget the = AnimatedContainer(
+      duration: Nhip.vua,
+      curve: Nhip.ra,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppTheme.boThe + 2),
+        border: Border.all(color: mauVien, width: loi || dangLam ? 1.8 : 1),
+        boxShadow: dangLam
+            ? [
+                BoxShadow(
+                  color: AppColors.xanh.withValues(alpha: 0.08),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
+                ),
+              ]
+            : const [],
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              // Số bước trong ô bo góc; xong thì thành dấu tích xanh (bật ra)
+              AnimatedContainer(
+                duration: Nhip.vua,
+                width: 30,
+                height: 30,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: xong
+                      ? AppColors.xanh
+                      : loi
+                      ? AppColors.cam
+                      : dangLam
+                      ? AppColors.nhua
+                      : AppColors.nen,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: AnimatedSwitcher(
+                  duration: Nhip.vua,
+                  transitionBuilder: (c, a) => ScaleTransition(
+                    scale: CurvedAnimation(parent: a, curve: Nhip.nay),
+                    child: c,
+                  ),
+                  child: xong
+                      ? const Icon(
+                          Icons.check_rounded,
+                          key: ValueKey('xong'),
+                          size: 18,
+                          color: Colors.white,
+                        )
+                      : Text(
+                          '$so',
+                          key: const ValueKey('so'),
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: loi || dangLam ? Colors.white : AppColors.chu2,
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Text(
+                  b.$3,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16.5,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+              ),
+              ?phai,
+            ],
+          ),
+          const SizedBox(height: 14),
+          AnimatedSize(
+            duration: Nhip.vua,
+            curve: Nhip.ra,
+            alignment: Alignment.topCenter,
+            child: noiDung,
+          ),
+        ],
+      ),
+    );
+
+    // Rung ngang 3 nhịp, nhỏ dần (mỗi lần bấm Gửi mà bước này còn thiếu)
+    if (loi && !giamChuyenDong(context)) {
+      the = TweenAnimationBuilder<double>(
+        key: ValueKey('rung_$_lanLoi'),
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 520),
+        builder: (_, v, c) =>
+            Transform.translate(offset: Offset(sin(v * pi * 6) * 9 * (1 - v), 0), child: c),
+        child: the,
+      );
+    }
+
     return Padding(
       key: _viTriBuoc[maBuoc],
       padding: const EdgeInsets.only(bottom: 12),
-      child: Card(
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  // Số bước trong ô bo góc; xong thì thành dấu tích xanh
-                  Container(
-                    width: 28,
-                    height: 28,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: xong ? AppColors.xanh : AppColors.nen,
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: xong
-                        ? const Icon(Icons.check_rounded, size: 17, color: Colors.white)
-                        : Text(
-                            '$so',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.chu2,
-                            ),
-                          ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      b.$3,
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-                    ),
-                  ),
-                  ?phai,
-                ],
-              ),
-              const SizedBox(height: 12),
-              noiDung,
-            ],
-          ),
-        ),
-      ),
+      child: XuatHien.thuTu(so - 1, child: the),
     );
   }
 
+  // Nút có biểu tượng: nền nhựa đường, biểu tượng vàng (hành động chính trong bước)
+  Widget _nutChinh(IconData icon, String chu, VoidCallback? onPressed) => NhanNhun(
+    child: ElevatedButton.icon(
+      onPressed: onPressed,
+      style: ElevatedButton.styleFrom(
+        backgroundColor: AppColors.nhua,
+        foregroundColor: Colors.white,
+        iconColor: AppColors.vang,
+        minimumSize: const Size.fromHeight(48),
+      ),
+      icon: Icon(icon, size: 19),
+      label: Text(chu),
+    ),
+  );
+
+  Widget _nutPhu(IconData icon, String chu, VoidCallback? onPressed) => NhanNhun(
+    child: OutlinedButton.icon(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+      icon: Icon(icon, size: 19),
+      label: Text(chu),
+    ),
+  );
+
   // Bước 1: ảnh
+  // [PHIÊN 16] Chưa có ảnh: ô nét đứt mời chụp. Có ảnh: ảnh lớn + vạch quét khi AI đang xem
   Widget _buocAnh() {
+    final dangQuet = _aiTrangThai == 'dang_xu_ly';
     return _khungBuoc(
       1,
       'photo',
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_image != null)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppTheme.boO),
-              child: Image.file(_image!, height: 200, fit: BoxFit.cover),
-            )
-          else
-            // Bấm vào ô trống cũng mở chụp ảnh
-            InkWell(
-              borderRadius: BorderRadius.circular(AppTheme.boO),
-              onTap: () => _pickImage(ImageSource.camera),
-              child: Container(
-                height: 132,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.nen,
-                  borderRadius: BorderRadius.circular(AppTheme.boO),
-                ),
-                child: const Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    OBieuTuong(Icons.add_a_photo_rounded, AppColors.nhua, size: 48),
-                    SizedBox(height: 10),
-                    Text(
-                      'Chụp rõ sự cố, đủ sáng, gần vừa đủ',
-                      style: TextStyle(color: AppColors.chu2, fontWeight: FontWeight.w500),
-                    ),
-                  ],
-                ),
-              ),
+          AnimatedSwitcher(
+            duration: Nhip.vua,
+            switchInCurve: Nhip.ra,
+            transitionBuilder: (c, a) => FadeTransition(
+              opacity: a,
+              child: ScaleTransition(scale: Tween(begin: 0.96, end: 1.0).animate(a), child: c),
             ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () => _pickImage(ImageSource.camera),
-                  icon: const Icon(Icons.camera_alt, size: 18),
-                  label: Text(_image == null ? 'Chụp ảnh' : 'Chụp lại'),
+            child: _image != null
+                ? ClipRRect(
+                    key: ValueKey(_image!.path),
+                    borderRadius: BorderRadius.circular(AppTheme.boThe),
+                    child: SizedBox(
+                      height: 220,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Image.file(_image!, fit: BoxFit.cover),
+                          if (dangQuet) ...[
+                            Container(color: AppColors.nhua.withValues(alpha: 0.25)),
+                            AnimatedBuilder(
+                              animation: _quet,
+                              builder: (_, _) => Align(
+                                alignment: Alignment(
+                                  0,
+                                  -1 + 2 * Curves.easeInOut.transform(_quet.value),
+                                ),
+                                child: Container(
+                                  height: 3,
+                                  margin: const EdgeInsets.symmetric(horizontal: 6),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.vang,
+                                    borderRadius: BorderRadius.circular(2),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: AppColors.vang.withValues(alpha: 0.7),
+                                        blurRadius: 14,
+                                        spreadRadius: 2,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                          // Nhãn trạng thái AI ở góc dưới ảnh
+                          Positioned(
+                            left: 10,
+                            bottom: 10,
+                            child: AnimatedSwitcher(duration: Nhip.vua, child: _nhanTrenAnh()),
+                          ),
+                          // Nút đổi ảnh ở góc trên
+                          Positioned(
+                            right: 8,
+                            top: 8,
+                            child: Material(
+                              color: Colors.white,
+                              shape: const StadiumBorder(),
+                              child: InkWell(
+                                customBorder: const StadiumBorder(),
+                                onTap: _showImageSourceMenu,
+                                child: const Padding(
+                                  padding: EdgeInsets.fromLTRB(10, 7, 12, 7),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.cached_rounded, size: 17, color: AppColors.nhua),
+                                      SizedBox(width: 5),
+                                      Text(
+                                        'Đổi ảnh',
+                                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : NhanNhun(
+                    key: const ValueKey('chua_co_anh'),
+                    child: Material(
+                      color: AppColors.nen,
+                      borderRadius: BorderRadius.circular(AppTheme.boThe),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(AppTheme.boThe),
+                        onTap: _showImageSourceMenu,
+                        child: VienNetDut(
+                          bo: AppTheme.boThe,
+                          mau: AppColors.chu3,
+                          child: SizedBox(
+                            height: 170,
+                            width: double.infinity,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Container(
+                                  width: 58,
+                                  height: 58,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.nhua,
+                                    borderRadius: BorderRadius.circular(19),
+                                  ),
+                                  child: const Icon(
+                                    Icons.add_a_photo_rounded,
+                                    color: AppColors.vang,
+                                    size: 28,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                const Text(
+                                  'Chạm để thêm ảnh',
+                                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5),
+                                ),
+                                const SizedBox(height: 2),
+                                const Text(
+                                  'Chụp rõ sự cố, đủ sáng, gần vừa đủ',
+                                  style: TextStyle(color: AppColors.chu2, fontSize: 13),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+          if (_image == null) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _nutChinh(
+                    Icons.photo_camera_rounded,
+                    'Chụp ảnh',
+                    () => _pickImage(ImageSource.camera),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _pickImage(ImageSource.gallery),
-                  icon: const Icon(Icons.photo_library, size: 18),
-                  label: const Text('Thư viện'),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _nutPhu(
+                    Icons.photo_library_rounded,
+                    'Thư viện',
+                    () => _pickImage(ImageSource.gallery),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // Nhãn nhỏ góc dưới ảnh: AI đang xem / đã nhận ra / chưa nhận ra
+  Widget _nhanTrenAnh() {
+    final (String chu, IconData icon, Color mau) = switch (_aiTrangThai) {
+      'dang_xu_ly' => ('AI đang xem ảnh...', Icons.auto_awesome_rounded, AppColors.nhua),
+      'detected' => ('AI nhận ra: ${_ten(_aiLoai)}', Icons.auto_awesome_rounded, AppColors.ngoc),
+      'no_detection' => ('AI chưa nhận ra sự cố', Icons.help_outline_rounded, AppColors.cam),
+      _ => ('', Icons.circle, AppColors.nhua),
+    };
+    if (chu.isEmpty) return const SizedBox.shrink(key: ValueKey('trong'));
+    return Container(
+      key: ValueKey(chu),
+      padding: const EdgeInsets.fromLTRB(9, 6, 12, 6),
+      decoration: BoxDecoration(color: mau, borderRadius: BorderRadius.circular(20)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: AppColors.vang),
+          const SizedBox(width: 6),
+          Text(
+            chu,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+              fontSize: 12.5,
+            ),
           ),
         ],
       ),
@@ -874,213 +1198,492 @@ class _ReportScreenState extends State<ReportScreen> {
 
   // Bước 2: AI nhận diện ảnh
   Widget _buocAI() {
-    Widget hop(Color mau, IconData icon, String chu, {List<Widget> them = const []}) => Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: mau.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(AppTheme.boO),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, size: 20, color: mau),
-              const SizedBox(width: 8),
-              Expanded(child: Text(chu, style: const TextStyle(fontSize: 13))),
-            ],
-          ),
-          ...them,
-        ],
-      ),
-    );
-
     final Widget noiDung = switch (_aiTrangThai) {
-      null => const Text(
-        'Thêm ảnh để AI tự nhận diện loại sự cố',
-        style: TextStyle(color: AppColors.chu3),
+      null => const Row(
+        children: [
+          OBieuTuong(Icons.auto_awesome_rounded, AppColors.chu3, size: 36),
+          SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Thêm ảnh để AI tự nhận diện loại sự cố',
+              style: TextStyle(color: AppColors.chu2),
+            ),
+          ),
+        ],
       ),
       'dang_xu_ly' => const Row(
         children: [
-          SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+          VongLan(
+            mau: AppColors.ngoc,
+            size: 40,
+            child: Icon(Icons.auto_awesome_rounded, color: AppColors.ngoc, size: 20),
+          ),
           SizedBox(width: 10),
-          Text('AI đang nhận diện ảnh...'),
+          Expanded(
+            child: Text(
+              'AI đang nhận diện ảnh, chỉ mất vài giây',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
         ],
       ),
-      'detected' => hop(
-        AppColors.tot,
-        Icons.auto_awesome,
-        _aiThongBao,
-        them: [
+      'detected' => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          KhungThongBao(
+            loai: LoaiThongBao.ai,
+            tieuDe: 'AI nhận ra ${_ten(_aiLoai).toLowerCase()}',
+            noiDungRieng: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (_aiThongBao.isNotEmpty) Text(_aiThongBao),
+                if (_aiTinCay != null) ...[const SizedBox(height: 8), _thanhTinCay(_aiTinCay!)],
+                if (_loaiTuAI && _selectedCategory == _aiLoai) ...[
+                  const SizedBox(height: 6),
+                  const Text('Đã điền sẵn loại sự cố ở bước 3, bạn đổi được nếu chưa đúng.'),
+                ],
+              ],
+            ),
+          ),
           if (_aiLoai != null && _selectedCategory != null && _selectedCategory != _aiLoai) ...[
-            const SizedBox(height: 6),
-            Text(
-              'Bạn đang chọn "${_ten(_selectedCategory)}" nhưng AI thấy "${_ten(_aiLoai)}". '
-              '${_daXacNhanLoai == _selectedCategory ? 'Bạn đã xác nhận giữ loại này: nếu sai, '
-                        'báo cáo bị từ chối sẽ tính 1 lần vi phạm.' : 'Có thể bạn chọn sai loại.'}',
-              style: const TextStyle(fontSize: 12, color: AppColors.cam),
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: () => _chonLoai(_aiLoai!, tuAI: true),
-                child: Text('Dùng loại AI gợi ý: ${_ten(_aiLoai)}'),
-              ),
-            ),
-          ] else if (_loaiTuAI)
-            const Padding(
-              padding: EdgeInsets.only(top: 4),
-              child: Text(
-                'AI đã điền sẵn loại sự cố, bạn có thể đổi ở bước 3 nếu chưa đúng',
-                style: TextStyle(fontSize: 12, color: AppColors.chu2),
-              ),
-            ),
-        ],
-      ),
-      'no_detection' => hop(
-        AppColors.cam,
-        Icons.image_search,
-        _aiThongBao,
-        them: [
-          // [PHIÊN 14B] Lý do vì sao AI không nhận ra
-          ..._aiLyDo.map(
-            (lyDo) => Padding(
-              padding: const EdgeInsets.only(top: 4, left: 28),
-              child: Text('• $lyDo', style: const TextStyle(fontSize: 12, color: AppColors.chu)),
-            ),
-          ),
-          if (!_loaiAIHoTro)
-            // [PHIÊN 14D] Chọn nứt đường: AI chưa học loại này nên không nhận ra là bình thường
-            Padding(
-              padding: const EdgeInsets.only(top: 6, left: 28),
-              child: Text(
-                'Bạn chọn "${_ten(_selectedCategory)}": AI chưa được huấn luyện nhận diện loại này, '
-                'báo cáo sẽ chờ quản trị viên duyệt. Hãy mô tả rõ vết nứt ở bước 5.',
-                style: const TextStyle(fontSize: 12, color: AppColors.chu2),
-              ),
-            )
-          else if (_daXacNhanAnh)
-            const Padding(
-              padding: EdgeInsets.only(top: 6, left: 28),
-              child: Text(
-                'Bạn đã xác nhận vẫn gửi ảnh này: nếu sai, báo cáo bị từ chối sẽ tính 1 lần vi phạm.',
-                style: TextStyle(fontSize: 12, color: AppColors.cam),
-              ),
-            ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            children: [
-              ElevatedButton.icon(
-                onPressed: _showImageSourceMenu,
-                icon: const Icon(Icons.camera_alt, size: 18),
-                label: const Text('Chụp lại'),
-              ),
-              if (_selectedCategory == null)
+            const SizedBox(height: 10),
+            KhungThongBao(
+              loai: LoaiThongBao.canhBao,
+              tieuDe: 'Bạn chọn khác loại AI nhận ra',
+              noiDung:
+                  'Bạn chọn "${_ten(_selectedCategory)}" nhưng AI thấy "${_ten(_aiLoai)}". '
+                  '${_daXacNhanLoai == _selectedCategory ? 'Bạn đã xác nhận giữ loại này.' : 'Có thể bạn chọn sai loại.'}',
+              hanhDong: [
                 TextButton.icon(
-                  onPressed: () => _chonLoai('crack'),
-                  icon: Icon(kCategoryIcons['crack'], size: 18),
-                  label: const Text('Là vết nứt đường'),
+                  onPressed: () => _chonLoai(_aiLoai!, tuAI: true),
+                  icon: Icon(kCategoryIcons[_aiLoai] ?? Icons.auto_awesome_rounded, size: 18),
+                  label: Text('Dùng ${_ten(_aiLoai)}'),
                 ),
-              if (!_daXacNhanAnh && _loaiAIHoTro)
-                TextButton(onPressed: _xacNhanGuiAnh, child: const Text('Vẫn gửi')),
-            ],
-          ),
+              ],
+            ),
+          ],
         ],
       ),
-      _ => hop(AppColors.chu2, Icons.info_outline, _aiThongBao),
+      'no_detection' => KhungThongBao(
+        loai: LoaiThongBao.canhBao,
+        icon: Icons.image_search_rounded,
+        tieuDe: _loaiAIHoTro
+            ? 'AI chưa nhận ra sự cố'
+            : 'AI chưa học loại "${_ten(_selectedCategory)}"',
+        noiDungRieng: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (!_loaiAIHoTro)
+              // [PHIÊN 14D] Chọn nứt đường: AI chưa học loại này nên không nhận ra là bình thường
+              const Text('Báo cáo sẽ chờ quản trị viên duyệt. Hãy mô tả rõ vết nứt ở bước 5.')
+            else ...[
+              if (_aiThongBao.isNotEmpty) Text(_aiThongBao),
+              // [PHIÊN 14B] Lý do vì sao AI không nhận ra
+              ..._aiLyDo.map(
+                (lyDo) => Padding(
+                  padding: const EdgeInsets.only(top: 5),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.only(top: 7, right: 8),
+                        child: SizedBox(
+                          width: 5,
+                          height: 5,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(color: AppColors.cam, shape: BoxShape.circle),
+                          ),
+                        ),
+                      ),
+                      Expanded(child: Text(lyDo)),
+                    ],
+                  ),
+                ),
+              ),
+              if (_daXacNhanAnh)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Bạn đã xác nhận vẫn gửi ảnh này.',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+            ],
+          ],
+        ),
+        hanhDong: [
+          if (_loaiAIHoTro)
+            FilledButton.icon(
+              onPressed: _showImageSourceMenu,
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.cam,
+                minimumSize: const Size(0, 40),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
+              icon: const Icon(Icons.photo_camera_rounded, size: 18),
+              label: const Text('Chụp lại'),
+            ),
+          if (_selectedCategory == null)
+            TextButton.icon(
+              onPressed: () => _chonLoai('crack'),
+              icon: Icon(kCategoryIcons['crack'], size: 18),
+              label: const Text('Là vết nứt'),
+            ),
+          if (!_daXacNhanAnh && _loaiAIHoTro)
+            TextButton(onPressed: _xacNhanGuiAnh, child: const Text('Vẫn gửi')),
+        ],
+      ),
+      _ => KhungThongBao(
+        loai: LoaiThongBao.thongTin,
+        tieuDe: 'AI đang bận',
+        noiDung: _aiThongBao.isEmpty ? 'Bạn vẫn gửi báo cáo bình thường.' : _aiThongBao,
+      ),
     };
 
-    return _khungBuoc(2, 'ai', noiDung);
+    return _khungBuoc(
+      2,
+      'ai',
+      AnimatedSwitcher(
+        duration: Nhip.vua,
+        child: KeyedSubtree(key: ValueKey('ai_$_aiTrangThai'), child: noiDung),
+      ),
+    );
+  }
+
+  // Thanh độ tin cậy của AI: chạy từ 0 tới giá trị thật
+  Widget _thanhTinCay(double tinCay) => Row(
+    children: [
+      Expanded(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: tinCay.clamp(0.0, 1.0)),
+            duration: const Duration(milliseconds: 900),
+            curve: Nhip.ra,
+            builder: (_, v, _) => LinearProgressIndicator(
+              value: v,
+              minHeight: 7,
+              color: AppColors.ngoc,
+              backgroundColor: AppColors.ngoc.withValues(alpha: 0.15),
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(width: 10),
+      SoChay(
+        tinCay * 100,
+        dinhDang: (v) => 'Tin cậy ${v.round()}%',
+        kieu: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+      ),
+    ],
+  );
+
+  // Ô chọn loại sự cố (lưới 2 cột)
+  Widget _oLoai(String ma, String ten, double rong) {
+    final chon = _selectedCategory == ma;
+    final aiGoiY = _aiLoai == ma;
+    return NhanNhun(
+      child: GestureDetector(
+        onTap: () => _chonLoai(ma),
+        child: AnimatedContainer(
+          duration: Nhip.vua,
+          curve: Nhip.ra,
+          width: rong,
+          height: 66,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: chon ? AppColors.xanhNhat : Colors.white,
+            borderRadius: BorderRadius.circular(AppTheme.boO + 2),
+            border: Border.all(
+              color: chon ? AppColors.xanh : AppColors.vien,
+              width: chon ? 2 : 1.2,
+            ),
+          ),
+          child: Row(
+            children: [
+              AnimatedContainer(
+                duration: Nhip.vua,
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: chon ? AppColors.xanh : AppColors.nen,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  kCategoryIcons[ma] ?? Icons.report,
+                  size: 21,
+                  color: chon ? Colors.white : AppColors.nhua,
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      ten,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                        color: chon ? AppColors.xanhDam : AppColors.chu,
+                      ),
+                    ),
+                    if (aiGoiY)
+                      const Text(
+                        'AI gợi ý',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.ngoc,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              AnimatedScale(
+                scale: chon ? 1 : 0,
+                duration: Nhip.vua,
+                curve: Nhip.nay,
+                child: const Icon(Icons.check_circle_rounded, size: 20, color: AppColors.xanh),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Lựa chọn trả lời câu hỏi mức độ (viên thuốc có dấu tích khi chọn)
+  Widget _oTraLoi(String ma, String chu) {
+    final chon = _traLoi == ma;
+    return NhanNhun(
+      child: GestureDetector(
+        onTap: () {
+          setState(() => _traLoi = ma);
+          _baoTienDo();
+        },
+        child: AnimatedContainer(
+          duration: Nhip.vua,
+          curve: Nhip.ra,
+          padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+          decoration: BoxDecoration(
+            color: chon ? AppColors.nhua : Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: chon ? AppColors.nhua : AppColors.vien, width: 1.2),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedSwitcher(
+                duration: Nhip.nhanh,
+                child: Icon(
+                  chon ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                  key: ValueKey(chon),
+                  size: 18,
+                  color: chon ? AppColors.vang : AppColors.chu3,
+                ),
+              ),
+              const SizedBox(width: 7),
+              Text(
+                chu,
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
+                  color: chon ? Colors.white : AppColors.chu,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   // Bước 3: loại sự cố + câu hỏi mức độ
+  // [PHIÊN 16] Lưới 4 ô bấm 1 chạm thay cho ô thả xuống; loại AI gợi ý có nhãn riêng
+  // [PHIÊN 18] Thanh báo vì sao bước 3 đang khóa
+  Widget _thanhKhoa({
+    required Key key,
+    required Color nen,
+    required Color vien,
+    required Color mauChu,
+    required Widget bieuTuong,
+    required String chu,
+    Widget? nut,
+  }) => Container(
+    key: key,
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
+    decoration: BoxDecoration(
+      color: nen,
+      borderRadius: BorderRadius.circular(AppTheme.boO),
+      border: Border.all(color: vien, width: 1.5),
+    ),
+    child: Row(
+      children: [
+        bieuTuong,
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            chu,
+            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: mauChu),
+          ),
+        ),
+        ?nut,
+      ],
+    ),
+  );
+
+  // [PHIÊN 17] Trong lúc AI đang quét ảnh thì khóa bước này: chờ AI xong mới chọn loại,
+  // tránh người dùng chọn trước rồi bị AI ghi đè hoặc chọn lệch loại AI nhận ra
   Widget _buocLoai() {
     final cauHoi = _selectedCategory == null ? null : _cacCauHoi[_selectedCategory];
+    final dangQuet = _aiTrangThai == 'dang_xu_ly';
+    final chuaCoAnh = _image == null; // [PHIÊN 18] phải có ảnh mới cho chọn loại
+    final khoa = chuaCoAnh || dangQuet;
+
+    final noiDung = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        LayoutBuilder(
+          builder: (_, kt) {
+            final rong = (kt.maxWidth - 10) / 2;
+            return Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: kCategoryNames.entries.map((e) => _oLoai(e.key, e.value, rong)).toList(),
+            );
+          },
+        ),
+        // [PHIÊN 11] Mô tả ngắn loại đang chọn để biết loại đó gồm những gì
+        AnimatedSwitcher(
+          duration: Nhip.vua,
+          child: _selectedCategory == null
+              ? const SizedBox(width: double.infinity, key: ValueKey('khong'))
+              : Padding(
+                  key: ValueKey('mo_ta_$_selectedCategory'),
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    kMoTaLoai[_selectedCategory] ?? '',
+                    style: const TextStyle(fontSize: 13.5, color: AppColors.chu2, height: 1.45),
+                  ),
+                ),
+        ),
+        // [PHIÊN 4] Câu hỏi theo loại: bấm chọn 1 trong các lựa chọn
+        if (cauHoi != null) ...[
+          const SizedBox(height: 16),
+          Text(cauHoi.hoi, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: cauHoi.luaChon.entries.map((e) => _oTraLoi(e.key, e.value)).toList(),
+          ),
+        ],
+      ],
+    );
 
     return _khungBuoc(
       3,
       'category',
       Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // [PHIÊN 11] DropdownMenu luôn mở danh sách BÊN DƯỚI ô chọn
-          // [PHIÊN 14B] key theo loại đang chọn: AI điền loại thì ô chọn hiện đúng loại mới
-          DropdownMenu<String>(
-            key: ValueKey('loai_$_selectedCategory'),
-            initialSelection: _selectedCategory,
-            hintText: 'Chọn loại sự cố',
-            expandedInsets: EdgeInsets.zero, // rộng hết chiều ngang
-            requestFocusOnTap: false, // bấm là mở danh sách, không bật bàn phím
-            leadingIcon: Icon(
-              kCategoryIcons[_selectedCategory] ?? Icons.category,
-              color: AppColors.chu2,
-            ),
-            dropdownMenuEntries: kCategoryNames.entries
-                .map(
-                  (e) => DropdownMenuEntry<String>(
-                    value: e.key,
-                    label: e.value,
-                    leadingIcon: Icon(kCategoryIcons[e.key] ?? Icons.report, color: AppColors.chu2),
+          // Thanh báo khóa: hiện / ẩn mượt (chưa có ảnh / AI đang xem ảnh)
+          AnimatedSize(
+            duration: Nhip.vua,
+            curve: Nhip.ra,
+            child: !khoa
+                ? const SizedBox(width: double.infinity)
+                : AnimatedSwitcher(
+                    duration: Nhip.vua,
+                    child: chuaCoAnh
+                        ? _thanhKhoa(
+                            key: const ValueKey('khoa_anh'),
+                            nen: AppColors.nen,
+                            vien: AppColors.vien,
+                            mauChu: AppColors.chu,
+                            bieuTuong: Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: AppColors.nhua,
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                              child: const Icon(
+                                Icons.add_a_photo_rounded,
+                                size: 17,
+                                color: AppColors.vang,
+                              ),
+                            ),
+                            chu: 'Thêm ảnh hiện trường trước, rồi chọn loại sự cố',
+                            nut: TextButton(
+                              onPressed: _showImageSourceMenu,
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                              ),
+                              child: const Text('Thêm ảnh'),
+                            ),
+                          )
+                        : _thanhKhoa(
+                            key: const ValueKey('khoa_ai'),
+                            nen: AppColors.ngocNhat,
+                            vien: AppColors.ngoc.withValues(alpha: 0.4),
+                            mauChu: const Color(0xFF0A5F57),
+                            bieuTuong: const VongLan(
+                              mau: AppColors.ngoc,
+                              size: 34,
+                              child: Icon(
+                                Icons.lock_clock_rounded,
+                                size: 17,
+                                color: AppColors.ngoc,
+                              ),
+                            ),
+                            chu: 'AI đang xem ảnh, chọn loại sau khi AI xong nhé',
+                          ),
                   ),
-                )
-                .toList(),
-            onSelected: (v) {
-              if (v != null) _chonLoai(v);
-            },
           ),
-          if (_selectedCategory != null) ...[
-            const SizedBox(height: 8),
-            // [PHIÊN 11] Mô tả ngắn loại đang chọn để biết loại đó gồm những gì
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.xanhNhat,
-                borderRadius: BorderRadius.circular(AppTheme.boO),
+          Stack(
+            children: [
+              AnimatedOpacity(
+                duration: Nhip.vua,
+                opacity: khoa ? 0.4 : 1,
+                child: AbsorbPointer(absorbing: khoa, child: noiDung),
               ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(Icons.info_outline, size: 18, color: AppColors.xanh),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      kMoTaLoai[_selectedCategory] ?? '',
-                      style: const TextStyle(fontSize: 13, color: AppColors.xanhDam, height: 1.4),
-                    ),
+              // Bấm vào vùng đang khóa: chưa có ảnh thì mở chọn ảnh, AI đang xem thì nhắc chờ
+              if (khoa)
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: chuaCoAnh
+                        ? () {
+                            hienThongBaoNhanh(
+                              context,
+                              'Chụp hoặc chọn ảnh sự cố, AI sẽ gợi ý sẵn loại cho bạn.',
+                              tieuDe: 'Cần ảnh hiện trường trước',
+                              loai: LoaiThongBao.canhBao,
+                            );
+                            _cuonToi('photo');
+                          }
+                        : () => hienThongBaoNhanh(
+                            context,
+                            'AI sẽ điền sẵn loại sự cố trong vài giây, bạn đổi lại được nếu chưa đúng.',
+                            tieuDe: 'Đợi AI xem ảnh xong',
+                            loai: LoaiThongBao.ai,
+                          ),
                   ),
-                ],
-              ),
-            ),
-          ],
-          // [PHIÊN 4] Câu hỏi theo loại: bấm chọn 1 trong các lựa chọn
-          if (cauHoi != null) ...[
-            const SizedBox(height: 14),
-            Text(cauHoi.hoi, style: const TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: cauHoi.luaChon.entries.map((e) {
-                return ChoiceChip(
-                  label: Text(e.value),
-                  selected: _traLoi == e.key,
-                  onSelected: (_) {
-                    setState(() => _traLoi = e.key);
-                    _baoTienDo();
-                  },
-                );
-              }).toList(),
-            ),
-          ],
+                ),
+            ],
+          ),
         ],
       ),
       // [PHIÊN 11] Dấu ? cạnh tiêu đề: xem mỗi loại vấn đề gồm những gì
       phai: IconButton(
-        icon: const Icon(Icons.help_outline_rounded, size: 20, color: AppColors.xanh),
+        icon: const Icon(Icons.help_outline_rounded, size: 21, color: AppColors.xanh),
         tooltip: 'Các loại vấn đề là gì?',
         visualDensity: VisualDensity.compact,
         onPressed: () => hienMoTaLoai(context),
@@ -1092,113 +1695,97 @@ class _ReportScreenState extends State<ReportScreen> {
   Widget _buocViTri() {
     final coViTri = _latitude != null && _longitude != null;
 
-    Widget noiDung;
-    if (_dangLayViTri) {
-      noiDung = const Text('Đang lấy vị trí...');
-    } else if (!coViTri) {
-      noiDung = const Text('Chưa có vị trí', style: TextStyle(color: AppColors.chu3));
-    } else {
-      noiDung = Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            _diaChi.isNotEmpty ? _diaChi : 'Không đọc được tên địa chỉ',
-            style: const TextStyle(fontWeight: FontWeight.w500),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            '${_latitude!.toStringAsFixed(6)}, ${_longitude!.toStringAsFixed(6)}',
-            style: const TextStyle(color: AppColors.chu3, fontSize: 12),
-          ),
-        ],
-      );
-    }
-
     return _khungBuoc(
       4,
       'location',
       Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.location_on, color: coViTri ? AppColors.nguy : AppColors.chu3),
-              const SizedBox(width: 8),
-              Expanded(child: noiDung),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _dangLayViTri ? null : _getLocation,
-                  icon: const Icon(Icons.my_location, size: 18),
-                  label: const Text('GPS hiện tại'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _chonTrenBanDo,
-                  icon: const Icon(Icons.edit_location_alt, size: 18),
-                  label: Text(coViTri ? 'Chỉnh trên bản đồ' : 'Chọn trên bản đồ'),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  // [PHIÊN 14B] Báo trước báo cáo sẽ được AI tự duyệt hay chờ quản trị viên duyệt
-  Widget _huongDuyet() {
-    final lyDo = _lyDoChoDuyet;
-    if (!_seTuDuyet && lyDo == null) return const SizedBox.shrink();
-    final mau = _seTuDuyet ? AppColors.tot : AppColors.cam;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: mau.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(AppTheme.boO),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(_seTuDuyet ? Icons.verified : Icons.admin_panel_settings, size: 20, color: mau),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text.rich(
-              _seTuDuyet
-                  ? TextSpan(
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.nen,
+              borderRadius: BorderRadius.circular(AppTheme.boO + 2),
+            ),
+            child: Row(
+              children: [
+                _dangLayViTri
+                    ? const VongLan(
+                        mau: AppColors.xanh,
+                        size: 42,
+                        child: Icon(Icons.my_location_rounded, color: AppColors.xanh, size: 20),
+                      )
+                    : Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: coViTri ? AppColors.nhua : Colors.white,
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        child: Icon(
+                          Icons.location_on_rounded,
+                          color: coViTri ? AppColors.vang : AppColors.chu3,
+                          size: 23,
+                        ),
+                      ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: Nhip.vua,
+                    child: Column(
+                      key: ValueKey('$_dangLayViTri$_latitude$_longitude'),
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        TextSpan(
-                          text:
-                              'AI nhận diện đúng loại bạn chọn (${_ten(_aiLoai)}, '
-                              '${((_aiTinCay ?? 0) * 100).round()}%): báo cáo sẽ được ',
+                        Text(
+                          _dangLayViTri
+                              ? 'Đang lấy vị trí của bạn...'
+                              : !coViTri
+                              ? 'Chưa có vị trí'
+                              : (_diaChi.isNotEmpty ? _diaChi : 'Không đọc được tên địa chỉ'),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: coViTri || _dangLayViTri ? AppColors.chu : AppColors.chu3,
+                            height: 1.35,
+                          ),
                         ),
-                        const TextSpan(
-                          text: 'AI tự duyệt ngay',
-                          style: TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                        const TextSpan(text: ' sau khi gửi. Mô tả không bắt buộc.'),
-                      ],
-                    )
-                  : TextSpan(
-                      children: [
-                        const TextSpan(text: 'Báo cáo sẽ '),
-                        const TextSpan(
-                          text: 'chờ quản trị viên duyệt',
-                          style: TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                        TextSpan(text: ' vì $lyDo. Hãy mô tả rõ sự cố để được duyệt nhanh.'),
+                        if (coViTri && !_dangLayViTri)
+                          Text(
+                            '${_latitude!.toStringAsFixed(6)}, ${_longitude!.toStringAsFixed(6)}',
+                            style: const TextStyle(color: AppColors.chu3, fontSize: 12),
+                          ),
                       ],
                     ),
-              style: const TextStyle(fontSize: 13.5, height: 1.4),
+                  ),
+                ),
+              ],
             ),
+          ),
+          if (_loiViTri.isNotEmpty)
+            KhungThongBao(
+              loai: LoaiThongBao.canhBao,
+              icon: Icons.location_off_rounded,
+              noiDung: _loiViTri,
+              margin: const EdgeInsets.only(top: 10),
+            ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _nutPhu(
+                  Icons.my_location_rounded,
+                  'GPS hiện tại',
+                  _dangLayViTri ? null : _getLocation,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _nutPhu(
+                  Icons.map_rounded,
+                  coViTri ? 'Chỉnh trên bản đồ' : 'Chọn trên bản đồ',
+                  _chonTrenBanDo,
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -1206,55 +1793,84 @@ class _ReportScreenState extends State<ReportScreen> {
   }
 
   // Bước 5: mô tả + gửi
+  // [PHIÊN 16] Bỏ dòng "AI nhận diện đúng loại..." và dòng "Có thể bỏ trống".
+  // Chỉ khi mô tả BẮT BUỘC mới có khung cảnh báo giải thích lý do
   Widget _buocGui() {
+    final lyDo = _lyDoChoDuyet;
+    final daGo = _descriptionController.text.trim().length;
     return _khungBuoc(
       5,
       'submitted',
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _huongDuyet(),
+          if (_batBuocMoTa && lyDo != null)
+            KhungThongBao(
+              loai: LoaiThongBao.canhBao,
+              icon: Icons.edit_note_rounded,
+              tieuDe: 'Cần mô tả rõ sự cố',
+              noiDung: 'Báo cáo sẽ chờ quản trị viên duyệt vì $lyDo.',
+              margin: const EdgeInsets.only(bottom: 14),
+            ),
           TextField(
             controller: _descriptionController,
+            onChanged: (_) => setState(() {}), // cập nhật bộ đếm ký tự + khung báo thiếu
             decoration: InputDecoration(
               // [PHIÊN 14B] Chọn đúng loại AI nhận ra thì mô tả không bắt buộc
-              labelText: _batBuocMoTa ? 'Mô tả (bắt buộc)' : 'Mô tả (không bắt buộc)',
+              labelText: _batBuocMoTa ? 'Mô tả sự cố' : 'Mô tả (không bắt buộc)',
               hintText: 'VD: ổ gà sát lề phải, trước hẻm 364/5',
               helperText: _batBuocMoTa
-                  ? 'Ít nhất $_moTaToiThieu ký tự: sự cố thế nào, ở chỗ nào, để quản trị viên xem xét'
-                  : 'Có thể bỏ trống. Ghi thêm nếu muốn (VD: sự cố ở chỗ nào)',
-              helperMaxLines: 2,
+                  ? (daGo >= _moTaToiThieu
+                        ? 'Đã đủ, cảm ơn bạn!'
+                        : 'Cần ít nhất $_moTaToiThieu ký tự (đã gõ $daGo)')
+                  : null,
+              helperStyle: TextStyle(
+                color: daGo >= _moTaToiThieu ? AppColors.tot : AppColors.chu2,
+                fontWeight: FontWeight.w600,
+              ),
+              alignLabelWithHint: true,
             ),
-            maxLines: 3,
-            minLines: 2,
+            maxLines: 4,
+            minLines: 3,
           ),
           const SizedBox(height: 16),
-          // [PHIÊN 15] Nút gửi màu vàng vạch đường, cùng màu nút Báo cáo ở thanh dưới
-          ElevatedButton.icon(
-            onPressed: _loading ? null : _submit,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.vang,
-              foregroundColor: AppColors.nhua,
-              minimumSize: const Size.fromHeight(54),
-              textStyle: const TextStyle(
-                fontFamily: AppTheme.font,
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-              ),
+          if (_message.isNotEmpty)
+            KhungThongBao(
+              loai: LoaiThongBao.loi,
+              tieuDe: 'Chưa gửi được',
+              noiDung: _message,
+              margin: const EdgeInsets.only(bottom: 12),
             ),
-            icon: _loading
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(color: AppColors.nhua, strokeWidth: 2.5),
-                  )
-                : const Icon(Icons.send_rounded),
-            label: Text(_loading ? 'Đang gửi...' : 'Gửi phản ánh'),
+          // [PHIÊN 15] Nút gửi màu vàng vạch đường
+          NhanNhun(
+            child: ElevatedButton.icon(
+              onPressed: _loading ? null : _submit,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.vang,
+                foregroundColor: AppColors.nhua,
+                disabledBackgroundColor: AppColors.vang.withValues(alpha: 0.6),
+                disabledForegroundColor: AppColors.nhua,
+                minimumSize: const Size.fromHeight(56),
+                textStyle: const TextStyle(
+                  fontFamily: AppTheme.font,
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              icon: AnimatedSwitcher(
+                duration: Nhip.nhanh,
+                child: _loading
+                    ? const SizedBox(
+                        key: ValueKey('dang_gui'),
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(color: AppColors.nhua, strokeWidth: 2.5),
+                      )
+                    : const Icon(Icons.send_rounded, key: ValueKey('gui')),
+              ),
+              label: Text(_loading ? 'Đang gửi...' : 'Gửi phản ánh'),
+            ),
           ),
-          if (_message.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(_message, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500)),
-          ],
         ],
       ),
     );
@@ -1273,7 +1889,8 @@ class _ReportScreenState extends State<ReportScreen> {
           _thanhTienDo(),
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [_buocAnh(), _buocAI(), _buocLoai(), _buocViTri(), _buocGui()],

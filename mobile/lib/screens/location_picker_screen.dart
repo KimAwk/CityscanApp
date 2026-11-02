@@ -4,6 +4,7 @@ import '../theme/app_theme.dart'; // [PHIÊN 15]
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import '../services/address_service.dart';
+import '../widgets/thong_bao_app.dart'; // [PHIÊN 16]
 
 // Kết quả trả về khi bấm "Chọn vị trí này": tọa độ + tên địa chỉ
 class ViTriDaChon {
@@ -122,7 +123,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
   }
 
   void _bao(String noiDung) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(noiDung)));
+    hienThongBaoNhanh(context, noiDung, loai: LoaiThongBao.canhBao); // [PHIÊN 16]
   }
 
   void _zoom(double mucThayDoi) {

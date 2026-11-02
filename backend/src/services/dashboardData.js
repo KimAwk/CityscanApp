@@ -2,19 +2,21 @@ const Report = require('../models/Report');
 const Incident = require('../models/Incident');
 const User = require('../models/User');
 const ReportSession = require('../models/ReportSession');
+const { LOAI } = require('../config/categories'); // [PHIÊN 16]
 
 // [PHIÊN 14E] LẤY DỮ LIỆU CHO DASHBOARD VÀ TRỢ LÝ ĐIỀU HÀNH (dùng chung, chỉ các trường cần)
 // Quy mô khóa luận (vài nghìn bản ghi) tính trong bộ nhớ là đủ nhanh;
 // khi dữ liệu lớn có thể chuyển sang MongoDB aggregate + lưu đệm kết quả vài phút
 exports.layDuLieu = async () => {
   const [reports, incidents, users, sessions] = await Promise.all([
-    Report.find()
+    // [PHIÊN 16] Chỉ tính các loại đang dùng (bỏ Ngập nước, Khác)
+    Report.find({ category_code: { $in: LOAI } })
       .select('user_id category_code status incident_id ai_predicted_category ' +
         'ai_confidence_score ai_reason ai_severity address_text created_at ' +
         'auto_approved auto_decision')
       .sort({ created_at: -1 }) // mới nhất trước: lấy địa chỉ mới nhất cho mỗi sự cố
       .lean(),
-    Incident.find()
+    Incident.find({ category_code: { $in: LOAI } })
       .select('category_code status severity ai_severity report_count votes ' +
         'reviewed_at resolved_at resolved_by created_at updated_at auto_approved ' +
         'location still_count gone_count last_reported_at')

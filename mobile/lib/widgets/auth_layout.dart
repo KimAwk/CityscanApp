@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/app_motion.dart'; // [PHIÊN 16]
 import '../theme/app_theme.dart';
+import 'thong_bao_app.dart'; // [PHIÊN 16]
 
 // [PHIÊN 15] KHUNG MÀN ĐĂNG NHẬP / ĐĂNG KÝ
 // Phía trên: mảng nhựa đường có logo, lời giới thiệu và vạch kẻ đường màu vàng.
@@ -49,50 +51,61 @@ class KhungXacThuc extends StatelessWidget {
                           : null,
                     ),
                     const SizedBox(height: 12),
-                    const Row(
-                      children: [
-                        LogoCityScan(size: 48),
-                        SizedBox(width: 12),
-                        Text(
-                          'CityScan',
-                          style: TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.7,
-                            color: Colors.white,
+                    // [PHIÊN 16] Logo bật lên, lời giới thiệu và vạch kẻ hiện lần lượt
+                    const XuatHien(
+                      thuNho: 0.2,
+                      child: Row(
+                        children: [
+                          LogoCityScan(size: 48),
+                          SizedBox(width: 12),
+                          Text(
+                            'CityScan',
+                            style: TextStyle(
+                              fontSize: 28,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.7,
+                              color: Colors.white,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 14),
-                    const Text(
-                      'Thấy ổ gà, cây đổ hay đường nứt? Chụp một tấm ảnh để cả phố cùng biết '
-                      'và được xử lý sớm.',
-                      style: TextStyle(fontSize: 15, height: 1.45, color: Color(0xFFB7C2CC)),
+                    const XuatHien(
+                      treo: Duration(milliseconds: 120),
+                      child: Text(
+                        'Thấy ổ gà, cây đổ hay đường nứt? Chụp một tấm ảnh để cả phố cùng biết '
+                        'và được xử lý sớm.',
+                        style: TextStyle(fontSize: 15, height: 1.45, color: Color(0xFFB7C2CC)),
+                      ),
                     ),
                     const SizedBox(height: 26),
                     // Vạch kẻ đường: điểm nhấn của CityScan
-                    const SizedBox(height: 5, child: VachKeDuong(day: 5, dai: 26, cach: 16)),
+                    const _VachChay(),
                   ],
                 ),
               ),
               Transform.translate(
                 offset: const Offset(0, -28),
-                child: Container(
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.vertical(top: Radius.circular(AppTheme.boBang)),
-                  ),
-                  padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(tieuDe, style: Theme.of(context).textTheme.headlineSmall),
-                      const SizedBox(height: 4),
-                      Text(moTa, style: const TextStyle(fontSize: 14, color: AppColors.chu2)),
-                      const SizedBox(height: 22),
-                      child,
-                    ],
+                child: XuatHien(
+                  treo: const Duration(milliseconds: 180),
+                  doTruot: 36,
+                  child: Container(
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(AppTheme.boBang)),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(tieuDe, style: Theme.of(context).textTheme.headlineSmall),
+                        const SizedBox(height: 4),
+                        Text(moTa, style: const TextStyle(fontSize: 14, color: AppColors.chu2)),
+                        const SizedBox(height: 22),
+                        child,
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -105,6 +118,7 @@ class KhungXacThuc extends StatelessWidget {
 }
 
 // Hộp thông báo dưới biểu mẫu: đỏ nhạt khi lỗi, xanh lá nhạt khi thành công
+// [PHIÊN 16] Dùng khung thông báo chung (có viền màu, ô biểu tượng, hiện lên mượt)
 class HopThongBao extends StatelessWidget {
   final String chu;
   final bool thanhCong;
@@ -113,31 +127,47 @@ class HopThongBao extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (chu.isEmpty) return const SizedBox.shrink();
-    final mau = thanhCong ? AppColors.tot : AppColors.nguy;
-    return Container(
+    return KhungThongBao(
+      key: ValueKey(chu),
+      loai: thanhCong ? LoaiThongBao.thanhCong : LoaiThongBao.loi,
+      noiDung: chu,
       margin: const EdgeInsets.only(top: 14),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: thanhCong ? AppColors.totNhat : AppColors.nguyNhat,
-        borderRadius: BorderRadius.circular(AppTheme.boO),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            thanhCong ? Icons.check_circle_rounded : Icons.error_outline_rounded,
-            size: 20,
-            color: mau,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              chu,
-              style: TextStyle(fontSize: 14, height: 1.4, color: mau, fontWeight: FontWeight.w500),
-            ),
-          ),
-        ],
-      ),
     );
   }
+}
+
+// [PHIÊN 16] Vạch kẻ đường chạy chậm sang trái như đang lái xe trên đường
+class _VachChay extends StatefulWidget {
+  const _VachChay();
+
+  @override
+  State<_VachChay> createState() => _VachChayState();
+}
+
+class _VachChayState extends State<_VachChay> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1600),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!giamChuyenDong(context) && !_c.isAnimating) _c.repeat();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 5,
+    child: AnimatedBuilder(
+      animation: _c,
+      builder: (_, _) => VachKeDuong(day: 5, dai: 26, cach: 16, dich: 1 - _c.value),
+    ),
+  );
 }

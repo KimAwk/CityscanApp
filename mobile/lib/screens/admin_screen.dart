@@ -6,6 +6,8 @@ import '../widgets/severity_chip.dart';
 import 'admin_users_screen.dart';
 import 'incident_detail_screen.dart';
 import '../theme/app_theme.dart'; // [PHIÊN 15]
+import '../widgets/thong_bao_app.dart'; // [PHIÊN 16]
+import '../theme/app_motion.dart'; // [PHIÊN 16]
 
 // Tab "Duyệt" của admin: duyệt theo SỰ CỐ
 // Tab 1: sự cố chờ duyệt (backend đã sắp theo ưu tiên)
@@ -64,9 +66,7 @@ class _AdminScreenState extends State<AdminScreen> {
     if (!mounted) return;
 
     if (ketQua[0] == null || ketQua[1] == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Không tải được danh sách, thử lại sau')),
-      );
+      hienThongBaoNhanh(context, 'Không tải được danh sách, thử lại sau', loai: LoaiThongBao.loi);
     }
     setState(() {
       _choDuyet = ketQua[0] ?? [];
@@ -337,7 +337,7 @@ class _AdminScreenState extends State<AdminScreen> {
   }
 
   Widget _danhSach(List<dynamic>? goc, List<dynamic> ds, bool laTabXuLy, String khiTrong) {
-    if (goc == null) return const Center(child: CircularProgressIndicator());
+    if (goc == null) return const DanhSachXuong(); // [PHIÊN 16] khung xương lúc đang tải
 
     // Kéo xuống để tải lại
     return RefreshIndicator(
@@ -369,7 +369,12 @@ class _AdminScreenState extends State<AdminScreen> {
           : ListView.builder(
               padding: const EdgeInsets.fromLTRB(0, 4, 0, 16),
               itemCount: ds.length,
-              itemBuilder: (_, i) => _theSuCo(ds[i], laTabXuLy),
+              // [PHIÊN 16] Thẻ hiện lần lượt, bấm có nhún
+              itemBuilder: (_, i) => XuatHien.thuTu(
+                i,
+                key: ValueKey('${laTabXuLy}_${ds[i]['id']}'),
+                child: NhanNhun(child: _theSuCo(ds[i], laTabXuLy)),
+              ),
             ),
     );
   }

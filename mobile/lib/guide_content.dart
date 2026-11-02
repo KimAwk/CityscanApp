@@ -77,7 +77,7 @@ const Map<String, HuongDanManHinh> kHuongDanManHinh = {
     MucHuongDan(Icons.palette, 'Màu mức độ',
         'Xanh lá: Thấp · Vàng: Trung bình · Cam: Cao · Đỏ: Nguy hiểm · Xám: Đã xử lý. '
         'Bảng chú thích ở góc dưới bên trái.'),
-    MucHuongDan(Icons.groups, 'Số nhỏ màu xanh trên pin',
+    MucHuongDan(Icons.groups, 'Số nhỏ màu vàng trên pin',
         'Số người cùng báo sự cố đó. Càng nhiều người báo càng đáng tin.'),
     MucHuongDan(Icons.bubble_chart, 'Vòng tròn có số',
         'Nhiều sự cố nằm gần nhau được gom lại. Bấm vào để phóng to và tách ra.'),
@@ -86,6 +86,14 @@ const Map<String, HuongDanManHinh> kHuongDanManHinh = {
     MucHuongDan(Icons.filter_alt, 'Nút lọc (hình phễu)',
         'Chỉ hiện loại sự cố hoặc mức độ bạn quan tâm.'),
     MucHuongDan(Icons.refresh, 'Nút tải lại', 'Lấy danh sách sự cố mới nhất.'),
+    // [PHIÊN 17]
+    MucHuongDan(Icons.warning_amber_rounded, 'Cảnh báo gần bạn',
+        'Có sự cố mức Nguy hiểm trong 2 km quanh bạn thì trên cùng màn hình hiện thanh viền đỏ '
+        '(ở tab nào cũng thấy). Bấm "Xem danh sách" để xem mọi sự cố trong 2 km, bấm 1 dòng để '
+        'tới chỗ đó trên bản đồ; bấm X để đóng. Mỗi sự cố chỉ báo 1 lần.'),
+    MucHuongDan(Icons.near_me_outlined, 'Tóm tắt khu vực',
+        'Mở bản đồ hoặc bấm "Vị trí của tôi": viên nhỏ trên cùng cho biết quanh bạn có bao nhiêu '
+        'sự cố, tự ẩn sau vài giây. Bấm vào viên để mở danh sách.'),
     MucHuongDan(Icons.my_location, 'Nút vị trí của tôi (góc dưới phải)',
         'Đưa bản đồ về chỗ bạn đang đứng (chấm xanh dương). Nút + và - để phóng to, thu nhỏ.'),
   ]),
@@ -102,7 +110,9 @@ const Map<String, HuongDanManHinh> kHuongDanManHinh = {
         'xác nhận chịu trách nhiệm nếu ảnh sai. Ảnh vết nứt đường: bấm "Là vết nứt đường" '
         '(AI chưa được huấn luyện nhận diện vết nứt, quản trị viên sẽ duyệt).'),
     MucHuongDan(Icons.category, '3. Loại & mức độ',
-        'Bắt buộc. Kiểm tra loại AI gợi ý; đổi sang loại khác loại AI nhận ra thì app sẽ cảnh báo. '
+        'Bắt buộc. Chạm vào 1 trong 4 ô loại sự cố, ô có chữ "AI gợi ý" là loại AI nhận ra. '
+        'Phải thêm ảnh trước mới chọn được loại; trong lúc AI đang xem ảnh thì bước này tạm khóa vài giây. '
+        'Đổi sang loại khác loại AI nhận ra thì app sẽ cảnh báo. '
         'Bấm dấu ? để xem mỗi loại gồm những gì. '
         'Trả lời 1 câu hỏi nhanh để hệ thống đánh giá mức độ nguy hiểm.'),
     MucHuongDan(Icons.location_on, '4. Vị trí sự cố',
@@ -113,8 +123,8 @@ const Map<String, HuongDanManHinh> kHuongDanManHinh = {
         'loại khác loại AI nhận ra thì phải mô tả, ít nhất 10 ký tự. Mỗi người gửi tối đa 5 báo cáo '
         'trong 10 phút để tránh trùng lặp.'),
     MucHuongDan(Icons.smart_toy, 'AI tự duyệt hay chờ duyệt',
-        'Trên nút Gửi có ghi trước: AI nhận diện đúng loại bạn chọn thì báo cáo được AI tự duyệt '
-        'ngay sau khi gửi; còn lại báo cáo chờ quản trị viên duyệt.'),
+        'AI nhận diện đúng loại bạn chọn thì báo cáo được AI tự duyệt ngay sau khi gửi. '
+        'Còn lại báo cáo chờ quản trị viên duyệt, khi đó bước 5 có khung nhắc bạn mô tả rõ sự cố.'),
     MucHuongDan(Icons.gpp_maybe, 'Gửi sai sẽ bị khóa',
         'Báo cáo sai ảnh hoặc sai loại sự cố bị quản trị viên từ chối 3 lần thì tài khoản tự bị '
         'khóa. Mỗi lần bị từ chối bạn sẽ nhận thông báo kèm số lần vi phạm.'),

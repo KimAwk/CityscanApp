@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../app_constants.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart'; // [PHIÊN 15]
+import '../theme/app_motion.dart'; // [PHIÊN 16]
 
 // [PHIÊN 13] TỔNG QUAN DÀNH CHO ADMIN
 // - 4 ô số liệu chính (bấm để sang tab Duyệt, có lọc sẵn)
@@ -88,20 +89,24 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             Expanded(
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(6),
-                child: LinearProgressIndicator(
-                  value: lonNhat == 0 ? 0 : so / lonNhat,
-                  minHeight: 12,
-                  color: mauThanh,
-                  backgroundColor: AppColors.vien,
+                // [PHIÊN 16] Thanh chạy từ 0 tới giá trị thật
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: lonNhat == 0 ? 0 : so / lonNhat),
+                  duration: const Duration(milliseconds: 800),
+                  curve: Nhip.ra,
+                  builder: (_, v, _) => LinearProgressIndicator(
+                    value: v,
+                    minHeight: 12,
+                    color: mauThanh,
+                    backgroundColor: AppColors.vien,
+                  ),
                 ),
               ),
             ),
             const SizedBox(width: 10),
             SizedBox(
               width: 28,
-              child: Text('$so',
-                  textAlign: TextAlign.right,
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              child: SoChay(so, kieu: const TextStyle(fontWeight: FontWeight.w800)),
             ),
           ],
         ),
@@ -147,9 +152,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Text(
-                    '$so',
-                    style: TextStyle(
+                  SoChay(
+                    so,
+                    kieu: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -0.6,
@@ -249,12 +254,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         style: const TextStyle(fontSize: 11, color: AppColors.chu2)),
                     const SizedBox(height: 4),
                     // [PHIÊN 15] Cột hôm nay màu vàng nổi bật, các ngày trước màu nhựa đường
-                    Container(
-                      height: cao,
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: cao),
+                      duration: Duration(milliseconds: 600 + 60 * i),
+                      curve: Nhip.ra,
+                      builder: (_, h, c) => SizedBox(height: h, child: c),
+                      child: Container(
                       decoration: BoxDecoration(
                         color: homNay ? AppColors.vang : AppColors.nhua2,
                         borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
                       ),
+                    ),
                     ),
                     Container(height: 1, color: AppColors.vien), // đường đáy
                     const SizedBox(height: 6),
@@ -384,7 +394,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         ],
       ),
       body: _tk == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const DanhSachXuong(anh: 0, soThe: 4) // [PHIÊN 16]
           : RefreshIndicator(
               onRefresh: _tai,
               child: ListView(
@@ -394,6 +404,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         SizedBox(height: 120),
                         Center(child: Text('Không tải được số liệu, kéo xuống để thử lại')),
                       ]
+                    // [PHIÊN 16] Các khối hiện lần lượt
                     : [
                         _cacOChiSo(),
                         _theoMuc(),
@@ -401,7 +412,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         _theoLoai(),
                         _theAI(),
                         _chanTrang(),
-                      ],
+                      ].asMap().entries.map((e) => XuatHien.thuTu(e.key, child: e.value)).toList(),
               ),
             ),
     );

@@ -19,7 +19,7 @@ const LY_DO_ANH = {
 
 // [PHIÊN 14B] Các loại model AI nhận diện được, và tên tiếng Việt để báo cho người dùng
 // [PHIÊN 14D] Lấy từ danh mục dùng chung (đã bỏ Ngập nước và Khác, thêm Nứt đường)
-const { LOAI_AI, TEN_LOAI, laLoaiHopLe } = require('../config/categories');
+const { LOAI, LOAI_AI, TEN_LOAI, laLoaiHopLe } = require('../config/categories');
 
 // [PHIÊN 14B] ĐIỀU KIỆN AI TỰ DUYỆT: loại AI tin nhất (detections[0]) TRÙNG loại người gửi chọn
 // và độ tin cậy >= ngưỡng. Còn lại để quản trị viên duyệt, kèm lý do
@@ -307,6 +307,7 @@ exports.getMapReports = async (req, res) => {
         // [PHIÊN 5] Hiện sự cố đã duyệt + sự cố vừa xử lý xong trong 3 ngày gần đây
     const BA_NGAY = 24 * 60 * 60 * 1000 // [PHIÊN 13E] sự cố đã xử lý hiện thêm 24 giờ rồi ẩn (trước là 3 ngày)
     const incidents = await Incident.find({
+      category_code: { $in: LOAI }, // [PHIÊN 16] loại đã bỏ (Ngập nước...) không lên bản đồ
       $or: [
         { status: 'approved' },
         { status: 'resolved', resolved_at: { $gte: new Date(Date.now() - BA_NGAY) } }
@@ -358,7 +359,8 @@ exports.getMapReports = async (req, res) => {
 exports.getPendingReports = async (req, res) => {
   try {
     const reports = await Report.find({
-      status: { $in: ['pending_ai', 'pending_review'] }
+      status: { $in: ['pending_ai', 'pending_review'] },
+      category_code: { $in: LOAI } // [PHIÊN 16]
     }).sort({ created_at: -1 });
 
     res.json(reports);
@@ -457,7 +459,7 @@ const msCua = (d) => (d ? new Date(d).getTime() : null);
 exports.getMyReports = async (req, res) => {
   try {
     const uid = String(req.user._id);
-    const reports = await Report.find({ user_id: req.user._id })
+    const reports = await Report.find({ user_id: req.user._id, category_code: { $in: LOAI } }) // [PHIÊN 16]
       .sort({ created_at: -1 })
       .limit(100)
       .populate('incident_id', 'status severity ai_severity category_code report_count reviewed_at ' +

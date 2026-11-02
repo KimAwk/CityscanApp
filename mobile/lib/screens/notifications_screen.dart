@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
 import '../theme/app_theme.dart'; // [PHIÊN 15]
+import '../theme/app_motion.dart'; // [PHIÊN 16]
 
 // Danh sách thông báo của người dùng
 class NotificationsScreen extends StatefulWidget {
@@ -151,7 +152,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Thông báo')),
       body: _ds == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const DanhSachXuong(anh: 40) // [PHIÊN 16] khung xương lúc đang tải
           : RefreshIndicator(
               onRefresh: _tai,
               child: _ds!.isEmpty
@@ -160,10 +161,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       children: [
                         const SizedBox(height: 60),
                         Center(
-                          child: OBieuTuong(
-                            _loi ? Icons.cloud_off_rounded : Icons.notifications_none_rounded,
-                            _loi ? AppColors.nguy : AppColors.chu2,
-                            size: 64,
+                          child: VongLan(
+                            mau: _loi ? AppColors.nguy : AppColors.xanh,
+                            size: 96,
+                            child: OBieuTuong(
+                              _loi ? Icons.cloud_off_rounded : Icons.notifications_none_rounded,
+                              _loi ? AppColors.nguy : AppColors.xanh,
+                              size: 64,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 16),
@@ -201,7 +206,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             ),
                           );
                         }
-                        return _theThongBao(d);
+                        return XuatHien.thuTu(
+                          i,
+                          key: ValueKey('tb_${(d as Map)['_id'] ?? i}'),
+                          child: _theThongBao(d),
+                        );
                       },
                     ),
             ),

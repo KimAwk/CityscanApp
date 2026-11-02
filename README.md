@@ -50,7 +50,7 @@ flutter run
 
 Lần đầu dùng database mới: `npm run seed:categories` (tạo các loại vấn đề) và `npm run seed:admin` (đặt KimAnh làm Ban quản lý, QuangDieu làm Quản trị viên), chạy trong thư mục `backend`.
 
-Database đang có dữ liệu loại cũ (Ngập nước, Khác): chạy `npm run migrate:categories` để xem trước sẽ xóa gì, rồi `npm run migrate:categories -- --xac-nhan` để chuyển sang danh mục mới.
+Dữ liệu loại cũ (Ngập nước, Khác): backend **tự xóa mỗi lần khởi động** (sự cố, báo cáo, thông báo, ảnh của các loại đã bỏ; in số lượng đã xóa ra terminal), và mọi API đọc dữ liệu đều chỉ trả 4 loại đang dùng. Muốn xem trước số liệu mà không xóa: `npm run migrate:categories`.
 
 ## Danh mục sự cố
 

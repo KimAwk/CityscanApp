@@ -6,6 +6,8 @@ import '../config.dart';
 import '../services/api_service.dart';
 import '../widgets/severity_chip.dart';
 import '../theme/app_theme.dart'; // [PHIÊN 15]
+import '../widgets/thong_bao_app.dart'; // [PHIÊN 16]
+import '../theme/app_motion.dart'; // [PHIÊN 16]
 
 // Chi tiết 1 sự cố cho admin: xem tất cả báo cáo, chốt loại + mức, từ chối, đã xử lý
 // [PHIÊN 13C] Thêm: địa chỉ, bản đồ nhỏ, so sánh Người gửi / AI / Admin, dòng thời gian
@@ -89,8 +91,9 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     });
   }
 
-  void _bao(String noiDung) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(noiDung)));
+  // [PHIÊN 16] Thanh thông báo chung
+  void _bao(String noiDung, {LoaiThongBao loai = LoaiThongBao.thongTin}) {
+    hienThongBaoNhanh(context, noiDung, loai: loai);
   }
 
   // Chạy 1 thao tác của admin, hiện thông báo của server
@@ -104,7 +107,8 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     if (!mounted) return;
     setState(() => _dangGui = false);
 
-    _bao(kq['message'] ?? '');
+    _bao(kq['message'] ?? '',
+        loai: kq['success'] == true ? LoaiThongBao.thanhCong : LoaiThongBao.loi);
     if (kq['success'] == true) {
       if (dongMan) {
         Navigator.pop(context);
@@ -116,7 +120,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
 
   void _duyet() {
     if (_mucChon == null) {
-      _bao('Vui lòng chọn mức độ');
+      _bao('Chọn mức độ trước khi duyệt', loai: LoaiThongBao.canhBao);
       return;
     }
     _thucHien(() => ApiService.approveIncident(widget.incidentId, _mucChon!, _loaiChon));
@@ -135,25 +139,18 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
   }
 
   Future<void> _daXuLy() async {
-    final dongY = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Đánh dấu đã xử lý?'),
-        content: Text(
-            'Tất cả ${_reports.where((r) => r['status'] != 'rejected').length} báo cáo '
-            'trong sự cố này sẽ cùng chuyển sang "Đã xử lý" và người gửi nhận được thông báo.\n\n'
-            'Pin trên bản đồ chuyển sang "Đã xử lý" và tự ẩn sau 24 giờ.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Hủy'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Đồng ý'),
-          ),
-        ],
-      ),
+    final dongY = await hienHopThoai<bool>(
+      context,
+      loai: LoaiThongBao.thanhCong,
+      icon: Icons.task_alt_rounded,
+      tieuDe: 'Đánh dấu đã xử lý?',
+      noiDung: 'Tất cả ${_reports.where((r) => r['status'] != 'rejected').length} báo cáo '
+          'trong sự cố này sẽ cùng chuyển sang "Đã xử lý" và người gửi nhận được thông báo.',
+      chiTiet: const ['Pin trên bản đồ chuyển sang "Đã xử lý" và tự ẩn sau 24 giờ.'],
+      nut: const [
+        NutHopThoai('Đã xử lý xong', true, chinh: true, icon: Icons.task_alt_rounded),
+        NutHopThoai('Hủy', false),
+      ],
     );
     if (dongY != true) return;
     _thucHien(() => ApiService.resolveIncident(widget.incidentId));
@@ -262,16 +259,16 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
         title: const Text('Chi tiết sự cố'),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const DanhSachXuong(anh: 0, soThe: 4) // [PHIÊN 16]
           : _suCo == null
               ? const Center(child: Text('Không tải được sự cố'))
               : ListView(
                   padding: const EdgeInsets.fromLTRB(14, 4, 14, 28),
                   children: [
-                    _phanTongQuan(),
-                    _banDoNho(),
-                    _soSanh(),
-                    if (_coTheDuyet) _phanDuyet(),
+                    XuatHien.thuTu(0, child: _phanTongQuan()),
+                    XuatHien.thuTu(1, child: _banDoNho()),
+                    XuatHien.thuTu(2, child: _soSanh()),
+                    if (_coTheDuyet) XuatHien.thuTu(3, child: _phanDuyet()),
                     if (_suCo!['status'] == 'approved') ...[
                       const SizedBox(height: 4),
                       SizedBox(
@@ -295,7 +292,9 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                       style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
                     ),
                     const SizedBox(height: 8),
-                    ..._reports.map(_theReport),
+                    ..._reports.asMap().entries.map(
+                      (e) => XuatHien.thuTu(e.key + 4, child: _theReport(e.value)),
+                    ),
                   ],
                 ),
     );

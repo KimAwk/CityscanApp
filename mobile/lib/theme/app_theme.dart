@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'app_motion.dart'; // [PHIÊN 16]
+
 // [PHIÊN 15] GIAO DIỆN "MẶT ĐƯỜNG"
 // Ý tưởng: CityScan là app báo sự cố đường sá, nên giao diện lấy chất liệu từ chính con đường:
 //   - Màu nhựa đường cho các mảng tối (đầu màn đăng nhập, thẻ tài khoản)
@@ -117,6 +119,16 @@ class AppTheme {
 
     return base.copyWith(
       textTheme: text,
+      // [PHIÊN 16] Mở màn mới: trượt nhẹ + hiện dần (theme/app_motion.dart)
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: ChuyenTrangMuot(),
+          TargetPlatform.iOS: ChuyenTrangMuot(),
+          TargetPlatform.windows: ChuyenTrangMuot(),
+          TargetPlatform.linux: ChuyenTrangMuot(),
+          TargetPlatform.macOS: ChuyenTrangMuot(),
+        },
+      ),
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.nen,
         foregroundColor: AppColors.chu,

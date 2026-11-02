@@ -9,6 +9,8 @@ import '../config.dart';
 import '../services/api_service.dart';
 import 'severity_chip.dart';
 import '../theme/app_theme.dart'; // [PHIÊN 15]
+import '../theme/app_motion.dart'; // [PHIÊN 16]
+import 'thong_bao_app.dart'; // [PHIÊN 16]
 
 // [PHIÊN 14C] CHI TIẾT 1 BÁO CÁO trong Lịch sử báo cáo
 // Bấm vào thẻ báo cáo thì bảng này trượt từ dưới lên (giống bảng sự cố trên bản đồ) nhưng đầy đủ hơn:
@@ -220,10 +222,11 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
     final anh = _l(r['images']).map((e) => e.toString()).toList();
     if (anh.isEmpty && r['image_url'] != null) anh.add(r['image_url'].toString());
 
+    // [PHIÊN 16] Các phần trong bảng chi tiết hiện lần lượt từ trên xuống
     return ListView(
       controller: widget.cuon,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-      children: [
+      children: <Widget>[
         // ----- Tiêu đề: loại + mức độ -----
         Row(
           children: [
@@ -368,7 +371,7 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
           _tieuDe('Sự cố này còn không?'),
           _phieu(),
         ],
-      ],
+      ].asMap().entries.map((e) => XuatHien.thuTu(e.key, doTruot: 12, child: e.value)).toList(),
     );
   }
 
@@ -805,7 +808,11 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
     setState(() => _dangGuiPhieu = true);
     final kq = await ApiService.voteIncident(id, giaTri);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(kq['message'] ?? '')));
+    hienThongBaoNhanh(
+      context,
+      kq['message'] ?? '',
+      loai: kq['success'] == true ? LoaiThongBao.thanhCong : LoaiThongBao.loi,
+    );
     setState(() {
       _dangGuiPhieu = false;
       if (kq['success'] == true) {

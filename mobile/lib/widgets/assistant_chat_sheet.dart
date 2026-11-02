@@ -5,6 +5,7 @@ import '../app_constants.dart';
 import '../services/api_service.dart';
 import 'dashboard_widgets.dart';
 import '../theme/app_theme.dart'; // [PHIÊN 15]
+import 'thong_bao_app.dart'; // [PHIÊN 16]
 
 // [PHIÊN 14E] TRỢ LÝ ĐIỀU HÀNH AI CHO BAN QUẢN LÝ (mở từ nút nổi ở Dashboard)
 // - Mở ra là có ngay "việc cần chú ý", "điểm nóng" (tuyến đường nhiều sự cố chưa xử lý) và
@@ -697,8 +698,7 @@ class _BangTroLyState extends State<_BangTroLy> {
       _VanBanTroLy(t.noiDung),
       onLongPress: () {
         Clipboard.setData(ClipboardData(text: t.noiDung.replaceAll('**', '')));
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Đã sao chép câu trả lời')));
+        hienThongBaoNhanh(context, 'Đã sao chép câu trả lời', loai: LoaiThongBao.thanhCong);
       },
       chan: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

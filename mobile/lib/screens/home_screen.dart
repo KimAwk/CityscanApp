@@ -6,8 +6,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../guide_content.dart';
 import '../services/api_service.dart';
 import '../services/danger_watcher.dart';
+import '../theme/app_motion.dart'; // [PHIÊN 16]
 import '../theme/app_theme.dart'; // [PHIÊN 15]
 import '../widgets/notification_bell.dart' show dangKyThongBaoDay;
+import '../widgets/thong_bao_app.dart'; // [PHIÊN 16]
 import 'map_screen.dart';
 import 'my_reports_screen.dart';
 import 'notifications_screen.dart';
@@ -24,7 +26,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
   static const int _tabBanDo = 0;
   static const int _tabBaoCao = 1;
   static const int _tabThongBao = 2;
@@ -39,6 +41,13 @@ class _HomeScreenState extends State<HomeScreen> {
   final List<int> _lanMo = List.filled(5, 0);  // tăng số này -> tab được tạo lại -> tải dữ liệu mới
   int _chuaDoc = 0;                            // số thông báo chưa đọc, hiện trên icon tab
   int? _buoc;                                  // [PHIÊN 11] bước hướng dẫn đang hiện, null = không
+
+  // [PHIÊN 16] Đổi tab: màn mới hiện dần và trượt nhẹ lên (màn cũ vẫn giữ nguyên trạng thái)
+  late final AnimationController _doiTab = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 300),
+    value: 1,
+  );
 
   Timer? _hoiDinhKy;
   StreamSubscription<RemoteMessage>? _khiCoTin;
@@ -56,6 +65,11 @@ class _HomeScreenState extends State<HomeScreen> {
       await _kiemTraLanDau(); // [PHIÊN 11] xin quyền xong mới giới thiệu, tránh chồng hộp thoại
     });
     _hoiDinhKy = Timer.periodic(const Duration(seconds: 60), (_) => _demChuaDoc());
+    // [PHIÊN 19] Bấm 1 sự cố trong danh sách "quanh bạn" (từ thanh cảnh báo): mở tab Bản đồ,
+    // bản đồ tự đưa tới đúng sự cố (nghe suCoCanXemTrenBanDo)
+    DangerWatcher.khiMoTrenBanDo = (_) {
+      if (mounted) _chonTab(_tabBanDo);
+    };
 
     // Đang mở app mà có thông báo đẩy tới: cập nhật số + hiện thanh báo ở dưới
     _khiCoTin = FirebaseMessaging.onMessage.listen(_khiNhanThongBao);
@@ -68,6 +82,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _doiTab.dispose();
+    DangerWatcher.khiMoTrenBanDo = null;
     _hoiDinhKy?.cancel();
     _khiCoTin?.cancel();
     _khiBamTin?.cancel();
@@ -102,14 +118,19 @@ class _HomeScreenState extends State<HomeScreen> {
     // App ĐANG MỞ: Android không tự hiện thông báo, nên tự hiện thanh báo ở đáy màn hình
     final n = tin.notification;
     if (n == null) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('${n.title ?? ''}\n${n.body ?? ''}'),
-      duration: const Duration(seconds: 6),
-      action: SnackBarAction(label: 'Xem', onPressed: () => _chonTab(_tabThongBao)),
-    ));
+    hienThongBaoNhanh(
+      context,
+      n.body ?? '',
+      tieuDe: n.title,
+      loai: LoaiThongBao.thongTin,
+      thoiGian: const Duration(seconds: 6),
+      nutHanhDong: 'Xem',
+      khiBam: () => _chonTab(_tabThongBao),
+    );
   }
 
   void _chonTab(int i) {
+    if (i != _tab && !giamChuyenDong(context)) _doiTab.forward(from: 0);
     setState(() {
       // Thông báo, Lịch sử, Tài khoản: mỗi lần bấm vào thì tải dữ liệu mới
       if (i >= _tabThongBao) _lanMo[i]++;
@@ -206,9 +227,12 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _ketThucHuongDan() async {
     setState(() => _buoc = null);
     _chonTab(_tabBanDo);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-      content: Text('Quên chức năng nào thì bấm biểu tượng ? ở góc trên mỗi màn hình nhé!'),
-    ));
+    hienThongBaoNhanh(
+      context,
+      'Quên chức năng nào thì bấm biểu tượng ? ở góc trên mỗi màn hình nhé!',
+      tieuDe: 'Sẵn sàng rồi',
+      loai: LoaiThongBao.thanhCong,
+    );
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_khoaDaXemHuongDan, true);
@@ -225,12 +249,18 @@ class _HomeScreenState extends State<HomeScreen> {
       child: GestureDetector(
         onTap: () {}, // chặn bấm nhầm vào màn hình phía sau
         child: Container(
-          color: AppColors.chu2,
+          color: AppColors.nhua.withValues(alpha: 0.72), // lớp tối mờ, vẫn thấy màn hình phía sau
           alignment: Alignment.bottomCenter,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Card(
+              // [PHIÊN 16] Mỗi bước hướng dẫn: thẻ trượt lên + hiện dần
+              KeyedSubtree(
+                key: ValueKey('huong_dan_$buoc'),
+                child: XuatHien(
+                doTruot: 28,
+                thuNho: 0.04,
+                child: Card(
                 margin: const EdgeInsets.symmetric(horizontal: 16),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.boBang)),
                 child: Padding(
@@ -255,8 +285,21 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(height: 8),
                       Row(
                         children: [
-                          Text('${buoc + 1}/${kBuocHuongDan.length}',
-                              style: const TextStyle(color: AppColors.chu3, fontWeight: FontWeight.w600)),
+                          // Chấm tiến độ: chấm của bước đang xem kéo dài thành vạch
+                          ...List.generate(
+                            kBuocHuongDan.length,
+                            (i) => AnimatedContainer(
+                              duration: Nhip.vua,
+                              curve: Nhip.ra,
+                              margin: const EdgeInsets.only(right: 5),
+                              width: i == buoc ? 20 : 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                color: i <= buoc ? AppColors.xanh : AppColors.vien,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                          ),
                           const Spacer(),
                           if (!cuoi)
                             TextButton(
@@ -273,6 +316,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                 ),
+              ),
+              ),
               ),
               // Chia đều 5 ô theo 5 tab, mũi tên nằm đúng ô của tab đang giới thiệu
               Row(
@@ -291,18 +336,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
-  // [PHIÊN 15] Nút Báo cáo giữa thanh điều hướng: ô vàng có biểu tượng máy ảnh
-  Widget _nutBaoCao(bool dangChon) => Container(
-        width: 44,
-        height: 30,
-        decoration: BoxDecoration(
-          color: AppColors.vang,
-          borderRadius: BorderRadius.circular(12),
-          border: dangChon ? Border.all(color: AppColors.nhua, width: 2) : null,
-        ),
-        child: const Icon(Icons.add_a_photo_rounded, color: AppColors.nhua, size: 20),
-      );
 
   // ===============================================================
 
@@ -345,11 +378,18 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             // IndexedStack giữ nguyên các tab đã mở: đang điền dở báo cáo,
             // qua xem bản đồ rồi quay lại vẫn còn
-            IndexedStack(index: _tab, children: List.generate(5, _man)),
+            FadeTransition(
+              opacity: CurvedAnimation(parent: _doiTab, curve: Curves.easeOut),
+              child: SlideTransition(
+                position: Tween(begin: const Offset(0, 0.018), end: Offset.zero)
+                    .animate(CurvedAnimation(parent: _doiTab, curve: Nhip.ra)),
+                child: IndexedStack(index: _tab, children: List.generate(5, _man)),
+              ),
+            ),
             if (_buoc != null) _lopHuongDan(), // [PHIÊN 11]
           ],
         ),
-        // [PHIÊN 15] Thanh điều hướng mới: tab Báo cáo ở giữa là nút vàng nổi bật như biển báo
+        // [PHIÊN 16] 5 tab cùng một kiểu, không làm nổi riêng tab Báo cáo
         bottomNavigationBar: DecoratedBox(
           decoration: const BoxDecoration(
             border: Border(top: BorderSide(color: AppColors.vien)),
@@ -364,9 +404,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 selectedIcon: Icon(Icons.map_rounded),
                 label: 'Bản đồ',
               ),
-              NavigationDestination(
-                icon: _nutBaoCao(false),
-                selectedIcon: _nutBaoCao(true),
+              const NavigationDestination(
+                icon: Icon(Icons.add_a_photo_outlined),
+                selectedIcon: Icon(Icons.add_a_photo_rounded),
                 label: 'Báo cáo',
               ),
               NavigationDestination(
@@ -383,7 +423,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 label: 'Thông báo',
               ),
               const NavigationDestination(
-                icon: Icon(Icons.history_rounded),
+                icon: Icon(Icons.receipt_long_outlined),
+                selectedIcon: Icon(Icons.receipt_long_rounded),
                 label: 'Lịch sử',
               ),
               const NavigationDestination(

@@ -23,7 +23,19 @@ app.use(express.json());
 
 app.use('/uploads', express.static('uploads'));
 
-connectDB();
+// [PHIÊN 16] Kết nối xong thì tự dọn dữ liệu của loại sự cố đã bỏ (Ngập nước, Khác...),
+// để các loại đó không bao giờ hiện lại trên app. Không còn gì để dọn thì không làm gì
+connectDB().then(async () => {
+  try {
+    const kq = await require('./services/categoryCleanup').donDuLieuLoaiCu({ xacNhan: true });
+    if (kq.da_xoa) {
+      console.log(`🧹 Đã xóa dữ liệu loại sự cố đã bỏ: ${kq.su_co_da_xoa} sự cố, ${kq.bao_cao} báo cáo, ` +
+        `${kq.thong_bao} thông báo, ${kq.anh} ảnh`);
+    }
+  } catch (loi) {
+    console.error('Lỗi dọn dữ liệu loại sự cố đã bỏ:', loi.message);
+  }
+});
 
 // Route thử nghiệm
 app.get('/', (req, res) => {

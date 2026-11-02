@@ -10,6 +10,7 @@ import 'admin_screen.dart';
 import 'manager_dashboard_screen.dart'; // [PHIÊN 14]
 import 'map_screen.dart';
 import 'profile_screen.dart';
+import '../services/danger_watcher.dart'; // [PHIÊN 19]
 
 // [PHIÊN 13] MÀN KHUNG CỦA QUẢN TRỊ: các tab ở dưới, đồng bộ kiểu với màn người dùng
 //   Quản trị viên : Tổng quan · Duyệt · Bản đồ · Tài khoản
@@ -51,11 +52,16 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     super.initState();
     _demChoDuyet();
     _hoiDinhKy = Timer.periodic(const Duration(seconds: 60), (_) => _demChoDuyet());
+    // [PHIÊN 19] Bấm 1 sự cố trong danh sách "quanh bạn" (từ thanh cảnh báo): mở tab Bản đồ
+    DangerWatcher.khiMoTrenBanDo = (_) {
+      if (mounted) _chonTab(_Tab.banDo);
+    };
   }
 
   @override
   void dispose() {
     _hoiDinhKy?.cancel();
+    DangerWatcher.khiMoTrenBanDo = null;
     super.dispose();
   }
 

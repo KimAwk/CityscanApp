@@ -5,6 +5,8 @@ import '../config.dart';
 import '../services/api_service.dart';
 import '../services/auth_storage.dart';
 import '../theme/app_theme.dart'; // [PHIÊN 15]
+import '../widgets/thong_bao_app.dart'; // [PHIÊN 16]
+import '../theme/app_motion.dart'; // [PHIÊN 16]
 
 // Admin xem danh sách tài khoản và cấp / bỏ quyền admin
 // [PHIÊN 13D] Thêm: thống kê báo cáo từng người, nhãn "Nghi spam", khóa / mở khóa,
@@ -74,8 +76,9 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     });
   }
 
-  void _bao(String noiDung) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(noiDung)));
+  // [PHIÊN 16] Thanh thông báo chung
+  void _bao(String noiDung, {bool ok = true}) {
+    hienThongBaoNhanh(context, noiDung, loai: ok ? LoaiThongBao.thanhCong : LoaiThongBao.loi);
   }
 
   int _so(dynamic x) => (x as num?)?.toInt() ?? 0;
@@ -159,26 +162,24 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     final hienTai = _role(user);
 
     // Hỏi lại trước khi đổi quyền
-    final dongY = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${_nhanDoiQuyen(hienTai, roleMoi)}?'),
-        content: Text(
-          laChinhMinh
-              ? 'Đây là tài khoản của bạn. Sau khi đổi, bạn sẽ ${_moTaQuyen[roleMoi]}'
-              : '${_ten(user)} (${user['username']}) sẽ ${_moTaQuyen[roleMoi]}',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
-          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Đồng ý')),
-        ],
-      ),
+    final dongY = await hienHopThoai<bool>(
+      context,
+      loai: laChinhMinh ? LoaiThongBao.canhBao : LoaiThongBao.thongTin,
+      icon: Icons.manage_accounts_rounded,
+      tieuDe: '${_nhanDoiQuyen(hienTai, roleMoi)}?',
+      noiDung: laChinhMinh
+          ? 'Đây là tài khoản của bạn. Sau khi đổi, bạn sẽ ${_moTaQuyen[roleMoi]}'
+          : '${_ten(user)} (${user['username']}) sẽ ${_moTaQuyen[roleMoi]}',
+      nut: const [
+        NutHopThoai('Đồng ý', true, chinh: true, icon: Icons.check_rounded),
+        NutHopThoai('Hủy', false),
+      ],
     );
     if (dongY != true || !mounted) return;
 
     final result = await ApiService.setUserRole(user['_id'].toString(), roleMoi);
     if (!mounted) return;
-    _bao(result['message']);
+    _bao(result['message'], ok: result['success'] == true);
 
     if (result['success'] == true) {
       if (laChinhMinh) {
@@ -268,17 +269,17 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
       if (nhap == null) return;
       lyDo = nhap;
     } else {
-      final dongY = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Mở khóa tài khoản?'),
-          content: Text('${_ten(u)} sẽ đăng nhập và gửi báo cáo lại được. '
-              'Số lần vi phạm được đếm lại từ 0.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
-            ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Mở khóa')),
-          ],
-        ),
+      final dongY = await hienHopThoai<bool>(
+        context,
+        loai: LoaiThongBao.thanhCong,
+        icon: Icons.lock_open_rounded,
+        tieuDe: 'Mở khóa tài khoản?',
+        noiDung: '${_ten(u)} sẽ đăng nhập và gửi báo cáo lại được. '
+            'Số lần vi phạm được đếm lại từ 0.',
+        nut: const [
+          NutHopThoai('Mở khóa', true, chinh: true, icon: Icons.lock_open_rounded),
+          NutHopThoai('Hủy', false),
+        ],
       );
       if (dongY != true) return;
     }
@@ -286,7 +287,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
 
     final kq = await ApiService.setUserLock(u['_id'].toString(), !dangKhoa, lyDo);
     if (!mounted) return;
-    _bao(kq['message']);
+    _bao(kq['message'], ok: kq['success'] == true);
     if (kq['success'] == true) _loadUsers();
   }
 
@@ -543,7 +544,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const DanhSachXuong(anh: 48) // [PHIÊN 16]
           : _loi
               ? const Center(child: Text('Không tải được danh sách tài khoản'))
               : Column(
@@ -572,7 +573,11 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                             : ListView.builder(
                                 padding: const EdgeInsets.fromLTRB(0, 2, 0, 16),
                                 itemCount: ds.length,
-                                itemBuilder: (_, i) => _theNguoiDung(ds[i]),
+                                itemBuilder: (_, i) => XuatHien.thuTu(
+                                  i,
+                                  key: ValueKey('${ds[i]['_id']}'),
+                                  child: NhanNhun(child: _theNguoiDung(ds[i])),
+                                ),
                               ),
                       ),
                     ),

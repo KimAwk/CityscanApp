@@ -4,6 +4,7 @@ const User = require('../models/User');
 const Report = require('../models/Report');
 const Incident = require('../models/Incident');
 const { khoangCach } = require('../services/notificationService');
+const { LOAI } = require('../config/categories'); // [PHIÊN 16]
 
 // [PHIÊN 9] TÀI KHOẢN NGƯỜI DÙNG: thông tin, địa chỉ nhà, cảnh báo quanh chỗ đang đi
 const BAN_KINH_CHO_PHEP = [1000, 2000, 5000]; // mét: người dùng chọn 1, 2 hoặc 5 km cho nhà
@@ -22,6 +23,7 @@ const docToaDo = (body) => {
 const timSuCoQuanh = async ([lng, lat], banKinh, cacMuc, gioiHan = 10) => {
   const ds = await Incident.find({
     status: 'approved',
+    category_code: { $in: LOAI }, // [PHIÊN 16] bỏ loại đã ngừng dùng
     severity: { $in: cacMuc },
     location: { $geoWithin: { $centerSphere: [[lng, lat], banKinh / BAN_KINH_TRAI_DAT] } }
   }).select('_id category_code severity location').lean();

@@ -10,6 +10,8 @@ import '../services/api_service.dart';
 import '../services/danger_watcher.dart';
 import '../widgets/help_button.dart';
 import '../theme/app_theme.dart'; // [PHIÊN 15]
+import '../theme/app_motion.dart'; // [PHIÊN 16]
+import '../widgets/thong_bao_app.dart'; // [PHIÊN 16]
 import 'location_picker_screen.dart';
 
 // [PHIÊN 9] MÀN TÀI KHOẢN: thông tin, thống kê, địa chỉ nhà, cảnh báo khi di chuyển
@@ -49,8 +51,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
   }
 
-  void _bao(String noiDung) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(noiDung)));
+  // [PHIÊN 16] Thanh thông báo chung: xanh lá khi thành công, đỏ khi lỗi
+  void _bao(String noiDung, {bool ok = true}) {
+    hienThongBaoNhanh(context, noiDung, loai: ok ? LoaiThongBao.thanhCong : LoaiThongBao.loi);
   }
 
   Map<String, dynamic>? get _nha =>
@@ -120,7 +123,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
       if (!mounted) return;
 
-      _bao(kq['message']);
+      _bao(kq['message'], ok: kq['success'] == true);
       if (kq['success'] == true) {
         // Cập nhật ngay trên màn hình, không cần tải lại cả trang
         setState(() {
@@ -130,7 +133,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
     } catch (e) {
       // VD: máy ảo không có camera, chưa cấp quyền camera
-      if (mounted) _bao('Không lấy được ảnh: $e');
+      if (mounted) _bao('Không lấy được ảnh: $e', ok: false);
     } finally {
       // Dù thành công, lỗi hay bấm hủy đều tắt vòng xoay
       if (mounted) setState(() => _dangDoiAnh = false);
@@ -163,7 +166,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     final kq = await ApiService.updateFullName(tenMoi);
     if (!mounted) return;
-    _bao(kq['message']);
+    _bao(kq['message'], ok: kq['success'] == true);
     if (kq['success'] == true) {
       ApiService.me(); // cập nhật tên đã lưu trong máy
       _tai();
@@ -211,7 +214,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final kq = await ApiService.saveHome(lat, lng, diaChi, banKinh);
     if (!mounted) return;
     setState(() => _dangLuu = false);
-    _bao(kq['message']);
+    _bao(kq['message'], ok: kq['success'] == true);
     if (kq['success'] == true) _tai();
   }
 
@@ -241,24 +244,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ? 'Đã tắt cảnh báo khi di chuyển'
         : ok
             ? 'Đã bật cảnh báo khi di chuyển'
-            : 'Cần cấp quyền vị trí để bật cảnh báo');
+            : 'Cần cấp quyền vị trí để bật cảnh báo',
+        ok: !bat || ok);
   }
 
   // ---------- Đăng xuất ----------
   Future<void> _dangXuat() async {
-    final dongY = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Đăng xuất?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.nguy),
-            child: const Text('Đăng xuất'),
-          ),
-        ],
-      ),
+    // [PHIÊN 16] Hộp hỏi chung kiểu biển báo
+    final dongY = await hienHopThoai<bool>(
+      context,
+      loai: LoaiThongBao.loi,
+      icon: Icons.logout_rounded,
+      tieuDe: 'Đăng xuất khỏi CityScan?',
+      noiDung: 'Bạn sẽ không nhận cảnh báo sự cố khi đang di chuyển cho tới lần đăng nhập sau.',
+      nut: const [
+        NutHopThoai('Đăng xuất', true, chinh: true, icon: Icons.logout_rounded),
+        NutHopThoai('Ở lại', false),
+      ],
     );
     if (dongY != true) return;
     DangerWatcher.dung();
@@ -338,9 +340,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                '${so ?? 0}',
-                style: TextStyle(
+              SoChay(
+                (so as num?) ?? 0,
+                kieu: TextStyle(
                   fontSize: 26,
                   fontWeight: FontWeight.w800,
                   letterSpacing: -0.5,
@@ -655,7 +657,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
         actions: const [HelpButton(manHinh: 'tai_khoan')], // [PHIÊN 11]
       ),
       body: _hoSo == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(
+              child: VongLan(
+                mau: AppColors.xanh,
+                size: 72,
+                child: Icon(Icons.person_rounded, color: AppColors.xanh, size: 30),
+              ),
+            )
           : RefreshIndicator(
               onRefresh: _tai,
               child: _loi
@@ -680,7 +688,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     )
                   : ListView(
                       padding: const EdgeInsets.fromLTRB(14, 4, 14, 28),
-                      children: [
+                      // [PHIÊN 16] Các nhóm hiện lần lượt từ trên xuống
+                      children: <Widget>[
                         _theThongTin(),
                         _tieuDeNhom('Cảnh báo sự cố'),
                         _theNha(),
@@ -713,7 +722,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ],
                           ),
                         ),
-                      ],
+                      ].asMap().entries.map((e) => XuatHien.thuTu(e.key, child: e.value)).toList(),
                     ),
             ),
     );

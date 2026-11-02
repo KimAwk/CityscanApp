@@ -50,7 +50,8 @@ exports.getAdminIncidents = async (req, res) => {
           ]
         };
 
-    const incidents = await Incident.find(dieuKien).lean();
+    // [PHIÊN 16] Chỉ các loại đang dùng (dữ liệu loại đã bỏ như Ngập nước không hiện nữa)
+    const incidents = await Incident.find({ ...dieuKien, category_code: { $in: LOAI_HOP_LE } }).lean();
     incidents.sort(sapXepUuTien);
 
     // Lấy report mới nhất (chưa bị từ chối) của mỗi sự cố để có ảnh đại diện + địa chỉ
@@ -375,7 +376,8 @@ exports.getAdminStats = async (req, res) => {
 
     const [suCo, baoCaoCoAI, baoCao7Ngay, soNguoiDung, tongBaoCao, soDuyet, soTuChoi] =
       await Promise.all([
-        Incident.find().select('status category_code severity ai_severity created_at reviewed_at auto_approved').lean(),
+        Incident.find({ category_code: { $in: LOAI_HOP_LE } }) // [PHIÊN 16]
+          .select('status category_code severity ai_severity created_at reviewed_at auto_approved').lean(),
         // [PHIÊN 14B] Bỏ báo cáo AI tự duyệt: chỉ so với quyết định của quản trị viên
         Report.find({ status: 'confirmed', auto_approved: { $ne: true }, ai_confidence_score: { $ne: null } })
           .select('incident_id ai_predicted_category').lean(),

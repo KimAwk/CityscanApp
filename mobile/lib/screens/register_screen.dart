@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/auth_layout.dart'; // [PHIÊN 15]
+import '../widgets/thong_bao_app.dart'; // [PHIÊN 16]
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -61,17 +62,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
       setState(() => _loading = false);
 
       // Báo tạo tài khoản thành công, bấm nút thì quay về màn đăng nhập
-      await showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (ctx) => AlertDialog(
-          icon: const Icon(Icons.check_circle_rounded, color: AppColors.tot, size: 52),
-          title: const Text('Tạo tài khoản thành công'),
-          content: Text('Tài khoản "$username" đã được tạo. Vui lòng đăng nhập để tiếp tục.'),
-          actions: [
-            ElevatedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đăng nhập')),
-          ],
-        ),
+      // [PHIÊN 16] Hộp thành công có dấu tích tự vẽ
+      await hienThanhCong(
+        context,
+        tieuDe: 'Tạo tài khoản thành công',
+        noiDung: 'Tài khoản "$username" đã sẵn sàng. Đăng nhập để bắt đầu phản ánh.',
+        nut: 'Đăng nhập',
       );
       if (!mounted) return;
       // Trả tên đăng nhập về màn đăng nhập để điền sẵn

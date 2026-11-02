@@ -1,26 +1,68 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../app_constants.dart';
 import '../app_navigator.dart';
 import 'api_service.dart';
 import '../theme/app_theme.dart'; // [PHIÊN 15]
+import '../theme/app_motion.dart'; // [PHIÊN 19]
+import '../widgets/su_co_quanh_ban.dart'; // [PHIÊN 19]
 
 // [PHIÊN 9] CẢNH BÁO KHI ĐANG DI CHUYỂN (chỉ chạy khi app đang mở)
 // Mỗi lần đi thêm 200 m -> hỏi server "quanh tôi 2 km có sự cố Nguy hiểm nào không"
 // -> có sự cố CHƯA từng báo thì hiện thanh đỏ trên đầu màn hình
+// [PHIÊN 19] KIẾN TRÚC CẢNH BÁO GẦN BẠN: chỉ có MỘT kênh cảnh báo là thanh này
+//   - Hiện ở mọi màn hình (đang ở tab nào cũng thấy), nút "Xem danh sách" + nút X
+//   - Sự cố đã báo được lưu trong máy: tắt app mở lại cũng không báo lại sự cố cũ
+//   - 2 nguồn phát hiện, 1 giao diện: (a) theo dõi khi đang di chuyển (hỏi server),
+//     (b) màn Bản đồ tự tính từ dữ liệu vừa tải (baoTuBanDo) -> cả 2 đều gọi _hienCanhBao,
+//     dùng chung danh sách "đã báo" nên một sự cố không bao giờ bị báo 2 lần
+//   - Bản đồ KHÔNG có thẻ cảnh báo riêng nữa, chỉ có viên tóm tắt khu vực, và viên đó
+//     tự ẩn khi thanh này đang hiện (nghe dangHienCanhBao) -> không bao giờ hiện cùng lúc
 class DangerWatcher {
   static const int _buocDiChuyen = 200; // mét: đi thêm 200 m mới hỏi lại
   static const Duration _cachNhauToiThieu = Duration(seconds: 20); // không hỏi dồn dập
-  static const Duration _thoiGianHien = Duration(seconds: 10);     // thanh cảnh báo tự ẩn sau 10 giây
+  static const Duration _thoiGianHien = Duration(seconds: 15); // thanh cảnh báo tự ẩn sau 15 giây
 
   static StreamSubscription<Position>? _theoDoi;
   static Timer? _hen;
   static Position? _viTriMoiNhat;
   static DateTime? _lanHoiCuoi;
   static final Set<String> _daCanhBao = {}; // mỗi sự cố chỉ báo 1 lần
+  static const String _khoaDaBao = 'canh_bao_gan_da_xem_v1'; // [PHIÊN 19] lưu trong máy
+  static bool _daTaiDaBao = false;
+
+  // [PHIÊN 19] Thanh cảnh báo đang hiện hay không (bản đồ nghe để ẩn viên tóm tắt)
+  static final ValueNotifier<bool> dangHienCanhBao = ValueNotifier<bool>(false);
+
+  // [PHIÊN 19] Màn khung đăng ký: bấm 1 sự cố trong danh sách thì mở tab Bản đồ tới sự cố đó
+  static void Function(dynamic suCo)? khiMoTrenBanDo;
+
+  // [PHIÊN 19] Vị trí + dữ liệu của lần báo gần nhất, để nút "Xem danh sách" dùng
+  static LatLng? _viTriCanhBao;
+  static List<dynamic>? _dsCoSan;
+
+  // [PHIÊN 19] Màn Bản đồ gọi sau khi có dữ liệu + vị trí: báo các sự cố nguy hiểm chưa từng báo.
+  // nguy: [(sự cố, khoảng cách mét)] trong 2 km; dsBanDo: toàn bộ dữ liệu bản đồ (cho danh sách)
+  static Future<void> baoTuBanDo(
+    List<(dynamic, double)> nguy,
+    LatLng viTri,
+    List<dynamic> dsBanDo,
+  ) async {
+    await _taiDaBao();
+    final moi = <dynamic>[];
+    for (final (s, m) in nguy) {
+      if (_daCanhBao.add('${s['id']}')) moi.add({...Map<String, dynamic>.from(s), 'distance_m': m});
+    }
+    if (moi.isEmpty) return;
+    _luuDaBao();
+    _hienCanhBao(moi, viTri: viTri, dsCoSan: dsBanDo);
+  }
 
   // [PHIÊN 10] Thanh cảnh báo nổi phía trên (Overlay): đè lên màn hình, không đẩy AppBar xuống
   static OverlayEntry? _thanhCanhBao;
@@ -43,6 +85,7 @@ class DangerWatcher {
     if (quyen != LocationPermission.always && quyen != LocationPermission.whileInUse) {
       return false;
     }
+    await _taiDaBao();
 
     _theoDoi = Geolocator.getPositionStream(
       locationSettings: const LocationSettings(
@@ -56,6 +99,24 @@ class DangerWatcher {
   // Người dùng bấm "Bật" trong màn Tài khoản: hỏi quyền rồi bật
   // [PHIÊN 12] Lưu lựa chọn bật/tắt của người dùng trong máy
   static const String _khoaBat = 'canh_bao_di_chuyen_bat';
+
+  // [PHIÊN 19] Đọc / lưu danh sách sự cố đã báo (giữ 200 mã gần nhất)
+  static Future<void> _taiDaBao() async {
+    if (_daTaiDaBao) return;
+    _daTaiDaBao = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _daCanhBao.addAll(prefs.getStringList(_khoaDaBao) ?? const <String>[]);
+    } catch (_) {}
+  }
+
+  static Future<void> _luuDaBao() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final ds = _daCanhBao.toList();
+      await prefs.setStringList(_khoaDaBao, ds.length > 200 ? ds.sublist(ds.length - 200) : ds);
+    } catch (_) {}
+  }
 
   static Future<void> _luuCaiDat(bool bat) async {
     try {
@@ -92,6 +153,7 @@ class DangerWatcher {
     _viTriMoiNhat = null;
     _lanHoiCuoi = null;
     _daCanhBao.clear();
+    _daTaiDaBao = false; // tài khoản sau đọc lại danh sách đã báo trong máy
     _anCanhBao(); // đang hiện thanh cảnh báo thì ẩn luôn
   }
 
@@ -101,9 +163,7 @@ class DangerWatcher {
     _viTriMoiNhat = p;
     if (_hen != null) return;
 
-    final daQua = _lanHoiCuoi == null
-        ? _cachNhauToiThieu
-        : DateTime.now().difference(_lanHoiCuoi!);
+    final daQua = _lanHoiCuoi == null ? _cachNhauToiThieu : DateTime.now().difference(_lanHoiCuoi!);
     final conCho = daQua >= _cachNhauToiThieu ? Duration.zero : _cachNhauToiThieu - daQua;
 
     _hen = Timer(conCho, () {
@@ -124,33 +184,56 @@ class DangerWatcher {
     for (final d in ds) {
       if (_daCanhBao.add(d['id'].toString())) moi.add(d); // add trả về true nếu chưa có
     }
-    if (moi.isNotEmpty) _hienCanhBao(moi);
+    if (moi.isNotEmpty) {
+      _luuDaBao();
+      _hienCanhBao(moi, viTri: LatLng(p.latitude, p.longitude));
+    }
   }
 
-  // Dưới 50 m thì ghi "ngay gần bạn" thay vì "cách bạn khoảng 0 m"
-  static String _viTri(num met) {
-    if (met < 50) return 'ngay gần bạn';
-    if (met < 1000) return 'cách bạn khoảng ${(met / 10).round() * 10} m';
-    return 'cách bạn khoảng ${(met / 1000).toStringAsFixed(1)} km';
-  }
+  // Dưới 30 m thì ghi "ngay chỗ bạn đang đứng" thay vì "cách bạn 0 m"
+  static String _viTri(num met) => khoangCachChu(met.toDouble()).toLowerCase();
 
   static void _anCanhBao() {
     _henAn?.cancel();
     _henAn = null;
     _thanhCanhBao?.remove();
     _thanhCanhBao = null;
+    dangHienCanhBao.value = false;
   }
 
-  // [PHIÊN 10] Thanh đỏ nổi ở TRÊN cùng, đang ở màn nào cũng thấy
-  static void _hienCanhBao(List<dynamic> ds) {
+  // [PHIÊN 19] Bấm "Xem danh sách": ẩn thanh, mở bảng sự cố trong 2 km quanh vị trí mới nhất
+  static void _xemDanhSach() {
+    final viTri = _viTriCanhBao;
+    final ctx = AppNavigator.navigatorKey.currentState?.overlay?.context;
+    _anCanhBao();
+    if (viTri == null || ctx == null) return;
+    hienSuCoQuanhBan(
+      ctx,
+      viTri: viTri,
+      dsCoSan: _dsCoSan,
+      khiChon: (s) {
+        // Màn khung chuyển sang tab Bản đồ; bản đồ nghe suCoCanXemTrenBanDo để tới đúng chỗ
+        khiMoTrenBanDo?.call(s);
+        suCoCanXemTrenBanDo.value = s;
+      },
+    );
+  }
+
+  // [PHIÊN 10] Thanh cảnh báo nổi ở TRÊN cùng, đang ở màn nào cũng thấy
+  // [PHIÊN 19] Kiểu thẻ trắng viền đỏ (đồng bộ với các thông báo khác), có nút
+  //            "Xem danh sách" sự cố trong 2 km và nút X, thay cho nút "Đã biết"
+  static void _hienCanhBao(List<dynamic> ds, {required LatLng viTri, List<dynamic>? dsCoSan}) {
     final overlay = AppNavigator.navigatorKey.currentState?.overlay;
     if (overlay == null) return;
+    _viTriCanhBao = viTri;
+    _dsCoSan = dsCoSan;
 
     final ganNhat = ds.first; // server đã sắp xếp gần nhất lên đầu
     final ten = kCategoryNames[ganNhat['category_code']] ?? 'Sự cố';
-    final them = ds.length > 1 ? ' và ${ds.length - 1} sự cố nguy hiểm khác' : '';
-    final noiDung = '$ten mức Nguy hiểm ${_viTri(ganNhat['distance_m'] as num)}$them. '
-        'Hãy cân nhắc đi đường khác.';
+    final tieuDe = ds.length == 1
+        ? 'Có sự cố nguy hiểm gần bạn'
+        : '${ds.length} sự cố nguy hiểm gần bạn';
+    final phu = '$ten, ${_viTri(ganNhat['distance_m'] as num)}';
 
     _anCanhBao(); // đang hiện cái cũ thì thay bằng cái mới
     HapticFeedback.heavyImpact(); // rung nhẹ
@@ -164,39 +247,89 @@ class DangerWatcher {
           bottom: false, // chừa chỗ thanh trạng thái (giờ, pin) ở trên
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-            // [PHIÊN 15] Thanh cảnh báo kiểu biển báo: nền nhựa đường, ô đỏ có dấu chấm than
-            child: Material(
-              color: AppColors.nhua,
-              elevation: 8,
-              borderRadius: BorderRadius.circular(AppTheme.boThe),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: AppColors.nguy,
-                        borderRadius: BorderRadius.circular(13),
+            child: XuatHien(
+              doTruot: -24,
+              thoiGian: Nhip.vua,
+              child: Material(
+                color: Colors.white,
+                elevation: 8,
+                shadowColor: const Color(0x551C2630),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppTheme.boThe),
+                  side: const BorderSide(color: AppColors.nguy, width: 1.8),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 10, 4, 6),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          VongLan(
+                            mau: AppColors.nguy,
+                            size: 48,
+                            child: Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: AppColors.nguy,
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                              child: const Icon(
+                                Icons.warning_amber_rounded,
+                                color: Colors.white,
+                                size: 21,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  tieuDe,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14.5,
+                                    color: Color(0xFFA32626),
+                                  ),
+                                ),
+                                const SizedBox(height: 1),
+                                Text(
+                                  phu,
+                                  style: const TextStyle(fontSize: 13, color: AppColors.chu2),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Đóng',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: _anCanhBao,
+                            icon: const Icon(Icons.close_rounded, size: 20, color: AppColors.chu3),
+                          ),
+                        ],
                       ),
-                      child: const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 26),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        noiDung,
-                        style: const TextStyle(color: Colors.white, fontSize: 14.5, height: 1.4),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: _xemDanhSach,
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.nguy,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          icon: const Icon(Icons.format_list_bulleted_rounded, size: 18),
+                          label: const Text(
+                            'Xem danh sách sự cố trong 2 km',
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
                       ),
-                    ),
-                    TextButton(
-                      onPressed: _anCanhBao,
-                      child: const Text(
-                        'Đã biết',
-                        style: TextStyle(color: AppColors.vang, fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -206,6 +339,7 @@ class DangerWatcher {
     );
 
     overlay.insert(_thanhCanhBao!);
+    dangHienCanhBao.value = true;
     _henAn = Timer(_thoiGianHien, _anCanhBao);
   }
 }
