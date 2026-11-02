@@ -4,9 +4,9 @@ const BAN_KINH_GOP = {
   pothole: 30,      // ổ gà: nhỏ, cố định, mỗi cái cách nhau vài chục mét là cái khác
   fallen_tree: 30,  // cây đổ: 1 cây 1 chỗ
   landslide: 50,    // sụt lở: vùng rộng hơn
-  flood: 150        // ngập: cả đoạn đường, người báo đứng rải rác
+  crack: 40         // [PHIÊN 14D] nứt đường: vết nứt kéo dài vài chục mét
 };
 
-const MAC_DINH = 30; // loại khác chưa khai báo
+const MAC_DINH = 30; // loại chưa khai báo
 
 module.exports = (category_code) => BAN_KINH_GOP[category_code] || MAC_DINH;

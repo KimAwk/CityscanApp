@@ -1,6 +1,8 @@
 // [PHIÊN 14] DASHBOARD ĐIỀU HÀNH CHO BAN QUẢN LÝ
 // [PHIÊN 14B] Lọc theo Tháng/Năm (hoặc 7/30 ngày), thẻ chính có biểu đồ tròn, xu hướng 2 đường theo tháng,
 //             báo cáo theo loại và theo khu vực, tiến độ người dân gửi phản ánh (thanh %)
+// [PHIÊN 14D] 4 loại sự cố (bỏ Ngập nước, Khác; thêm Nứt đường); lọc thêm: so sánh 2 tháng bất kỳ,
+//             khoảng ngày tùy chọn; phần AI chỉ giữ số liệu quản lý cần (bỏ ma trận, KNN...)
 //
 // File này CHỈ TÍNH TOÁN trên các mảng dữ liệu, KHÔNG gọi database:
 //   - dễ kiểm thử (đưa dữ liệu mẫu vào là ra kết quả)
@@ -9,8 +11,7 @@
 //
 // Quy ước giờ: mọi mốc ngày/tháng tính theo giờ Việt Nam (UTC+7), không phụ thuộc giờ của máy chủ
 
-const LOAI = ['pothole', 'flood', 'landslide', 'fallen_tree', 'other'];
-const LOAI_AI = ['pothole', 'flood', 'landslide', 'fallen_tree']; // 4 lớp model YOLO học được
+const { LOAI, LOAI_AI } = require('../config/categories'); // [PHIÊN 14D] 4 loại, 3 loại AI đã học
 const MUC = ['low', 'medium', 'high', 'danger'];
 
 const MOT_PHUT = 60 * 1000;
@@ -124,46 +125,110 @@ const soSanh = (hienTai, truoc) => ({
 });
 
 // ===================== KỲ THỐNG KÊ =====================
-// month = 'YYYY-MM' -> theo tháng; range = '7d' | '30d' | ... -> khoảng nhanh; không có gì -> tháng này.
-// Kỳ trước: tháng đang chạy thì so với CÙNG SỐ NGÀY đầu tháng trước; tháng đã qua thì so cả tháng trước;
-// khoảng nhanh thì so khoảng dài bằng nhau nằm liền trước
-const xacDinhKy = (now, range, month) => {
+// Các cách chọn kỳ (tham số query của GET /api/dashboard):
+//   month=YYYY-MM                 -> theo tháng, so với tháng liền trước
+//   month=YYYY-MM&compare=YYYY-MM -> [PHIÊN 14D] so sánh 2 tháng bất kỳ
+//   from=YYYY-MM-DD&to=YYYY-MM-DD -> [PHIÊN 14D] khoảng ngày tùy chọn (có thể qua nhiều tháng),
+//                                    so với khoảng dài bằng nhau nằm liền trước
+//   range=7d | 30d                -> xem nhanh N ngày qua, so với N ngày liền trước
+//   (không có gì)                 -> tháng này
+// Tháng đang chạy thì kỳ so sánh chỉ lấy CÙNG SỐ NGÀY đầu tháng (vd hôm nay ngày 15 thì so ngày 1–15)
+
+// 'YYYY-MM-DD' -> mốc 0 giờ (giờ VN) của ngày đó; sai định dạng / ngày không có thật thì null
+const ngayVN = (chuoi) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(chuoi || ''));
+  if (!m) return null;
+  const nam = Number(m[1]);
+  const thang = Number(m[2]);
+  const ngay = Number(m[3]);
+  const d = new Date(Date.UTC(nam, thang - 1, ngay));
+  if (d.getUTCFullYear() !== nam || d.getUTCMonth() !== thang - 1 || d.getUTCDate() !== ngay) return null;
+  return d.getTime() - LECH_GIO_VN;
+};
+
+// 'YYYY-MM' -> { nam, thang } hợp lệ và không ở tương lai, sai thì null
+const docThang = (chuoi, now) => {
+  const m = /^(\d{4})-(\d{2})$/.exec(String(chuoi || ''));
+  if (!m) return null;
+  const nam = Number(m[1]);
+  const thang = Number(m[2]);
+  if (thang < 1 || thang > 12 || dauThang(nam, thang) > now) return null;
+  return { nam, thang };
+};
+
+const ngayNgan = (ms) => {
+  const d = gioVN(ms);
+  return `${hai(d.getUTCDate())}/${hai(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`;
+};
+
+// Kỳ liền trước của khoảng [tu, den): lùi đúng số NGÀY TRÒN của khoảng, lấy cùng độ dài thời gian
+// (khoảng có hôm nay thì kỳ trước cũng chỉ tính tới cùng giờ, so sánh công bằng)
+const kyLienTruoc = (tu, den) => {
+  const soNgay = Math.ceil((den - tu) / MOT_NGAY);
+  const tuTruoc = tu - soNgay * MOT_NGAY;
+  return { tuTruoc, denTruoc: Math.min(tuTruoc + (den - tu), tu) };
+};
+
+const xacDinhKy = (now, { range, month, compare, from, to } = {}) => {
   const homNay = gioVN(now);
   const namNay = homNay.getUTCFullYear();
   const thangNay = homNay.getUTCMonth() + 1;
 
+  // ----- Khoảng ngày tùy chọn -----
+  const a = ngayVN(from);
+  const b = ngayVN(to);
+  if (a !== null && b !== null && !month) {
+    const tu = Math.min(a, b);
+    const den = Math.min(Math.max(a, b) + MOT_NGAY, now + 1);
+    if (tu < den) {
+      const { tuTruoc, denTruoc } = kyLienTruoc(tu, den);
+      const cuoi = den - 1;
+      return {
+        kind: 'custom', key: `${ngayNgan(tu)}-${ngayNgan(cuoi)}`,
+        label: `${ngayNgan(tu)} – ${ngayNgan(cuoi)}`,
+        previous_label: `kỳ liền trước (${ngayNgan(tuTruoc)} – ${ngayNgan(denTruoc - 1)})`,
+        year: gioVN(cuoi).getUTCFullYear(), month: null, same_period: false,
+        tu, den, tuTruoc, denTruoc
+      };
+    }
+  }
+
+  // ----- Xem nhanh N ngày qua -----
   if (KHOANG[range] && !month) {
     const c = KHOANG[range];
     const tu = c.soThang
       ? dauThang(namNay, thangNay - (c.soThang - 1))
       : dauNgayVN(now) - (c.soNgay - 1) * MOT_NGAY;
     const den = now + 1;
+    const { tuTruoc, denTruoc } = kyLienTruoc(tu, den);
     return {
       kind: 'range', key: range, label: c.ten, previous_label: 'kỳ liền trước',
       year: namNay, month: null, same_period: false,
-      tu, den, tuTruoc: tu - (den - tu), denTruoc: tu
+      tu, den, tuTruoc, denTruoc
     };
   }
 
-  const m = /^(\d{4})-(\d{2})$/.exec(String(month || ''));
-  let nam = m ? Number(m[1]) : namNay;
-  let thang = m ? Number(m[2]) : thangNay;
-  if (thang < 1 || thang > 12 || dauThang(nam, thang) > now) {
-    nam = namNay;
-    thang = thangNay;
-  }
+  // ----- Theo tháng (có thể kèm tháng so sánh) -----
+  const chon = docThang(month, now) || { nam: namNay, thang: thangNay };
+  const { nam, thang } = chon;
   const tu = dauThang(nam, thang);
   const cuoiThang = dauThang(nam, thang + 1);
   const dangChay = cuoiThang > now;
   const den = Math.min(cuoiThang, now + 1);
-  const tuTruoc = dauThang(nam, thang - 1);
-  const denTruoc = dangChay ? Math.min(tuTruoc + (den - tu), tu) : tu;
+
+  const ss = docThang(compare, now);
+  const laSoSanh = ss && !(ss.nam === nam && ss.thang === thang);
+  const tuTruoc = laSoSanh ? dauThang(ss.nam, ss.thang) : dauThang(nam, thang - 1);
+  const cuoiTruoc = laSoSanh ? Math.min(dauThang(ss.nam, ss.thang + 1), now + 1) : tu;
+  const denTruoc = dangChay ? Math.min(tuTruoc + (den - tu), cuoiTruoc) : cuoiTruoc;
   const t = gioVN(tuTruoc);
   return {
-    kind: 'month', key: `${nam}-${hai(thang)}`,
+    kind: laSoSanh ? 'compare' : 'month',
+    key: laSoSanh ? `${nam}-${hai(thang)}_${t.getUTCFullYear()}-${hai(t.getUTCMonth() + 1)}` : `${nam}-${hai(thang)}`,
     label: `tháng ${thang}/${nam}`,
     previous_label: `tháng ${t.getUTCMonth() + 1}/${t.getUTCFullYear()}`,
     year: nam, month: thang, same_period: dangChay,
+    compare_month: laSoSanh ? `${t.getUTCFullYear()}-${hai(t.getUTCMonth() + 1)}` : null,
     tu, den, tuTruoc, denTruoc
   };
 };
@@ -177,8 +242,10 @@ exports.khuVuc = khuVuc;
 // Lý do AI KHÔNG tự duyệt (report.auto_decision, ghi ở reportController.xetTuDuyet)
 const LY_DO_KHONG_TU_DUYET = ['no_detection', 'category_mismatch', 'low_confidence', 'unsupported', 'ai_error'];
 
-exports.tinhDashboard = ({ reports, incidents, users, sessions = [], now = Date.now(), range, month, knn = null }) => {
-  const ky = xacDinhKy(now, range, month);
+exports.tinhDashboard = ({
+  reports, incidents, users, sessions = [], now = Date.now(), range, month, compare, from, to
+}) => {
+  const ky = xacDinhKy(now, { range, month, compare, from, to });
   const { tu, den, tuTruoc, denTruoc } = ky;
 
   const suCoTheoId = new Map(incidents.map(i => [String(i._id), i]));
@@ -427,110 +494,36 @@ exports.tinhDashboard = ({ reports, incidents, users, sessions = [], now = Date.
       })
   };
 
-  // ----- 8. Hiệu năng mô hình AI (chấm sau khi gửi, so với quyết định của quản trị viên) -----
-  // Chỉ dùng báo cáo do QUẢN TRỊ VIÊN quyết định (bỏ báo cáo AI tự duyệt, xem mục 8e)
-  const daXet = bcKy.filter(r => ['confirmed', 'rejected'].includes(r.status) && nguoiDaXet(r));
-  const daDuyet = bcKy.filter(r => r.status === 'confirmed' && nguoiDaXet(r));
-
-  // 8a. Ma trận nhầm lẫn loại sự cố: hàng = loại thật (admin chốt), cột = AI đoán
-  const cotDoan = [...LOAI_AI, 'none'];
-  const maTran = LOAI_AI.map(() => cotDoan.map(() => 0));
-  daDuyet.forEach(r => {
-    if (r.ai_confidence_score === null || r.ai_confidence_score === undefined) return;
-    const hang = LOAI_AI.indexOf(suCoCua(r)?.category_code);
-    if (hang < 0) return;
-    const doan = String(r.ai_predicted_category || '').toLowerCase();
-    const cot = LOAI_AI.includes(doan) ? LOAI_AI.indexOf(doan) : cotDoan.length - 1;
-    maTran[hang][cot]++;
-  });
-  const tongCot = (c) => maTran.reduce((s, hang) => s + hang[c], 0);
-  const theoLop = LOAI_AI.map((l, i) => {
-    const support = maTran[i].reduce((a, b) => a + b, 0);
-    const precision = tiLe(maTran[i][i], tongCot(i));
-    const recall = tiLe(maTran[i][i], support);
-    const f1 = precision !== null && recall !== null && precision + recall > 0
-      ? (2 * precision * recall) / (precision + recall)
-      : (support ? 0 : null);
-    return { code: l, support, precision, recall, f1 };
-  });
-  const lopCoMau = theoLop.filter(c => c.support > 0 && c.f1 !== null);
-  const soMauLoai = theoLop.reduce((s, c) => s + c.support, 0);
-  const soDungLoai = LOAI_AI.reduce((s, l, i) => s + maTran[i][i], 0);
-
-  // 8b. AI dùng như BỘ LỌC TỰ ĐỘNG: "AI khớp loại" coi là AI nói THẬT, so với quyết định của admin
-  const loc = { tp: 0, fp: 0, fn: 0, tn: 0 };
-  daXet.forEach(r => {
-    const kq = ketQuaAI(r);
-    if (!['matched', 'wrong_type', 'no_detection'].includes(kq)) return;
-    const aiNoiThat = kq === 'matched';
-    const adminDuyet = r.status === 'confirmed';
-    if (aiNoiThat && adminDuyet) loc.tp++;
-    else if (aiNoiThat) loc.fp++;
-    else if (adminDuyet) loc.fn++;
-    else loc.tn++;
-  });
-  const soLoc = loc.tp + loc.fp + loc.fn + loc.tn;
-
-  // 8c. Mức độ: KNN gợi ý so với mức admin chốt (sự cố tạo trong kỳ, có đủ 2 mức).
-  // Bỏ sự cố AI tự duyệt: mức của chúng chính là mức KNN, so với chính nó không có ý nghĩa
-  const maTranMuc = MUC.map(() => MUC.map(() => 0));
-  const lech = { exact: 0, within_one: 0, under: 0, over: 0, samples: 0 };
+  // ----- 8. AI (chỉ các số liệu quản lý cần) -----
+  // 8a. AI nhận đúng loại: chỉ xét báo cáo QUẢN TRỊ VIÊN đã duyệt (biết loại thật), bỏ báo cáo AI tự duyệt
+  // 8b. Mức độ AI đánh giá khớp mức quản trị viên chốt (bỏ sự cố AI tự duyệt: mức đó do chính AI chốt)
+  const maTranMuc = { exact: 0, within_one: 0, under: 0, over: 0, samples: 0 };
   scKy.forEach(i => {
     if (i.auto_approved) return;
     const a = MUC.indexOf(i.severity);
     const b = MUC.indexOf(i.ai_severity);
     if (a < 0 || b < 0) return;
-    maTranMuc[a][b]++;
-    lech.samples++;
-    if (a === b) lech.exact++;
-    if (Math.abs(a - b) <= 1) lech.within_one++;
-    if (b < a) lech.under++; // AI đánh giá NHẸ hơn thực tế (nguy hiểm hơn)
-    if (b > a) lech.over++;
+    maTranMuc.samples++;
+    if (a === b) maTranMuc.exact++;
+    if (Math.abs(a - b) <= 1) maTranMuc.within_one++;
+    if (b < a) maTranMuc.under++; // AI đánh giá NHẸ hơn thực tế
+    if (b > a) maTranMuc.over++;
   });
 
-  // 8d. Điểm tin cậy AI: báo cáo thật có điểm cao hơn báo cáo bị từ chối không
-  const diem = (trangThai) => bcKy
-    .filter(r => r.status === trangThai && nguoiDaXet(r) && !['not_scored', 'failed'].includes(ketQuaAI(r)))
-    .map(r => r.ai_confidence_score);
-  const diemDuyet = diem('confirmed');
-  const diemTuChoi = diem('rejected');
-
   const ai = {
-    category: {
-      accuracy: tiLe(soDungLoai, soMauLoai),
-      samples: soMauLoai,
-      macro_f1: lopCoMau.length ? trungBinh(lopCoMau.map(c => c.f1)) : null,
-      per_class: theoLop,
-      confusion: { actual: LOAI_AI, predicted: cotDoan, matrix: maTran }
-    },
+    category: { accuracy: csKy.ai_accuracy, samples: csKy.ai_samples },
     severity: {
-      ...lech,
-      exact_rate: tiLe(lech.exact, lech.samples),
-      within_one_rate: tiLe(lech.within_one, lech.samples),
-      under_rate: tiLe(lech.under, lech.samples),
-      over_rate: tiLe(lech.over, lech.samples),
-      confusion: { levels: MUC, matrix: maTranMuc }
-    },
-    trust: {
-      confirmed_avg: trungBinh(diemDuyet),
-      rejected_avg: trungBinh(diemTuChoi),
-      confirmed_samples: diemDuyet.length,
-      rejected_samples: diemTuChoi.length
-    },
-    screening: {
-      ...loc,
-      samples: soLoc,
-      accuracy: tiLe(loc.tp + loc.tn, soLoc),
-      precision: tiLe(loc.tp, loc.tp + loc.fp),
-      recall: tiLe(loc.tp, loc.tp + loc.fn),
-      specificity: tiLe(loc.tn, loc.tn + loc.fp),
-      auto_share: tiLe(loc.tp + loc.fp, soLoc) // phần khối lượng có thể tự duyệt nếu tin AI
+      samples: maTranMuc.samples,
+      exact_rate: tiLe(maTranMuc.exact, maTranMuc.samples),
+      within_one_rate: tiLe(maTranMuc.within_one, maTranMuc.samples),
+      under_rate: tiLe(maTranMuc.under, maTranMuc.samples),
+      over_rate: tiLe(maTranMuc.over, maTranMuc.samples)
     }
   };
 
-  // 8e. [PHIÊN 14B] AI TỰ DUYỆT: AI nhận ra đúng loại người gửi chọn (tin cậy >= 50%) thì tự duyệt;
-  // AI không nhận ra / người gửi đổi loại / tin cậy thấp thì chuyển quản trị viên.
-  // "Bị lật lại" = AI đã tự duyệt nhưng quản trị viên kiểm tra sau và từ chối -> đo độ chính xác tự duyệt
+  // 8c. AI TỰ DUYỆT: AI nhận ra đúng loại người gửi chọn (tin cậy >= 50%) thì tự duyệt;
+  // AI không nhận ra / người gửi đổi loại / tin cậy thấp / loại AI chưa học thì chuyển quản trị viên.
+  // "Bị lật lại" = AI đã tự duyệt nhưng quản trị viên kiểm tra sau và từ chối
   const bcAIXet = bcKy.filter(r => r.auto_decision);
   const bcTuDuyet = bcAIXet.filter(r => r.auto_approved);
   const biLatLai = bcTuDuyet.filter(r => r.status === 'rejected').length;
@@ -542,7 +535,7 @@ exports.tinhDashboard = ({ reports, incidents, users, sessions = [], now = Date.
   });
   const adminDaXuLy = chuyenAdmin.filter(r => ['confirmed', 'rejected'].includes(r.status));
   ai.auto_approval = {
-    threshold: 0.5,
+    threshold: 0.5, // khớp NGUONG_TU_DUYET ở controllers/reportController.js
     decided: bcAIXet.length,
     auto: bcTuDuyet.length,
     manual: chuyenAdmin.length,
@@ -556,9 +549,6 @@ exports.tinhDashboard = ({ reports, incidents, users, sessions = [], now = Date.
     // Thời gian quản trị viên duyệt (trung vị, giờ) để so với AI duyệt tức thì
     admin_median_review_hours: csKy.median_review_hours
   };
-
-  // 8f. [PHIÊN 14B] Mô hình KNN đánh giá mức độ nguy hiểm (tham số + kiểm định LOOCV)
-  ai.knn = knn;
 
   // ----- 9. Phân bố trong kỳ -----
   const theoMuc = { danger: 0, high: 0, medium: 0, low: 0, none: 0 };
@@ -654,9 +644,9 @@ exports.tinhDashboard = ({ reports, incidents, users, sessions = [], now = Date.
   const highlights = [];
   const pct = (x) => `${Math.round(Math.abs(x) * 100)}%`;
   const bcDoi = kpis.reports.delta_pct;
-  const soVoi = ky.kind === 'month'
+  const soVoi = ['month', 'compare'].includes(ky.kind)
     ? (ky.same_period ? `cùng kỳ ${ky.previous_label}` : ky.previous_label)
-    : 'kỳ liền trước';
+    : ky.previous_label;
   if (csTruoc.reports === 0 && csKy.reports > 0) {
     highlights.push({ type: 'info', text: `Nhận ${csKy.reports} báo cáo trong ${ky.label} (${soVoi} chưa có dữ liệu)` });
   } else if (csTruoc.reports < 5) {
@@ -734,6 +724,7 @@ exports.tinhDashboard = ({ reports, incidents, users, sessions = [], now = Date.
       same_period: ky.same_period,
       year: ky.year,
       month: ky.month,
+      compare_month: ky.compare_month || null, // [PHIÊN 14D]
       from: new Date(tu),
       to: new Date(den - 1),
       previous_from: new Date(tuTruoc),

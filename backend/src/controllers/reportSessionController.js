@@ -2,7 +2,7 @@ const ReportSession = require('../models/ReportSession');
 
 // [PHIÊN 14B] THEO DÕI TIẾN ĐỘ GỬI PHẢN ÁNH
 const BUOC_APP_GUI = ['photo', 'ai', 'category', 'location']; // 'submitted' chỉ server đánh dấu
-const LOAI_HOP_LE = ['pothole', 'flood', 'landslide', 'fallen_tree', 'other'];
+const { LOAI: LOAI_HOP_LE } = require('../config/categories'); // [PHIÊN 14D]
 const KQ_AI = ['detected', 'no_detection', 'error'];
 const MA_HOP_LE = /^[A-Za-z0-9_-]{8,64}$/;
 

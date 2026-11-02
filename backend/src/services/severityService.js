@@ -1,12 +1,12 @@
 // ĐÁNH GIÁ MỨC ĐỘ NGUY HIỂM cho 1 report
 // [PHIÊN 14B] Dùng thuật toán K-láng giềng gần nhất (KNN) thay cho luật cố định:
 //   1. Mỗi báo cáo được mô tả bằng 3 đặc trưng (đã chuẩn hóa về 0..1):
-//        x1 = mức câu trả lời của người gửi (vd ngập: mắt cá 0 · nửa bánh 0,5 · yên xe 1)
+//        x1 = mức câu trả lời của người gửi (vd sụt lở: không chắn 0 · chắn một phần 0,5 · chắn hết 1)
 //        x2 = số vật thể AI phát hiện (tối đa 5)   -> min(số, 5) / 5
 //        x3 = tỉ lệ diện tích vật thể trong ảnh    -> min(tỉ lệ, Amax) / Amax
-//             (Amax theo loại: ổ gà 40% · ngập 100% · sụt lở 60% · cây đổ 60%)
+//             (Amax theo loại: ổ gà 40% · sụt lở 60% · cây đổ 60% · nứt đường 40%)
 //   2. Khoảng cách Euclid có trọng số: d = √(2·Δx1² + Δx2² + Δx3²)
-//      (câu trả lời nặng gấp đôi vì chứa thông tin ảnh không đo được: độ sâu, chắn đường, dây điện)
+//      (câu trả lời nặng gấp đôi vì chứa thông tin ảnh không đo được: chắn đường, dây điện, lún)
 //   3. Lấy k mẫu gần nhất CÙNG LOẠI sự cố, mỗi mẫu bỏ phiếu cho mức của nó với sức nặng
 //      = trọng số mẫu / (d + 0,05): mẫu càng gần càng có tiếng nói lớn
 //   4. Mức nhiều phiếu nhất là kết quả; độ tin cậy = phiếu của mức đó / tổng phiếu.
@@ -23,7 +23,8 @@ const { THANG_TRA_LOI, TEN_TRA_LOI, MAU_THAM_CHIEU, DIEN_TICH_TOI_DA } = require
 // Thứ tự 4 mức từ nhẹ đến nặng
 const MUC = ['low', 'medium', 'high', 'danger'];
 const TEN_MUC = { low: 'Thấp', medium: 'Trung bình', high: 'Cao', danger: 'Nguy hiểm' };
-const TEN_LOAI = { pothole: 'ổ gà', flood: 'vùng ngập', landslide: 'vùng sụt lở', fallen_tree: 'cây đổ' };
+const TEN_LOAI = { pothole: 'ổ gà', landslide: 'vùng sụt lở', fallen_tree: 'cây đổ', crack: 'vết nứt' };
+const { LOAI_AI } = require('../config/categories'); // [PHIÊN 14D] loại AI chưa học thì chỉ dựa câu trả lời
 
 const K_UNG_VIEN = [3, 5, 7];
 const K_MAC_DINH = 5;
@@ -31,7 +32,7 @@ const TRONG_SO_DAC_TRUNG = [2, 1, 1];
 const TRONG_SO_MAU = { reference: 1, admin: 2 };
 const SO_VAT_THE_TOI_DA = 5;
 const EPSILON = 0.05;
-const MUC_MAC_DINH = 'medium'; // loại "Khác": chưa có mô hình
+const MUC_MAC_DINH = 'medium'; // loại chưa có tập mẫu
 const THOI_GIAN_LUU_DEM = 5 * 60 * 1000; // tập mẫu đọc lại từ database tối đa 5 phút 1 lần
 
 // Loại này có câu hỏi không
@@ -188,7 +189,10 @@ const kiemDinh = (theoLoai, k) => {
 const moTaDacTrung = (category_code, f) => {
   const phan = [];
   if (f.answer) phan.push(`người gửi chọn "${TEN_TRA_LOI[f.answer] || f.answer}"`);
-  if (f.ai_ok) {
+  if (!LOAI_AI.includes(category_code)) {
+    // [PHIÊN 14D] Loại AI chưa học (nứt đường): mức chỉ dựa vào câu trả lời của người gửi
+    phan.push('AI chưa nhận diện loại này, đánh giá theo câu trả lời');
+  } else if (f.ai_ok) {
     phan.push(f.count
       ? `AI thấy ${f.count} ${TEN_LOAI[category_code] || 'vật thể'}, chiếm ${Math.round(f.area_ratio * 100)}% ảnh`
       : `AI không thấy ${TEN_LOAI[category_code] || 'vật thể'} trong ảnh`);
@@ -209,7 +213,7 @@ exports.danhGiaMucDo = async (category_code, answer, aiResult) => {
       severity: MUC_MAC_DINH,
       confidence: null,
       features: f,
-      reason: `Loại "Khác" chưa có mô hình: mặc định ${TEN_MUC[MUC_MAC_DINH]}, chờ quản trị viên đánh giá`
+      reason: `Loại này chưa có tập mẫu: mặc định ${TEN_MUC[MUC_MAC_DINH]}, chờ quản trị viên đánh giá`
     };
   }
 

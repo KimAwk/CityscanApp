@@ -18,8 +18,8 @@ const LY_DO_ANH = {
 };
 
 // [PHIÊN 14B] Các loại model AI nhận diện được, và tên tiếng Việt để báo cho người dùng
-const LOAI_AI = ['pothole', 'flood', 'landslide', 'fallen_tree'];
-const TEN_LOAI = { pothole: 'Ổ gà', flood: 'Ngập nước', landslide: 'Sụt lở', fallen_tree: 'Cây đổ' };
+// [PHIÊN 14D] Lấy từ danh mục dùng chung (đã bỏ Ngập nước và Khác, thêm Nứt đường)
+const { LOAI_AI, TEN_LOAI, laLoaiHopLe } = require('../config/categories');
 
 // [PHIÊN 14B] ĐIỀU KIỆN AI TỰ DUYỆT: loại AI tin nhất (detections[0]) TRÙNG loại người gửi chọn
 // và độ tin cậy >= ngưỡng. Còn lại để quản trị viên duyệt, kèm lý do
@@ -35,6 +35,23 @@ const xetTuDuyet = (category_code, aiResult) => {
   return { auto: true, reason: 'ai_matched' };
 };
 exports.NGUONG_TU_DUYET = NGUONG_TU_DUYET;
+
+// [PHIÊN 14C] Khung vật thể AI thấy -> tọa độ 0..1 (không phụ thuộc cỡ ảnh) để app vẽ lại trên ảnh
+const SO_KHUNG_TOI_DA = 30;
+const khungAI = (aiResult) => {
+  const w = aiResult?.image_size?.width;
+  const h = aiResult?.image_size?.height;
+  if (!w || !h || !Array.isArray(aiResult.detections)) return undefined;
+  const tron = (v) => Math.round(Math.min(1, Math.max(0, v)) * 10000) / 10000;
+  return aiResult.detections
+    .filter(d => Array.isArray(d.bbox) && d.bbox.length === 4)
+    .slice(0, SO_KHUNG_TOI_DA)
+    .map(d => ({
+      label: String(d.label).toLowerCase(),
+      confidence: d.confidence,
+      box: [tron(d.bbox[0] / w), tron(d.bbox[1] / h), tron(d.bbox[2] / w), tron(d.bbox[3] / h)]
+    }));
+};
 
 // [PHIÊN 8] Chống spam: tối đa 5 báo cáo trong 10 phút cho mỗi tài khoản
 const GIOI_HAN_SO_BAO = 5;
@@ -67,6 +84,11 @@ exports.createReport = async (req, res) => {
     if (!category_code || Number.isNaN(latitude) || Number.isNaN(longitude)) {
       xoaAnhDaUpload(req.files);
       return res.status(400).json({ message: 'Thiếu loại vấn đề hoặc tọa độ' });
+    }
+    // [PHIÊN 14D] Chỉ nhận 4 loại: ổ gà, sụt lở, cây đổ, nứt đường
+    if (!laLoaiHopLe(category_code)) {
+      xoaAnhDaUpload(req.files);
+      return res.status(400).json({ message: 'Loại sự cố không hợp lệ. Vui lòng cập nhật ứng dụng' });
     }
 
     // [PHIÊN 4] Có gửi câu trả lời thì phải đúng mã của loại đó
@@ -173,6 +195,11 @@ exports.createReport = async (req, res) => {
       capNhat.ai_predicted_category = aiResult ? (aiResult.detections[0]?.label || null) : null;
       capNhat.ai_confidence_score = score;
       capNhat.ai_reason = reason;
+      // [PHIÊN 14C] Lưu khung vật thể để người gửi xem AI nhận ra gì trong ảnh
+      if (aiResult) {
+        capNhat.ai_detections = khungAI(aiResult);
+        capNhat.ai_image_size = aiResult.image_size || null;
+      }
     }
 
     // [PHIÊN 14B] Mức độ nguy hiểm bằng KNN (câu trả lời + số vật thể + diện tích AI đo được)
@@ -195,7 +222,7 @@ exports.createReport = async (req, res) => {
     if (quyetDinh.auto) {
       const daDuyet = await Report.findOneAndUpdate(
         { _id: report._id, status: 'pending_ai' },
-        { status: 'confirmed', auto_approved: true }
+        { status: 'confirmed', auto_approved: true, reviewed_at: new Date() }
       );
       if (daDuyet) await tuDuyetSuCo(incident._id, user_id);
     } else {
@@ -236,9 +263,10 @@ exports.previewAI = async (req, res) => {
       const loiAnh = (kq.quality?.issues || []).filter(v => LY_DO_ANH[v]).map(v => LY_DO_ANH[v]);
       const reasons = [
         ...loiAnh,
-        'Không thấy ổ gà, ngập nước, sụt lở hay cây đổ trong ảnh: có thể chụp quá xa, '
+        'Không thấy ổ gà, sụt lở hay cây đổ trong ảnh: có thể chụp quá xa, '
           + 'sự cố bị che khuất, hoặc ảnh không phải hiện trường',
-        'Sự cố có thể thuộc loại "Khác" mà AI chưa được huấn luyện để nhận diện'
+        'Nếu là vết NỨT ĐƯỜNG: AI chưa được huấn luyện nhận diện loại này, '
+          + 'bạn chọn loại "Nứt đường" và gửi bình thường, quản trị viên sẽ duyệt'
       ];
       return res.json({
         status: 'no_detection',
@@ -348,6 +376,7 @@ exports.confirmReport = async (req, res) => {
       req.params.id,
       {
         status: 'confirmed',
+        reviewed_at: new Date(), // [PHIÊN 14C]
         final_priority: final_priority || 1
       },
       { new: true }
@@ -382,7 +411,7 @@ exports.rejectReport = async (req, res) => {
     // [PHIÊN 14B] Chỉ từ chối báo cáo chưa bị từ chối (tránh tính vi phạm 2 lần)
     const report = await Report.findOneAndUpdate(
       { _id: req.params.id, status: { $ne: 'rejected' } },
-      { status: 'rejected', reject_reason: reason, reviewed_by: req.user._id },
+      { status: 'rejected', reject_reason: reason, reviewed_by: req.user._id, reviewed_at: new Date() },
       { returnDocument: 'after' }
     );
 
@@ -421,28 +450,75 @@ exports.rejectReport = async (req, res) => {
 };
 
 // [PHIÊN 6] BÁO CÁO CỦA TÔI: các report mình đã gửi + trạng thái sự cố chứa nó
+// [PHIÊN 14C] Thêm đủ thông tin cho màn chi tiết trong Lịch sử: khung vật thể AI thấy, mức độ KNN,
+// AI tự duyệt hay quản trị viên duyệt, mốc thời gian duyệt / xử lý, phiếu "Vẫn còn / Đã hết"
+const msCua = (d) => (d ? new Date(d).getTime() : null);
+
 exports.getMyReports = async (req, res) => {
   try {
+    const uid = String(req.user._id);
     const reports = await Report.find({ user_id: req.user._id })
       .sort({ created_at: -1 })
       .limit(100)
-      .populate('incident_id', 'status severity report_count')
+      .populate('incident_id', 'status severity ai_severity category_code report_count reviewed_at ' +
+        'resolved_at resolved_by auto_approved auto_approved_at still_count gone_count votes')
       .lean();
 
-    res.json(reports.map(r => ({
-      id: r._id,
-      category_code: r.category_code,
-      status: r.status,
-      reject_reason: r.reject_reason,
-      image_url: r.images?.[0] || null,
-      address_text: r.address_text,
-      description: r.description,
-      created_at: r.created_at,
-      // Thông tin của sự cố chứa report này (null nếu report cũ chưa gắn sự cố)
-      incident_status: r.incident_id?.status || null,
-      severity: r.incident_id?.severity || null,
-      report_count: r.incident_id?.report_count || null
-    })));
+    res.json(reports.map(r => {
+      const sc = r.incident_id || null;
+      // Báo cáo cũ (trước khi lưu lúc duyệt riêng): lấy lúc duyệt của sự cố nếu hợp lý
+      let reviewedAt = r.reviewed_at || null;
+      if (!reviewedAt && ['confirmed', 'rejected', 'resolved'].includes(r.status) && sc?.reviewed_at &&
+        msCua(sc.reviewed_at) >= msCua(r.created_at)) {
+        reviewedAt = sc.reviewed_at;
+      }
+      const phieuCuaToi = (sc?.votes || []).find(v => String(v.user_id) === uid);
+      return {
+        id: r._id,
+        category_code: r.category_code,
+        status: r.status,
+        reject_reason: r.reject_reason,
+        image_url: r.images?.[0] || null,
+        images: r.images || [],
+        address_text: r.address_text,
+        description: r.description,
+        created_at: r.created_at,
+        latitude: r.location?.coordinates?.[1] ?? null,
+        longitude: r.location?.coordinates?.[0] ?? null,
+        user_answer: r.user_answer || null,
+        reviewed_at: reviewedAt,
+        auto_approved: r.auto_approved === true,
+        auto_decision: r.auto_decision || null,
+        ai: {
+          predicted_category: r.ai_predicted_category || null,
+          score: r.ai_confidence_score ?? null,
+          reason: r.ai_reason || null,
+          detections: r.ai_detections || null,
+          image_size: r.ai_image_size || null,
+          features: r.ai_features || null,
+          severity: r.ai_severity || null,
+          severity_confidence: r.ai_severity_confidence ?? null,
+          severity_reason: r.ai_severity_reason || null
+        },
+        // Thông tin của sự cố chứa report này (null nếu report cũ chưa gắn sự cố)
+        incident_id: sc?._id || null,
+        incident_status: sc?.status || null,
+        severity: sc?.severity || null,
+        report_count: sc?.report_count || null,
+        incident: sc ? {
+          category_code: sc.category_code,
+          ai_severity: sc.ai_severity || null,
+          reviewed_at: sc.reviewed_at || null,
+          resolved_at: sc.resolved_at || null,
+          resolved_by_people: sc.status === 'resolved' && !sc.resolved_by, // người dân bấm "Đã hết" đủ ngưỡng
+          auto_approved: sc.auto_approved === true,
+          auto_approved_at: sc.auto_approved_at || null,
+          still_count: sc.still_count || 0,
+          gone_count: sc.gone_count || 0,
+          my_vote: phieuCuaToi ? phieuCuaToi.value : null
+        } : null
+      };
+    }));
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }

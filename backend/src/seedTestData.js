@@ -4,21 +4,20 @@ const path = require('path');
 
 // GỬI HÀNG LOẠT ẢNH THỬ NGHIỆM QUA API: node src/seedTestData.js [thư mục ảnh]
 // Cấu trúc thư mục (mặc định backend/test-images):
-//   test-images/pothole/*.jpg      test-images/flood/*.jpg
-//   test-images/landslide/*.jpg    test-images/fallen_tree/*.jpg    test-images/other/*.jpg
+//   test-images/pothole/*.jpg      test-images/crack/*.jpg
+//   test-images/landslide/*.jpg    test-images/fallen_tree/*.jpg
 // Tên thư mục con = loại NGƯỜI GỬI KHAI BÁO. Muốn thử AI phát hiện khai sai,
 // cố ý bỏ ảnh cây đổ vào thư mục pothole...
 
 const API = `http://localhost:${process.env.PORT || 3000}/api`;
 const AI_URL = process.env.AI_SERVICE_URL || 'http://localhost:5000';
 const MAT_KHAU = 'demo123';
-const LOAI_HOP_LE = ['pothole', 'flood', 'landslide', 'fallen_tree', 'other'];
+const { LOAI: LOAI_HOP_LE } = require('./config/categories'); // [PHIÊN 14D]
 const CAU_TRA_LOI = {
   pothole: ['le', 'giua_lan'],
-  flood: ['mat_ca', 'nua_banh', 'yen_xe'],
   landslide: ['khong_chan', 'mot_phan', 'chan_het'],
   fallen_tree: ['khong_chan', 'chan_duong', 'vuong_dien'],
-  other: [null]
+  crack: ['nut_nho', 'nut_rong', 'nut_lun']
 };
 const TAM = { lat: 10.7769, lng: 106.7009 }; // trung tâm TP.HCM
 const BAN_KINH_DO = 0.04;      // rải ngẫu nhiên trong khoảng ±4,4 km
@@ -77,7 +76,7 @@ const chay = async () => {
   const thuMuc = path.resolve(process.argv[2] || path.join(__dirname, '..', 'test-images'));
   if (!fs.existsSync(thuMuc)) {
     console.error(`❌ Không thấy thư mục ảnh: ${thuMuc}`);
-    console.error('   Tạo các thư mục con pothole, flood, landslide, fallen_tree, other rồi bỏ ảnh vào');
+    console.error('   Tạo các thư mục con pothole, landslide, fallen_tree, crack rồi bỏ ảnh vào');
     process.exit(1);
   }
 

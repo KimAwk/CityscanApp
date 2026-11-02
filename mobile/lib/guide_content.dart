@@ -24,7 +24,7 @@ const String kGioiThieuMoDau =
 
 const List<MucHuongDan> kGioiThieuTinhNang = [
   MucHuongDan(Icons.add_a_photo, 'Báo cáo sự cố',
-      'Chụp ảnh ổ gà, ngập nước, sụt lở, cây đổ… và gửi chỉ trong vài bước.'),
+      'Chụp ảnh ổ gà, sụt lở, cây đổ, nứt đường và gửi chỉ trong vài bước.'),
   MucHuongDan(Icons.auto_awesome, 'AI kiểm tra ảnh',
       'AI nhận diện sự cố trong ảnh và đánh giá mức độ nguy hiểm. AI nhận ra đúng loại bạn chọn '
       'thì tự duyệt báo cáo ngay, không cần chờ.'),
@@ -59,15 +59,14 @@ const List<MucHuongDan> kBuocHuongDan = [
 ];
 
 // ===== 3. MÔ TẢ TỪNG LOẠI VẤN ĐỀ (màn Báo cáo) =====
+// [PHIÊN 14D] 4 loại: ổ gà, sụt lở, cây đổ, nứt đường
 const Map<String, String> kMoTaLoai = {
-  'pothole': 'Ổ gà, hố trên mặt đường, mặt đường bong tróc hoặc nứt vỡ gây nguy hiểm cho xe.',
-  'flood': 'Đường bị ngập nước do mưa lớn hoặc triều cường. Sự cố ngập sẽ tự hết hạn '
-      'sau một thời gian vì nước thường rút nhanh.',
-  'landslide': 'Sụt lún, sạt lở đất, nền đường bị lún nứt hoặc hố sụt lớn.',
+  'pothole': 'Ổ gà, hố trên mặt đường, mặt đường bong tróc gây nguy hiểm cho xe.',
+  'landslide': 'Sạt lở đất, taluy, hố sụt lớn làm mất một phần hoặc toàn bộ mặt đường.',
   'fallen_tree': 'Cây hoặc cành lớn gãy đổ ra đường, cây nghiêng sắp đổ, cây vướng dây điện.',
-  'other': 'Các sự cố hạ tầng khác như: nắp cống bị mất hoặc vỡ, đèn giao thông hỏng, '
-      'đèn đường không sáng, biển báo bị đổ, dây điện võng thấp, rào chắn công trình nguy hiểm… '
-      'Loại này không có câu hỏi, hãy ghi rõ sự cố ở ô Mô tả.',
+  'crack': 'Vết nứt trên mặt đường: nứt chân chim, nứt dài theo dọc hoặc ngang đường, nứt kèm lún. '
+      'AI chưa được huấn luyện nhận diện vết nứt nên báo cáo sẽ chờ quản trị viên duyệt, '
+      'hãy mô tả rõ vết nứt ở ô Mô tả.',
 };
 
 // ===== 4. NÚT ? TRÊN TỪNG MÀN HÌNH =====
@@ -100,11 +99,12 @@ const Map<String, HuongDanManHinh> kHuongDanManHinh = {
     MucHuongDan(Icons.auto_awesome, '2. AI nhận diện',
         'Chọn ảnh xong AI tự nhận diện loại sự cố và điền sẵn cho bạn. Nếu AI chưa nhận ra, '
         'app báo lý do (ảnh tối, mờ, chụp quá xa...) và mời chụp lại. Vẫn gửi được nhưng phải '
-        'xác nhận chịu trách nhiệm nếu ảnh sai.'),
+        'xác nhận chịu trách nhiệm nếu ảnh sai. Ảnh vết nứt đường: bấm "Là vết nứt đường" '
+        '(AI chưa được huấn luyện nhận diện vết nứt, quản trị viên sẽ duyệt).'),
     MucHuongDan(Icons.category, '3. Loại & mức độ',
         'Bắt buộc. Kiểm tra loại AI gợi ý; đổi sang loại khác loại AI nhận ra thì app sẽ cảnh báo. '
         'Bấm dấu ? để xem mỗi loại gồm những gì. '
-        'Trả lời 1 câu hỏi nhanh để hệ thống đánh giá mức độ nguy hiểm (loại "Khác" không có câu hỏi).'),
+        'Trả lời 1 câu hỏi nhanh để hệ thống đánh giá mức độ nguy hiểm.'),
     MucHuongDan(Icons.location_on, '4. Vị trí sự cố',
         '"GPS hiện tại" lấy chỗ bạn đang đứng. "Chọn / Chỉnh trên bản đồ" khi sự cố ở chỗ khác '
         'hoặc GPS chưa chính xác.'),
@@ -135,6 +135,10 @@ const Map<String, HuongDanManHinh> kHuongDanManHinh = {
   'lich_su': HuongDanManHinh('Lịch sử báo cáo', [
     MucHuongDan(Icons.receipt_long, 'Mỗi thẻ là 1 báo cáo',
         'Gồm ảnh, loại sự cố, thời gian gửi, địa chỉ và mức độ (nếu đã có).'),
+    // [PHIÊN 14C]
+    MucHuongDan(Icons.touch_app, 'Bấm vào thẻ để xem chi tiết',
+        'Ảnh có khung AI khoanh từng vật thể (vd mấy ổ gà), hành trình báo cáo kèm giờ gửi, giờ duyệt, '
+        'giờ xử lý, kết quả AI và mức độ nguy hiểm, vị trí trên bản đồ. Bấm vào ảnh để phóng to.'),
     MucHuongDan(Icons.hourglass_top, 'Đang chờ duyệt',
         'AI chưa chắc chắn về ảnh (hoặc bạn chọn loại khác AI), đang chờ quản trị viên kiểm tra.'),
     MucHuongDan(Icons.check_circle_outline, 'Đã duyệt · đang chờ xử lý',
@@ -142,8 +146,6 @@ const Map<String, HuongDanManHinh> kHuongDanManHinh = {
     MucHuongDan(Icons.build_circle, 'Đã xử lý', 'Sự cố đã được khắc phục.'),
     MucHuongDan(Icons.cancel, 'Bị từ chối',
         'Có ghi lý do bên dưới để bạn biết và gửi lại cho đúng.'),
-    MucHuongDan(Icons.timer_off, 'Đã hết hạn',
-        'Sự cố ngập nước tự hết hạn sau một thời gian vì nước thường rút nhanh.'),
     MucHuongDan(Icons.groups, '"Gộp báo cáo sự cố"',
         'Nhiều người báo cùng 1 chỗ được gộp chung thành 1 sự cố.'),
   ]),

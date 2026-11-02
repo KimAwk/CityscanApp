@@ -3,13 +3,7 @@ const User = require('../models/User');
 const { guiDay } = require('./pushService');
 const { SO_LAN_KHOA } = require('./strikeService'); // [PHIÊN 14B]
 
-const TEN_LOAI = {
-  pothole: 'ổ gà',
-  flood: 'ngập nước',
-  landslide: 'sụt lở',
-  fallen_tree: 'cây đổ',
-  other: 'sự cố'
-};
+const { TEN_LOAI_THUONG: TEN_LOAI } = require('../config/categories'); // [PHIÊN 14D]
 const TEN_MUC = { low: 'Thấp', medium: 'Trung bình', high: 'Cao', danger: 'Nguy hiểm' };
 
 const BAN_KINH_CANH_BAO = 2000; // mét: người ở trong 2 km mới nhận cảnh báo nguy hiểm

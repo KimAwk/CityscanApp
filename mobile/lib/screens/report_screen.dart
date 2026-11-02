@@ -23,11 +23,6 @@ class _CauHoi {
 
 const Map<String, _CauHoi> _cacCauHoi = {
   'pothole': _CauHoi('Ổ gà nằm ở đâu?', {'le': 'Sát lề', 'giua_lan': 'Giữa làn xe chạy'}),
-  'flood': _CauHoi('Nước ngập tới đâu?', {
-    'mat_ca': 'Mắt cá chân',
-    'nua_banh': 'Nửa bánh xe máy',
-    'yen_xe': 'Yên xe trở lên',
-  }),
   'landslide': _CauHoi('Có chắn đường không?', {
     'khong_chan': 'Không chắn',
     'mot_phan': 'Chắn một phần',
@@ -37,6 +32,12 @@ const Map<String, _CauHoi> _cacCauHoi = {
     'khong_chan': 'Không chắn đường',
     'chan_duong': 'Chắn đường',
     'vuong_dien': 'Vướng dây điện',
+  }),
+  // [PHIÊN 14D] Nứt đường (khớp THANG_TRA_LOI.crack ở backend/src/data/severityReference.js)
+  'crack': _CauHoi('Vết nứt thế nào?', {
+    'nut_nho': 'Nứt nhỏ, chân chim',
+    'nut_rong': 'Nứt dài, rộng',
+    'nut_lun': 'Nứt kèm lún, sụp',
   }),
 };
 
@@ -134,7 +135,11 @@ class _ReportScreenState extends State<ReportScreen> {
   bool get _dungLoaiAI =>
       _aiTrangThai == 'detected' && _aiLoai != null && _selectedCategory == _aiLoai;
 
+  // [PHIÊN 14D] Loại đang chọn AI đã được huấn luyện nhận diện chưa (nứt đường: chưa)
+  bool get _loaiAIHoTro => _selectedCategory == null || kAiCategories.contains(_selectedCategory);
+
   // Mô tả chỉ bắt buộc khi AI không nhận ra / AI lỗi / người dùng chọn loại khác loại AI nhận ra
+  // / loại AI chưa học (nứt đường)
   bool get _batBuocMoTa => !_dungLoaiAI;
 
   // Dự kiến AI sẽ tự duyệt sau khi gửi (backend chấm lại đúng ảnh này)
@@ -145,10 +150,11 @@ class _ReportScreenState extends State<ReportScreen> {
     if (_image == null || !_aiXong || _selectedCategory == null) return null;
     if (_seTuDuyet) return null;
     if (_aiTrangThai == 'error') return 'AI đang bận nên chưa xem được ảnh';
-    if (_aiTrangThai == 'no_detection') return 'AI chưa nhận ra sự cố trong ảnh';
     if (_aiLoai != null && _selectedCategory != _aiLoai) {
       return 'bạn chọn "${_ten(_selectedCategory)}", khác loại AI nhận ra "${_ten(_aiLoai)}"';
     }
+    if (!_loaiAIHoTro) return 'AI chưa được huấn luyện nhận diện "${_ten(_selectedCategory)}"';
+    if (_aiTrangThai == 'no_detection') return 'AI chưa nhận ra sự cố trong ảnh';
     return 'AI chưa đủ chắc chắn (độ tin cậy ${((_aiTinCay ?? 0) * 100).round()}%)';
   }
 
@@ -253,12 +259,13 @@ class _ReportScreenState extends State<ReportScreen> {
     });
     _baoTienDo();
     // [PHIÊN 14B] AI không nhận ra sự cố: hiện thông báo kèm lý do, gợi ý chụp lại
-    if (trangThai == 'no_detection') _hoiChupLai();
+    // [PHIÊN 14D] Đã chọn loại AI chưa học (nứt đường) thì không nhắc chụp lại: AI vốn không nhận ra
+    if (trangThai == 'no_detection' && _loaiAIHoTro) _hoiChupLai();
   }
 
   // ================= CẢNH BÁO =================
 
-  String _ten(String? loai) => kCategoryNames[loai] ?? 'Khác';
+  String _ten(String? loai) => kCategoryNames[loai] ?? 'sự cố';
 
   // Hộp cảnh báo chung: trả về true (bấm nút đồng ý), false (bấm nút còn lại), null (bấm ra ngoài)
   Future<bool?> _hopCanhBao({
@@ -355,6 +362,12 @@ class _ReportScreenState extends State<ReportScreen> {
         ),
         actionsAlignment: MainAxisAlignment.spaceBetween,
         actions: [
+          // [PHIÊN 14D] Ảnh vết nứt: AI chưa học loại này, chọn luôn loại Nứt đường
+          TextButton.icon(
+            onPressed: () => Navigator.pop(ctx, 'nut'),
+            icon: Icon(kCategoryIcons['crack'], size: 18),
+            label: const Text('Là vết nứt đường'),
+          ),
           TextButton(onPressed: () => Navigator.pop(ctx, 'gui'), child: const Text('Vẫn gửi')),
           ElevatedButton.icon(
             onPressed: () => Navigator.pop(ctx, 'chup'),
@@ -367,6 +380,7 @@ class _ReportScreenState extends State<ReportScreen> {
     if (!mounted) return;
     if (chon == 'chup') _showImageSourceMenu();
     if (chon == 'gui') await _xacNhanGuiAnh();
+    if (chon == 'nut') _chonLoai('crack');
   }
 
   // Hỏi chắc chắn khi vẫn gửi ảnh AI không nhận ra. Trả về true nếu người dùng đồng ý
@@ -555,7 +569,8 @@ class _ReportScreenState extends State<ReportScreen> {
     setState(() => _message = '');
 
     // Chưa xác nhận các cảnh báo thì hỏi lại ngay lúc gửi
-    if (_aiTrangThai == 'no_detection' && !_daXacNhanAnh) {
+    // [PHIÊN 14D] Loại AI chưa học (nứt đường) thì AI không nhận ra là bình thường, không hỏi lại
+    if (_aiTrangThai == 'no_detection' && !_daXacNhanAnh && _loaiAIHoTro) {
       if (!await _xacNhanGuiAnh()) return false;
     }
     if (_aiLoai != null && _selectedCategory != _aiLoai && _daXacNhanLoai != _selectedCategory) {
@@ -900,7 +915,17 @@ class _ReportScreenState extends State<ReportScreen> {
               child: Text('• $lyDo', style: const TextStyle(fontSize: 12, color: Colors.black87)),
             ),
           ),
-          if (_daXacNhanAnh)
+          if (!_loaiAIHoTro)
+            // [PHIÊN 14D] Chọn nứt đường: AI chưa học loại này nên không nhận ra là bình thường
+            Padding(
+              padding: const EdgeInsets.only(top: 6, left: 28),
+              child: Text(
+                'Bạn chọn "${_ten(_selectedCategory)}": AI chưa được huấn luyện nhận diện loại này, '
+                'báo cáo sẽ chờ quản trị viên duyệt. Hãy mô tả rõ vết nứt ở bước 5.',
+                style: const TextStyle(fontSize: 12, color: Colors.blueGrey),
+              ),
+            )
+          else if (_daXacNhanAnh)
             const Padding(
               padding: EdgeInsets.only(top: 6, left: 28),
               child: Text(
@@ -917,7 +942,13 @@ class _ReportScreenState extends State<ReportScreen> {
                 icon: const Icon(Icons.camera_alt, size: 18),
                 label: const Text('Chụp lại'),
               ),
-              if (!_daXacNhanAnh)
+              if (_selectedCategory == null)
+                TextButton.icon(
+                  onPressed: () => _chonLoai('crack'),
+                  icon: Icon(kCategoryIcons['crack'], size: 18),
+                  label: const Text('Là vết nứt đường'),
+                ),
+              if (!_daXacNhanAnh && _loaiAIHoTro)
                 TextButton(onPressed: _xacNhanGuiAnh, child: const Text('Vẫn gửi')),
             ],
           ),
@@ -969,7 +1000,7 @@ class _ReportScreenState extends State<ReportScreen> {
           ),
           if (_selectedCategory != null) ...[
             const SizedBox(height: 8),
-            // [PHIÊN 11] Mô tả ngắn loại đang chọn (đặc biệt "Khác" để biết gồm những gì)
+            // [PHIÊN 11] Mô tả ngắn loại đang chọn để biết loại đó gồm những gì
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(10),

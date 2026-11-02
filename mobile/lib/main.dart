@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'; // [PHIÊN 14D]
 import 'app_navigator.dart';
 import 'screens/splash_screen.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -28,6 +29,13 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       // [PHIÊN 10] Tắt hiệu ứng kéo giãn chữ khi vuốt quá đầu/cuối danh sách (Android 12+)
       scrollBehavior: const MaterialScrollBehavior().copyWith(overscroll: false),
+      // [PHIÊN 14D] Hỗ trợ tiếng Việt cho lịch chọn ngày và các hộp thoại có sẵn của Flutter
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: const [Locale('vi'), Locale('en')],
     );
   }
 }

@@ -16,7 +16,9 @@ import '../widgets/severity_chip.dart';
 //   - Biểu đồ đường 2 đường theo tháng: báo cáo nhận và báo cáo đã xử lý
 //   - Báo cáo theo loại sự cố, theo khu vực (bảng + biểu đồ tròn)
 //   - Tiến độ người dân gửi phản ánh (thanh % từng bước, AI nhận diện ngay khi gửi)
-// 3 tab: Tổng quan · Gửi & AI · Vận hành. Mỗi thẻ có nút (i) giải thích cách tính
+// [PHIÊN 14D] Gọn lại cho Ban quản lý: chỉ giữ số liệu vận hành quan trọng (bỏ thẻ kỹ thuật như KNN,
+//             ma trận nhầm lẫn, điểm tin cậy); bộ lọc thêm "So sánh 2 tháng" và "Khoảng ngày" tùy chọn
+// 3 tab: Tổng quan · Người dân & AI · Vận hành. Mỗi thẻ có nút (i) giải thích ngắn gọn
 class ManagerDashboardScreen extends StatefulWidget {
   const ManagerDashboardScreen({super.key});
 
@@ -40,14 +42,17 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     ('pending', 'Chờ duyệt', DashColors.s4),
     ('waiting', 'Chờ xử lý', DashColors.s1),
     ('resolved', 'Đã xử lý', DashColors.s3),
-    ('expired', 'Tự hết hạn', DashColors.s5),
     ('rejected', 'Bị từ chối', DashColors.neutral),
   ];
 
-  // Bộ lọc: theo tháng (_khoangNhanh == null) hoặc xem nhanh 7/30 ngày
-  late int _nam;
+  // [PHIÊN 14D] Bộ lọc có 4 chế độ: theo tháng · so sánh 2 tháng · khoảng ngày tùy chọn · xem nhanh
+  _CheDo _cheDo = _CheDo.thang;
+  late int _nam; // tháng đang xem (chế độ theo tháng / so sánh)
   late int _thang;
-  String? _khoangNhanh;
+  late int _namSS; // tháng đem ra so sánh
+  late int _thangSS;
+  late DateTimeRange _khoangNgay; // chế độ khoảng ngày
+  String _khoangNhanh = '7d'; // chế độ xem nhanh: 7d | 30d
 
   Map<String, dynamic>? _d; // dữ liệu dashboard, null = chưa tải được lần nào
   String? _loi;
@@ -61,10 +66,21 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     final nay = DateTime.now();
     _nam = nay.year;
     _thang = nay.month;
+    final truoc = DateTime(nay.year, nay.month - 1);
+    _namSS = truoc.year;
+    _thangSS = truoc.month;
+    _khoangNgay = DateTimeRange(
+      start: DateTime(nay.year, nay.month, 1),
+      end: DateTime(nay.year, nay.month, nay.day),
+    );
     _tai();
   }
 
-  String get _maThang => '$_nam-${_thang.toString().padLeft(2, '0')}';
+  static String _hai(int n) => n.toString().padLeft(2, '0');
+  String get _maThang => '$_nam-${_hai(_thang)}';
+  String get _maThangSS => '$_namSS-${_hai(_thangSS)}';
+  static String _maNgay(DateTime d) => '${d.year}-${_hai(d.month)}-${_hai(d.day)}';
+  static String _ngayNgan(DateTime d) => '${_hai(d.day)}/${_hai(d.month)}/${d.year}';
 
   Future<void> _tai() async {
     final lan = ++_lanTai;
@@ -72,9 +88,15 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       _dangTai = true;
       _loi = null;
     });
-    final kq = _khoangNhanh == null
-        ? await ApiService.getDashboard(month: _maThang)
-        : await ApiService.getDashboard(range: _khoangNhanh);
+    final kq = switch (_cheDo) {
+      _CheDo.thang => await ApiService.getDashboard(month: _maThang),
+      _CheDo.soSanh => await ApiService.getDashboard(month: _maThang, compare: _maThangSS),
+      _CheDo.khoang => await ApiService.getDashboard(
+        from: _maNgay(_khoangNgay.start),
+        to: _maNgay(_khoangNgay.end),
+      ),
+      _CheDo.nhanh => await ApiService.getDashboard(range: _khoangNhanh),
+    };
     if (!mounted || lan != _lanTai) return;
     setState(() {
       _dangTai = false;
@@ -94,13 +116,48 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     setState(() {
       _nam = nam;
       _thang = thang;
-      _khoangNhanh = null;
     });
     _tai();
   }
 
-  void _chonKhoangNhanh(String? khoang) {
-    setState(() => _khoangNhanh = khoang);
+  void _chonThangSS(int nam, int thang) {
+    setState(() {
+      _namSS = nam;
+      _thangSS = thang;
+    });
+    _tai();
+  }
+
+  void _chonCheDo(_CheDo cheDo, {String? khoangNhanh}) {
+    setState(() {
+      _cheDo = cheDo;
+      if (khoangNhanh != null) _khoangNhanh = khoangNhanh;
+    });
+    _tai();
+  }
+
+  // [PHIÊN 14D] Chọn khoảng ngày trên lịch (có thể qua nhiều tháng)
+  Future<void> _chonKhoangNgay() async {
+    final nay = DateTime.now();
+    final homNay = DateTime(nay.year, nay.month, nay.day);
+    final chon = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2024),
+      lastDate: homNay,
+      initialDateRange: _khoangNgay.end.isAfter(homNay)
+          ? DateTimeRange(start: _khoangNgay.start, end: homNay)
+          : _khoangNgay,
+      locale: const Locale('vi'),
+      helpText: 'Chọn khoảng ngày cần xem',
+      saveText: 'Xem',
+      fieldStartLabelText: 'Từ ngày',
+      fieldEndLabelText: 'Đến ngày',
+    );
+    if (chon == null || !mounted) return;
+    setState(() {
+      _khoangNgay = chon;
+      _cheDo = _CheDo.khoang;
+    });
     _tai();
   }
 
@@ -119,14 +176,22 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
   // "tháng 11/2026" hoặc "7 ngày qua"
   String get _tenKy => (_ky['label'] ?? '').toString();
 
-  bool get _theoThang => _ky['kind'] == 'month';
+  // Kỳ đang xem tính theo tháng (theo tháng hoặc so sánh 2 tháng)
+  bool get _theoThang => ['month', 'compare'].contains(_ky['kind']);
 
   // Kỳ so sánh, dùng trong chú thích: "cùng kỳ tháng 10/2026" / "tháng 10/2026" / "kỳ liền trước"
   String get _soVoi {
-    if (!_theoThang) return 'kỳ liền trước';
+    if (!_theoThang) return (_ky['previous_label'] ?? 'kỳ liền trước').toString();
     return _ky['same_period'] == true
         ? 'cùng kỳ ${_ky['previous_label']}'
         : '${_ky['previous_label']}';
+  }
+
+  // Tên ngắn cho cột bảng so sánh: "T10/2026" hoặc "Kỳ này"
+  String _tenCot(bool kyNay) {
+    if (!_theoThang) return kyNay ? 'Kỳ này' : 'Kỳ trước';
+    final ten = (kyNay ? _ky['label'] : _ky['previous_label']).toString();
+    return ten.replaceFirst('tháng ', 'T');
   }
 
   // ================= KHUNG MÀN HÌNH =================
@@ -154,7 +219,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
             indicatorColor: Colors.white,
             tabs: [
               Tab(text: 'Tổng quan'),
-              Tab(text: 'Gửi & AI'),
+              Tab(text: 'Người dân & AI'),
               Tab(text: 'Vận hành'),
             ],
           ),
@@ -198,67 +263,137 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     ),
   );
 
+  // Ô chọn Tháng + Năm (dùng chung cho tháng đang xem và tháng so sánh)
+  Widget _oThangNam({
+    required int nam,
+    required int thang,
+    required List<int> cacNam,
+    required void Function(int nam, int thang) onChon,
+  }) {
+    final nay = DateTime.now();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _oChon<int>(
+          value: thang,
+          dangChon: true,
+          items: [
+            for (var t = 1; t <= 12; t++)
+              DropdownMenuItem(
+                value: t,
+                // Tháng chưa tới thì không chọn được
+                enabled: nam < nay.year || t <= nay.month,
+                child: Text('Tháng $t'),
+              ),
+          ],
+          onChanged: (t) {
+            if (t != null) onChon(nam, t);
+          },
+        ),
+        const SizedBox(width: 6),
+        _oChon<int>(
+          value: nam,
+          dangChon: true,
+          items: cacNam.map((n) => DropdownMenuItem(value: n, child: Text('$n'))).toList(),
+          onChanged: (n) {
+            if (n == null) return;
+            // Năm nay mà đang chọn tháng chưa tới thì lùi về tháng hiện tại
+            onChon(n, n == nay.year && thang > nay.month ? nay.month : thang);
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _chipCheDo(String chu, bool chon, VoidCallback onChon, {IconData? icon}) => ChoiceChip(
+    avatar: icon == null ? null : Icon(icon, size: 16),
+    label: Text(chu),
+    visualDensity: VisualDensity.compact,
+    selected: chon,
+    showCheckmark: false,
+    onSelected: (_) => onChon(),
+  );
+
   Widget _thanhLoc() {
     final nay = DateTime.now();
-    final cacNam = {..._l(_ky['available_years']).map((e) => Fmt.so(e)), nay.year, _nam}.toList()
-      ..sort((a, b) => b.compareTo(a));
-    final theoThang = _khoangNhanh == null;
-    final coKy = _d != null && (theoThang ? _ky['key'] == _maThang : _ky['key'] == _khoangNhanh);
+    final cacNam = {
+      ..._l(_ky['available_years']).map((e) => Fmt.so(e)),
+      nay.year,
+      _nam,
+      _namSS,
+    }.toList()..sort((a, b) => b.compareTo(a));
+
+    // Hàng 2: ô chọn theo chế độ đang dùng
+    final Widget? chiTiet = switch (_cheDo) {
+      _CheDo.thang => _oThangNam(nam: _nam, thang: _thang, cacNam: cacNam, onChon: _chonThang),
+      _CheDo.soSanh => Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          _oThangNam(nam: _nam, thang: _thang, cacNam: cacNam, onChon: _chonThang),
+          const Text('so với', style: TextStyle(fontSize: 13, color: DashColors.ink2)),
+          _oThangNam(nam: _namSS, thang: _thangSS, cacNam: cacNam, onChon: _chonThangSS),
+        ],
+      ),
+      _CheDo.khoang => OutlinedButton.icon(
+        onPressed: _chonKhoangNgay,
+        icon: const Icon(Icons.date_range, size: 18),
+        label: Text('${_ngayNgan(_khoangNgay.start)}  →  ${_ngayNgan(_khoangNgay.end)}'),
+        style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+      ),
+      _CheDo.nhanh => null,
+    };
 
     return Container(
       color: DashColors.card,
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _oChon<int>(
-                value: _thang,
-                dangChon: theoThang,
-                items: [
-                  for (var t = 1; t <= 12; t++)
-                    DropdownMenuItem(
-                      value: t,
-                      // Tháng chưa tới thì không chọn được
-                      enabled: _nam < nay.year || t <= nay.month,
-                      child: Text('Tháng $t'),
-                    ),
-                ],
-                onChanged: (t) {
-                  if (t != null) _chonThang(_nam, t);
-                },
-              ),
-              _oChon<int>(
-                value: _nam,
-                dangChon: theoThang,
-                items: cacNam.map((n) => DropdownMenuItem(value: n, child: Text('$n'))).toList(),
-                onChanged: (n) {
-                  if (n == null) return;
-                  // Năm nay mà đang chọn tháng chưa tới thì lùi về tháng hiện tại
-                  final t = n == nay.year && _thang > nay.month ? nay.month : _thang;
-                  _chonThang(n, t);
-                },
-              ),
-              ..._cacKhoangNhanh.entries.map(
-                (e) => ChoiceChip(
-                  label: Text(e.value),
-                  visualDensity: VisualDensity.compact,
-                  selected: _khoangNhanh == e.key,
-                  onSelected: (chon) => _chonKhoangNhanh(chon ? e.key : null),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _chipCheDo(
+                  'Theo tháng',
+                  _cheDo == _CheDo.thang,
+                  () => _chonCheDo(_CheDo.thang),
+                  icon: Icons.calendar_month,
                 ),
-              ),
-            ],
+                const SizedBox(width: 6),
+                _chipCheDo(
+                  'So sánh 2 tháng',
+                  _cheDo == _CheDo.soSanh,
+                  () => _chonCheDo(_CheDo.soSanh),
+                  icon: Icons.compare_arrows,
+                ),
+                const SizedBox(width: 6),
+                _chipCheDo(
+                  'Khoảng ngày',
+                  _cheDo == _CheDo.khoang,
+                  _chonKhoangNgay,
+                  icon: Icons.date_range,
+                ),
+                for (final e in _cacKhoangNhanh.entries) ...[
+                  const SizedBox(width: 6),
+                  _chipCheDo(
+                    e.value,
+                    _cheDo == _CheDo.nhanh && _khoangNhanh == e.key,
+                    () => _chonCheDo(_CheDo.nhanh, khoangNhanh: e.key),
+                  ),
+                ],
+              ],
+            ),
           ),
+          if (chiTiet != null) ...[const SizedBox(height: 8), chiTiet],
           const SizedBox(height: 6),
           Text(
-            coKy
-                ? 'Đang xem: $_tenKy (${Fmt.ngay(_ky['from'], coNam: false)} – '
-                      '${Fmt.ngay(_ky['to'])}) · so với $_soVoi'
-                : 'Đang tải số liệu...',
+            _d == null
+                ? 'Đang tải số liệu...'
+                : 'Đang xem: $_tenKy'
+                      '${_ky['kind'] != 'custom' ? ' (${Fmt.ngay(_ky['from'], coNam: false)} – ${Fmt.ngay(_ky['to'])})' : ''}'
+                      ' · so với $_soVoi',
             style: const TextStyle(fontSize: 12, color: DashColors.ink2),
           ),
         ],
@@ -292,6 +427,8 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     return TabBarView(
       children: [
         _tab([
+          // [PHIÊN 14D] So sánh 2 tháng: đưa bảng so sánh lên đầu
+          if (_ky['kind'] == 'compare') _theSoSanh(),
           _theBaoCaoNhan(),
           _theBaoCaoTon(),
           _nhanMuc('Chỉ số chính', _infoKpi()),
@@ -300,19 +437,15 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
           _theXuHuongThang(),
           _theTheoLoai(),
           _theKhuVuc(),
-          _theSoSanh(),
+          if (_ky['kind'] != 'compare') _theSoSanh(),
           _chanTrang(),
         ]),
         _tab([
           _theTienDoGui(),
           _theAIKhiGui(),
-          _thePhienGanDay(),
           _theTuDuyet(),
-          _theAI(),
-          _theBoLoc(),
-          _theKNN(),
-          _theMucDo(),
-          _theDiemTinCay(),
+          _theChatLuongAI(),
+          _thePhienGanDay(),
           _chanTrang(),
         ]),
         _tab([
@@ -369,17 +502,19 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     return MainKpiCard(
       icon: Icons.inbox_outlined,
       iconColor: DashColors.reports,
-      title: 'Báo cáo nhận trong ${_theoThang ? _tenKy : _tenKy.replaceAll(' qua', '')}',
+      title: _ky['kind'] == 'custom'
+          ? 'Báo cáo nhận trong kỳ'
+          : 'Báo cáo nhận trong ${_theoThang ? _tenKy : _tenKy.replaceAll(' qua', '')}',
       value: '$tong',
       delta: DeltaText(kpi: kpi, better: 0, compact: true),
       caption: '${_soVoi[0].toUpperCase()}${_soVoi.substring(1)}: ${_soNguyen(kpi['previous'])}',
       chart: DonutChart(slices: phan, size: 120, centerValue: '$tong', centerLabel: 'báo cáo'),
       legend: DonutLegend(phan, hideZero: true),
       info:
-          '• Số báo cáo người dân gửi trong kỳ (tính theo lúc gửi).\n'
-          '• Biểu đồ tròn: các báo cáo đó HIỆN ĐANG ở trạng thái nào: chờ duyệt, đã duyệt và chờ '
-          'xử lý, đã xử lý, tự hết hạn (ngập rút sau 6 giờ), bị từ chối.\n'
-          '• Thay đổi so với $_soVoi. Chạm vào biểu đồ tròn để xem từng phần.',
+          '• Số báo cáo người dân gửi trong kỳ đang xem.\n'
+          '• Biểu đồ tròn: các báo cáo đó hiện đang ở đâu: chờ duyệt, chờ xử lý, đã xử lý hay '
+          'bị từ chối. Chạm vào biểu đồ để xem từng phần.\n'
+          '• Con số nhỏ bên dưới là số của $_soVoi để so sánh.',
     );
   }
 
@@ -408,31 +543,24 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       chart: DonutChart(slices: phan, size: 120, centerValue: '$tong', centerLabel: 'đang tồn'),
       legend: DonutLegend(phan, hideZero: true),
       info:
-          '• Tất cả báo cáo đã nhận mà sự cố chưa được xử lý xong: đang chờ duyệt, hoặc đã duyệt '
-          'nhưng sự cố chưa đóng. Không tính báo cáo bị từ chối, đã xử lý, tự hết hạn.\n'
-          '• Tính tại thời điểm hiện tại nên không đổi theo bộ lọc tháng.\n'
-          '• Biểu đồ tròn: chia theo mức độ của sự cố (mức quản trị viên chốt, chưa chốt thì lấy '
-          'mức AI gợi ý) để biết phần tồn nào nguy hiểm cần ưu tiên.',
+          '• Báo cáo đã nhận nhưng sự cố chưa được khắc phục: đang chờ duyệt, hoặc đã duyệt và '
+          'đang chờ xử lý.\n'
+          '• Tính tại thời điểm hiện tại nên không đổi theo bộ lọc.\n'
+          '• Biểu đồ tròn chia theo mức độ nguy hiểm để biết phần nào cần ưu tiên xử lý trước.',
     );
   }
 
   String _infoKpi() =>
-      '• Kỳ so sánh: theo tháng thì so với tháng trước (tháng đang chạy so với cùng số ngày đầu '
-      'tháng trước); xem nhanh 7/30 ngày thì so với khoảng dài bằng nhau liền trước.\n'
-      '• Báo cáo đã xử lý: báo cáo hợp lệ thuộc sự cố được đóng "Đã xử lý" trong kỳ.\n'
-      '• AI nhận diện đúng = báo cáo AI đoán đúng loại ÷ báo cáo QUẢN TRỊ VIÊN đã duyệt có kết quả '
-      'AI (không tính loại "Khác" và báo cáo AI tự duyệt, vì AI không tự chấm chính mình). '
-      'Cùng cách tính với màn Tổng quan.\n'
-      '• AI tự động duyệt = báo cáo AI tự duyệt ÷ báo cáo AI đã xét (AI nhận ra đúng loại người gửi '
-      'chọn với độ tin cậy ≥ 50% thì tự duyệt; còn lại chuyển quản trị viên).\n'
-      '• Sự cố nguy hiểm đang mở: tính tại thời điểm hiện tại (mức quản trị viên chốt).\n'
-      '• Thời gian xử lý trung bình = trung bình (lúc đóng − lúc có báo cáo đầu tiên) của các sự cố '
-      'xử lý xong trong kỳ; kèm trung vị để thấy ảnh hưởng của vài sự cố để quá lâu.\n'
-      '• Tỉ lệ được duyệt = được duyệt ÷ (được duyệt + bị từ chối).\n'
-      '• Hoàn tất gửi phản ánh = lượt gửi thành công ÷ lượt bắt đầu điền phản ánh.\n'
-      '• Người dân tham gia = số tài khoản khác nhau đã gửi ít nhất 1 báo cáo trong kỳ.\n'
-      '• Thay đổi: số lượng tính theo %, tỉ lệ tính theo điểm phần trăm. '
-      'Xanh = tốt lên, đỏ = xấu đi.';
+      '• Mỗi ô có so sánh với $_soVoi: xanh là tốt lên, đỏ là xấu đi.\n'
+      '• Báo cáo đã xử lý: báo cáo thuộc sự cố được khắc phục xong trong kỳ.\n'
+      '• Tỉ lệ AI nhận diện đúng: trong các báo cáo quản trị viên đã kiểm tra, AI đoán đúng loại '
+      'sự cố bao nhiêu phần trăm.\n'
+      '• AI tự động duyệt: phần báo cáo AI duyệt ngay, không cần quản trị viên.\n'
+      '• Sự cố nguy hiểm đang mở: tính tại thời điểm hiện tại.\n'
+      '• Thời gian xử lý trung bình: từ lúc có báo cáo đầu tiên đến lúc sự cố được khắc phục.\n'
+      '• Tỉ lệ được duyệt: phần báo cáo được duyệt trong số báo cáo đã duyệt hoặc từ chối.\n'
+      '• Hoàn tất gửi phản ánh: phần lượt bắt đầu điền phản ánh được gửi thành công.\n'
+      '• Người dân tham gia: số người đã gửi ít nhất 1 báo cáo trong kỳ.';
 
   Widget _luoiKpi() {
     final k = _m(_d!['kpis']);
@@ -531,14 +659,9 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       title: 'Điểm nổi bật',
       subtitle: 'Hệ thống tự rút ra từ số liệu $_tenKy',
       info:
-          'Các nhận xét được backend tự sinh theo quy tắc:\n'
-          '• Báo cáo nhận tăng/giảm so với kỳ trước (kỳ trước dưới 5 báo cáo thì chỉ nêu số).\n'
-          '• Số báo cáo đang tồn và phần thuộc sự cố Nguy hiểm.\n'
-          '• Tỉ lệ người dân hoàn tất gửi phản ánh và bước hay bị bỏ dở nhất (cần ≥ 3 lượt).\n'
-          '• Độ chính xác nhận diện loại của AI (≥ 80% là tốt).\n'
-          '• Tỉ lệ AI tự duyệt và số báo cáo bị quản trị viên lật lại (cần ≥ 3 báo cáo).\n'
-          '• Sự cố Nguy hiểm đã duyệt quá 24 giờ chưa xử lý (cảnh báo đỏ).\n'
-          '• Khu vực có nhiều báo cáo nhất (cần ≥ 3 báo cáo).',
+          'Hệ thống tự tóm tắt những điều đáng chú ý nhất của kỳ đang xem: báo cáo tăng hay giảm, '
+          'lượng báo cáo còn tồn, người dân có gửi trọn vẹn không, AI làm tốt đến đâu, sự cố nguy '
+          'hiểm bị để quá lâu, khu vực có nhiều báo cáo nhất. Dòng đỏ là việc cần xử lý ngay.',
       child: ds.isEmpty
           ? const DashEmpty('Chưa đủ dữ liệu để rút ra nhận xét')
           : Column(
@@ -582,7 +705,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
           '• Báo cáo nhận: số báo cáo người dân gửi trong tháng.\n'
           '• Đã xử lý: số báo cáo hợp lệ có sự cố được đóng "Đã xử lý" trong tháng đó.\n'
           '• Tháng hiện tại tính đến hôm nay nên thường thấp hơn.\n'
-          '• Theo năm của bộ lọc Tháng/Năm (xem nhanh 7/30 ngày thì là năm nay).\n'
+          '• Hiện các tháng của năm đang xem.\n'
           '• Khoảng cách giữa 2 đường cho thấy lượng việc tồn lại mỗi tháng.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -650,9 +773,9 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       title: 'Báo cáo theo loại sự cố',
       subtitle: '$tong báo cáo trong $_tenKy',
       info:
-          '• Loại: loại quản trị viên chốt cho sự cố; báo cáo chưa duyệt thì lấy loại người gửi khai.\n'
-          '• Thanh nhạt = số báo cáo nhận; phần đậm = số báo cáo trong đó đã được xử lý.\n'
-          '• Số bên phải: tổng nhận · tỉ trọng trong tổng số.',
+          '• 4 loại sự cố: ổ gà, sụt lở, cây đổ, nứt đường.\n'
+          '• Thanh nhạt = số báo cáo nhận; phần đậm = số đã được xử lý.\n'
+          '• Số bên phải: tổng nhận · chiếm bao nhiêu phần trăm.',
       child: tong == 0
           ? const DashEmpty()
           : Column(
@@ -715,11 +838,10 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       title: 'Báo cáo theo khu vực',
       subtitle: 'Quận / huyện (hoặc phường) lấy từ địa chỉ báo cáo · $_tenKy',
       info:
-          '• Khu vực đọc từ địa chỉ người dân gửi kèm: lấy phần Quận/Huyện; địa chỉ mới sau sáp '
-          'nhập không còn quận thì lấy Phường. Không đọc được thì là "Chưa rõ".\n'
-          '• Đang tồn: báo cáo chưa duyệt hoặc đã duyệt nhưng chưa xử lý.\n'
-          '• Tỉ lệ xử lý = đã xử lý ÷ (đã nhận − bị từ chối).\n'
-          '• Bảng hiện 6 khu vực nhiều báo cáo nhất, còn lại gộp "Khu vực khác".',
+          '• Khu vực lấy từ địa chỉ trong báo cáo (Quận/Huyện, địa chỉ mới thì lấy Phường). '
+          'Không đọc được thì ghi "Chưa rõ".\n'
+          '• Đang tồn: báo cáo chưa xử lý xong. Tỉ lệ xử lý: phần báo cáo hợp lệ đã xử lý xong.\n'
+          '• Hiện 6 khu vực nhiều báo cáo nhất, còn lại gộp vào "Khu vực khác".',
       child: tong == 0
           ? const DashEmpty()
           : Column(
@@ -863,14 +985,14 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     Widget o(Widget w) => Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: w);
 
     return DashCard(
-      title: 'So sánh với kỳ trước',
+      title: _ky['kind'] == 'compare' ? 'So sánh 2 tháng' : 'So sánh với kỳ trước',
       subtitle: '$_tenKy so với $_soVoi',
       info:
-          '• Theo tháng: tháng đã qua so với cả tháng trước; tháng đang chạy so với CÙNG SỐ NGÀY '
-          'đầu tháng trước (vd hôm nay ngày 15 thì so ngày 1–15) để công bằng.\n'
-          '• Xem nhanh 7/30 ngày: so với khoảng dài bằng nhau liền trước.\n'
-          '• Số lượng: thay đổi tính theo %. Tỉ lệ: thay đổi tính theo điểm phần trăm.\n'
-          '• Xanh = tốt lên, đỏ = xấu đi, xám = trung tính.',
+          '• So sánh 2 tháng: tháng chọn trước so với tháng chọn sau. Nếu tháng đang xem chưa hết '
+          'thì chỉ so cùng số ngày đầu tháng (vd hôm nay ngày 15 thì so ngày 1–15) cho công bằng.\n'
+          '• Theo tháng: so với tháng liền trước.\n'
+          '• Khoảng ngày, 7 ngày, 30 ngày: so với khoảng dài bằng nhau ngay trước đó.\n'
+          '• Xanh = tốt lên, đỏ = xấu đi, xám = không tốt không xấu.',
       child: Table(
         columnWidths: const {
           0: FlexColumnWidth(1.5),
@@ -884,8 +1006,8 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
           TableRow(
             children: [
               o(const Text('Chỉ số', style: dam)),
-              o(const Text('Kỳ trước', textAlign: TextAlign.right, style: dam)),
-              o(const Text('Kỳ này', textAlign: TextAlign.right, style: dam)),
+              o(Text(_tenCot(false), textAlign: TextAlign.right, style: dam)),
+              o(Text(_tenCot(true), textAlign: TextAlign.right, style: dam)),
               o(const Text('Thay đổi', textAlign: TextAlign.right, style: dam)),
             ],
           ),
@@ -945,14 +1067,11 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       title: 'Tiến độ người dân gửi phản ánh',
       subtitle: 'Mỗi bước hoàn thành = 20% · $batDau lượt bắt đầu trong $_tenKy',
       info:
-          '• Màn "Gửi báo cáo" chia 5 bước, mỗi bước 20%: (1) chụp/chọn ảnh, (2) AI nhận diện ảnh, '
-          '(3) chọn loại & trả lời câu hỏi mức độ, (4) xác định vị trí, (5) gửi thành công.\n'
-          '• 1 lượt = 1 lần người dân bắt đầu điền (chọn ảnh hoặc chọn loại). App báo lên server '
-          'mỗi khi xong 1 bước; gửi thành công thì server đánh dấu 100%.\n'
-          '• % mỗi bước = số lượt đã làm xong bước đó ÷ số lượt bắt đầu.\n'
-          '• Bỏ dở = chưa gửi và quá ${Fmt.so(s['abandon_minutes'])} phút không thao tác.\n'
-          '• Bước hay dừng nhất = bước có tỉ lệ rơi (so với bước trước) lớn nhất → chỗ cần cải '
-          'thiện giao diện.',
+          '• Mỗi lần gửi phản ánh có 5 bước, mỗi bước 20%: chụp ảnh, AI nhận diện, chọn loại, '
+          'chọn vị trí, gửi.\n'
+          '• Thanh % cho biết bao nhiêu lượt đi được tới từng bước.\n'
+          '• Bỏ dở: chưa gửi và quá ${Fmt.so(s['abandon_minutes'])} phút không thao tác.\n'
+          '• Bước người dân hay dừng nhất là chỗ nên cải thiện để gửi phản ánh dễ hơn.',
       child: batDau == 0
           ? const DashEmpty('Chưa có lượt gửi phản ánh nào trong kỳ này')
           : Column(
@@ -1083,12 +1202,11 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       title: 'AI nhận diện ngay khi gửi',
       subtitle: 'AI xem ảnh ngay lúc người dân chọn ảnh · ${Fmt.so(ai['analyzed'])} ảnh',
       info:
-          '• Khi người dân chọn ảnh, app gửi ảnh cho AI xem trước (chưa lưu báo cáo). '
-          'AI nhận ra sự cố thì điền sẵn loại sự cố cho người dân.\n'
-          '• Tỉ lệ nhận ra = ảnh AI thấy sự cố ÷ ảnh AI đã xem.\n'
-          '• Giữ gợi ý của AI = lượt gửi giữ đúng loại AI điền sẵn ÷ lượt gửi có gợi ý của AI. '
-          'Tỉ lệ cao nghĩa là gợi ý của AI đúng và giúp người dân gửi nhanh hơn.\n'
-          '• Ảnh AI chưa thấy sự cố vẫn gửi được nhưng phải kèm mô tả để quản trị viên xem xét.',
+          '• Khi người dân chọn ảnh, AI xem ảnh ngay và điền sẵn loại sự cố.\n'
+          '• Tỉ lệ nhận ra: phần ảnh AI thấy được sự cố.\n'
+          '• Giữ gợi ý của AI: phần lượt gửi giữ nguyên loại AI điền sẵn. Cao nghĩa là AI gợi ý '
+          'đúng, người dân gửi nhanh hơn.\n'
+          '• Nứt đường AI chưa được huấn luyện nhận diện nên ảnh nứt đường tính vào "Chưa thấy sự cố".',
       child: Fmt.so(ai['analyzed']) == 0
           ? const DashEmpty('Chưa có ảnh nào được AI xem trước trong kỳ này')
           : Column(
@@ -1250,9 +1368,8 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       title: 'Sự cố mới theo mức độ',
       subtitle: '$tong sự cố phát sinh trong $_tenKy',
       info:
-          '• Sự cố = 1 điểm trên bản đồ (nhiều người báo cùng chỗ gộp thành 1).\n'
-          '• Mức độ: mức quản trị viên chốt; chưa chốt thì lấy mức AI gợi ý; '
-          '"Chưa có mức" = chưa có cả hai.',
+          '• Mỗi sự cố là 1 điểm trên bản đồ (nhiều người báo cùng chỗ được gộp làm 1).\n'
+          '• Mức độ do quản trị viên chốt; chưa chốt thì theo AI đánh giá.',
       child: tong == 0
           ? const DashEmpty()
           : Column(
@@ -1275,248 +1392,12 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     );
   }
 
-  Widget _theAI() {
-    final c = _m(_m(_d!['ai'])['category']);
-    final cm = _m(c['confusion']);
-    final matTran = _l(cm['matrix']).map((h) => _l(h).map((e) => Fmt.so(e)).toList()).toList();
-    final hang = _l(cm['actual']).map((e) => kCategoryShort[e] ?? '$e').toList();
-    final cot = _l(cm['predicted']).map((e) => kCategoryShort[e] ?? '$e').toList();
-    var soDung = 0;
-    for (var i = 0; i < matTran.length && i < matTran[i].length; i++) {
-      soDung += matTran[i][i];
-    }
-    final macroF1 = Fmt.thuc(c['macro_f1']);
-    final lop = _l(c['per_class']).map(_m).toList();
-
-    const dam = TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: DashColors.ink2);
-    const thuong = TextStyle(fontSize: 12, color: DashColors.ink);
-    Widget o(Widget w) => Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: w);
-    Widget so(String s) => o(Text(s, textAlign: TextAlign.right, style: thuong));
-
-    return DashCard(
-      title: 'Hiệu năng nhận diện của AI',
-      subtitle: 'Model YOLO 4 lớp · so loại AI đoán với loại quản trị viên chốt',
-      info:
-          '• Chỉ xét báo cáo QUẢN TRỊ VIÊN đã duyệt (biết loại thật) và đã được AI chấm. '
-          'Loại thật = loại quản trị viên chốt cho sự cố.\n'
-          '• Không tính báo cáo AI tự duyệt: loại của chúng do chính AI quyết định, đem ra chấm AI '
-          'sẽ luôn đúng 100% (thổi phồng số liệu).\n'
-          '• Accuracy = số báo cáo AI đoán đúng loại ÷ tổng số báo cáo xét.\n'
-          '• Precision (P) của loại X = số lần AI đoán X và đúng ÷ số lần AI đoán X.\n'
-          '• Recall (R) của loại X = số báo cáo loại X được AI nhận ra ÷ số báo cáo loại X.\n'
-          '• F1 = 2·P·R ÷ (P + R). Macro F1 = trung bình F1 của các loại có mẫu, '
-          'không bị loại nhiều mẫu lấn át.\n'
-          '• Ma trận nhầm lẫn: hàng = loại thật, cột = loại AI đoán, "Không thấy" = AI không phát hiện '
-          'được vật thể. Ô viền đậm (đường chéo) là đoán đúng. Màu càng đậm = tỉ lệ trong hàng càng cao.',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: BigMetric(
-                  value: Fmt.phanTram(c['accuracy'], le: 1),
-                  label: 'Accuracy',
-                  caption: '$soDung/${Fmt.so(c['samples'])} báo cáo đoán đúng loại',
-                  accent: DashColors.s1,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: BigMetric(
-                  value: macroF1 == null ? '—' : macroF1.toStringAsFixed(2),
-                  label: 'Macro F1',
-                  caption: 'Trung bình F1 của 4 loại sự cố',
-                  accent: DashColors.s1,
-                ),
-              ),
-            ],
-          ),
-          const DashSubtitle('Chỉ số theo từng loại'),
-          Table(
-            columnWidths: const {
-              0: FlexColumnWidth(1.7),
-              1: FlexColumnWidth(1.15),
-              2: FlexColumnWidth(1),
-              3: FlexColumnWidth(0.8),
-              4: FlexColumnWidth(0.8),
-            },
-            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-            border: const TableBorder(
-              horizontalInside: BorderSide(color: DashColors.grid, width: 1),
-            ),
-            children: [
-              TableRow(
-                children: [
-                  o(const Text('Loại', style: dam)),
-                  o(const Text('Precision', textAlign: TextAlign.right, style: dam)),
-                  o(const Text('Recall', textAlign: TextAlign.right, style: dam)),
-                  o(const Text('F1', textAlign: TextAlign.right, style: dam)),
-                  o(const Text('Mẫu', textAlign: TextAlign.right, style: dam)),
-                ],
-              ),
-              for (final x in lop)
-                TableRow(
-                  children: [
-                    o(
-                      Row(
-                        children: [
-                          Container(
-                            width: 10,
-                            height: 10,
-                            decoration: BoxDecoration(
-                              color: DashColors.category[x['code']] ?? DashColors.neutral,
-                              borderRadius: BorderRadius.circular(3),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(kCategoryNames[x['code']] ?? '${x['code']}', style: thuong),
-                        ],
-                      ),
-                    ),
-                    so(Fmt.phanTram(x['precision'])),
-                    so(Fmt.phanTram(x['recall'])),
-                    so(Fmt.thuc(x['f1'])?.toStringAsFixed(2) ?? '—'),
-                    so('${Fmt.so(x['support'])}'),
-                  ],
-                ),
-            ],
-          ),
-          const DashSubtitle('Ma trận nhầm lẫn'),
-          MatrixHeatmap(rowLabels: hang, colLabels: cot, matrix: matTran),
-          const SizedBox(height: 6),
-          const Text(
-            'Hàng: loại thật · Cột: loại AI đoán',
-            style: TextStyle(fontSize: 11, color: DashColors.ink3),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _theBoLoc() {
-    final s = _m(_m(_d!['ai'])['screening']);
-    final n = Fmt.so(s['samples']);
-
-    Widget oMaTran(String tieuDe, String ma, int so, bool dung) => Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(color: DashColors.page, borderRadius: BorderRadius.circular(8)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                dung ? Icons.check_circle : Icons.cancel,
-                size: 16,
-                color: dung ? DashColors.good : DashColors.critical,
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  tieuDe,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: DashColors.ink,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '$so',
-            style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: DashColors.ink,
-            ),
-          ),
-          Text(ma, style: const TextStyle(fontSize: 11, color: DashColors.ink3)),
-        ],
-      ),
-    );
-
-    return DashCard(
-      title: 'Kiểm chứng AI với quản trị viên',
-      subtitle: 'Kết luận của AI so với quyết định của quản trị viên · $n báo cáo',
-      info:
-          'Coi "AI xác nhận khớp loại" là AI nói báo cáo THẬT, so với quyết định của quản trị viên '
-          '(chỉ xét báo cáo quản trị viên đã xét và AI có kết luận; không tính báo cáo AI tự duyệt):\n'
-          '• TP: AI khớp, quản trị viên duyệt (đúng).\n'
-          '• FP: AI khớp, quản trị viên từ chối (AI báo nhầm).\n'
-          '• FN: AI không khớp, quản trị viên vẫn duyệt (AI bỏ sót).\n'
-          '• TN: AI không khớp, quản trị viên từ chối (AI chặn đúng).\n'
-          'Precision = TP ÷ (TP + FP) · Recall = TP ÷ (TP + FN) · '
-          'Specificity = TN ÷ (TN + FP) · Đồng thuận = (TP + TN) ÷ tổng.\n'
-          'Ý nghĩa: căn cứ để chứng minh luật "AI khớp loại thì tự duyệt" là an toàn. Precision cao '
-          '= khi AI khớp loại thì quản trị viên gần như luôn duyệt, nên cho AI tự duyệt nhóm này.',
-      child: n == 0
-          ? const DashEmpty('Chưa có báo cáo đã xét có kết luận của AI')
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TwoColumnGrid(
-                  children: [
-                    oMaTran('AI khớp · QTV duyệt', 'TP · đúng', Fmt.so(s['tp']), true),
-                    oMaTran('AI khớp · QTV từ chối', 'FP · báo nhầm', Fmt.so(s['fp']), false),
-                    oMaTran('AI không khớp · QTV duyệt', 'FN · bỏ sót', Fmt.so(s['fn']), false),
-                    oMaTran('AI không khớp · QTV từ chối', 'TN · chặn đúng', Fmt.so(s['tn']), true),
-                  ],
-                ),
-                const DashSubtitle('Chỉ số'),
-                TwoColumnGrid(
-                  children: [
-                    BigMetric(
-                      value: Fmt.phanTram(s['precision']),
-                      label: 'Precision',
-                      caption: 'AI nói thật thì đúng là thật',
-                    ),
-                    BigMetric(
-                      value: Fmt.phanTram(s['recall']),
-                      label: 'Recall',
-                      caption: 'Báo cáo thật được AI nhận ra',
-                    ),
-                    BigMetric(
-                      value: Fmt.phanTram(s['specificity']),
-                      label: 'Specificity',
-                      caption: 'Báo cáo sai bị AI chặn lại',
-                    ),
-                    BigMetric(
-                      value: Fmt.phanTram(s['accuracy']),
-                      label: 'Đồng thuận với QTV',
-                      caption: 'AI và người cùng kết luận',
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: DashColors.s1.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    'Trên các báo cáo quản trị viên tự xét: AI khớp loại ở '
-                    '${Fmt.phanTram(s['auto_share'])} số báo cáo và quản trị viên đồng ý '
-                    '${Fmt.phanTram(s['precision'])} trong số đó. Đây là căn cứ cho phép AI tự duyệt '
-                    'báo cáo khớp loại.',
-                    style: const TextStyle(fontSize: 13, color: DashColors.ink, height: 1.4),
-                  ),
-                ),
-              ],
-            ),
-    );
-  }
-
   // [PHIÊN 14B] AI TỰ ĐỘNG DUYỆT: bao nhiêu báo cáo AI duyệt luôn, bao nhiêu chuyển QTV và vì sao
   static const List<(String, String, Color)> _lyDoChuyenQTV = [
     ('no_detection', 'AI không nhận ra sự cố', DashColors.s2),
     ('category_mismatch', 'Người gửi đổi loại khác AI', DashColors.s4),
     ('low_confidence', 'AI chưa chắc (< 50%)', DashColors.s5),
-    ('unsupported', 'Loại "Khác"', DashColors.s1),
+    ('unsupported', 'Nứt đường (AI chưa học)', DashColors.s1),
     ('ai_error', 'AI lỗi / bận', DashColors.neutral),
   ];
 
@@ -1539,16 +1420,12 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       title: 'AI tự động duyệt',
       subtitle: 'Báo cáo AI duyệt luôn và báo cáo chuyển quản trị viên · $tong báo cáo',
       info:
-          '• Quy tắc: AI nhận ra trong ảnh ĐÚNG loại người gửi chọn với độ tin cậy ≥ '
-          '${Fmt.phanTram(t['threshold'])} → AI tự duyệt, chốt mức theo KNN, gửi thông báo cho '
-          'người dân ngay.\n'
-          '• Chuyển quản trị viên khi: AI không nhận ra sự cố, người gửi đổi sang loại khác loại AI '
-          'nhận ra, AI chưa đủ chắc, loại "Khác" (AI chưa học), hoặc AI lỗi.\n'
-          '• Tỉ lệ tự duyệt = báo cáo AI tự duyệt ÷ báo cáo AI đã xét trong kỳ.\n'
-          '• Bị lật lại = AI đã tự duyệt nhưng quản trị viên kiểm tra lại và từ chối '
-          '(người gửi không bị tính vi phạm). Độ chính xác tự duyệt = 1 − bị lật lại ÷ tự duyệt.\n'
-          '• Ý nghĩa: giảm tải cho quản trị viên, người dân nhận kết quả tức thì; quản trị viên '
-          'chỉ tập trung vào báo cáo AI không chắc chắn.',
+          '• AI tự duyệt khi nhận ra trong ảnh đúng loại người gửi chọn (độ tin cậy từ '
+          '${Fmt.phanTram(t['threshold'])}). Người dân nhận kết quả ngay.\n'
+          '• Các trường hợp còn lại chuyển quản trị viên duyệt, lý do xem ở cuối thẻ.\n'
+          '• Bị lật lại: AI đã duyệt nhưng quản trị viên kiểm tra lại và từ chối. Càng ít càng tốt.\n'
+          '• AI duyệt càng nhiều thì quản trị viên càng đỡ việc, chỉ phải xem các báo cáo AI '
+          'chưa chắc chắn.',
       child: tong == 0
           ? const DashEmpty('Chưa có báo cáo nào được AI xét trong kỳ')
           : Column(
@@ -1625,280 +1502,51 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     );
   }
 
-  // [PHIÊN 14B] MÔ HÌNH KNN ĐÁNH GIÁ MỨC ĐỘ NGUY HIỂM: tham số, tập mẫu, độ chính xác kiểm định
-  Widget _theKNN() {
-    final k = _m(_m(_d!['ai'])['knn']);
-    if (k.isEmpty) return const SizedBox.shrink();
-    final w = _m(k['feature_weights']);
-    final wm = _m(k['sample_weights']);
-    final cacLoai = _l(k['categories']).map(_m).toList();
-    final cacK = _l(k['k_candidates']).map(_m).toList();
-    final kDung = Fmt.so(k['k']);
-    final coMauThat = Fmt.so(k['admin_samples']) > 0;
-
-    const dam = TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: DashColors.ink2);
-    const thuong = TextStyle(fontSize: 12, color: DashColors.ink);
-    Widget o(Widget x) => Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: x);
-    Widget so(String x, {bool dam = false}) => o(
-      Text(
-        x,
-        textAlign: TextAlign.right,
-        style: dam ? thuong.copyWith(fontWeight: FontWeight.bold) : thuong,
-      ),
-    );
+  // [PHIÊN 14D] ĐỘ CHÍNH XÁC CỦA AI: 3 con số dễ hiểu thay cho ma trận, precision/recall...
+  Widget _theChatLuongAI() {
+    final ai = _m(_d!['ai']);
+    final loai = _m(ai['category']);
+    final muc = _m(ai['severity']);
+    final soBaoCao = Fmt.so(loai['samples']);
+    final soSuCo = Fmt.so(muc['samples']);
 
     return DashCard(
-      title: 'Mô hình KNN đánh giá mức độ',
-      subtitle:
-          'K-láng giềng gần nhất · k = $kDung · '
-          '${Fmt.so(k['reference_samples'])} mẫu tham chiếu + ${Fmt.so(k['admin_samples'])} mẫu QTV chốt',
+      title: 'Độ chính xác của AI',
+      subtitle: 'So với kết quả quản trị viên kiểm tra · $_tenKy',
       info:
-          'Mỗi báo cáo được biểu diễn bằng 3 đặc trưng (chuẩn hóa 0 – 1):\n'
-          '• x1 = câu trả lời của người gửi theo thang nhẹ → nặng (vd ngập: mắt cá 0 · nửa bánh '
-          '0,5 · yên xe 1): thông tin ảnh không đo được (độ sâu, chắn đường, dây điện).\n'
-          '• x2 = số vật thể AI phát hiện ÷ 5 (tối đa 5).\n'
-          '• x3 = tỉ lệ diện tích vật thể trong ảnh ÷ mức tối đa theo loại '
-          '(ổ gà 40% · ngập 100% · sụt lở 60% · cây đổ 60%).\n'
-          'Khoảng cách Euclid có trọng số: d = √(${Fmt.so(w['answer'])}·Δx1² + '
-          '${Fmt.so(w['count'])}·Δx2² + ${Fmt.so(w['area'])}·Δx3²).\n'
-          '• Lấy k mẫu gần nhất CÙNG LOẠI sự cố; mỗi mẫu bỏ phiếu cho mức của nó với sức nặng '
-          '= trọng số mẫu ÷ (d + 0,05). Mẫu quản trị viên chốt nặng ${Fmt.so(wm['admin'])}, '
-          'mẫu tham chiếu nặng ${Fmt.so(wm['reference'])}.\n'
-          '• Mức nhiều phiếu nhất là kết quả, độ tin cậy = phiếu mức đó ÷ tổng phiếu; hòa thì chọn '
-          'mức NẶNG hơn (thà cảnh báo thừa còn hơn bỏ sót).\n'
-          '• k được chọn tự động trong {3, 5, 7} bằng kiểm định chéo bỏ-một (LOOCV): bỏ lần lượt '
-          'từng mẫu ra, dùng các mẫu còn lại dự đoán nó, k nào đúng nhiều nhất thì dùng.\n'
-          '• Học dần: mỗi lần quản trị viên chốt mức cho 1 sự cố, báo cáo đó thành mẫu mới. '
-          'Loại có từ 5 mẫu QTV trở lên thì độ chính xác được chấm trên mẫu thật này.',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TwoColumnGrid(
-            children: [
-              BigMetric(
-                value: Fmt.phanTram(k['loocv_accuracy'], le: 1),
-                label: 'Độ chính xác LOOCV',
-                caption: 'Đúng mức trên ${Fmt.so(k['loocv_samples'])} mẫu',
-                accent: DashColors.s1,
-              ),
-              BigMetric(
-                value: Fmt.phanTram(k['loocv_within_one'], le: 1),
-                label: 'Lệch không quá 1 mức',
-                caption: coMauThat ? 'Có mẫu QTV chốt' : 'Trên mẫu tham chiếu',
-                accent: DashColors.s3,
-              ),
-            ],
-          ),
-          const DashSubtitle('Theo từng loại sự cố'),
-          Table(
-            columnWidths: const {
-              0: FlexColumnWidth(1.6),
-              1: FlexColumnWidth(0.9),
-              2: FlexColumnWidth(0.9),
-              3: FlexColumnWidth(1.1),
-              4: FlexColumnWidth(1.0),
-            },
-            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-            border: const TableBorder(
-              horizontalInside: BorderSide(color: DashColors.grid, width: 1),
-            ),
-            children: [
-              TableRow(
-                children: [
-                  o(const Text('Loại', style: dam)),
-                  o(const Text('Tham chiếu', textAlign: TextAlign.right, style: dam)),
-                  o(const Text('QTV chốt', textAlign: TextAlign.right, style: dam)),
-                  o(const Text('Chính xác', textAlign: TextAlign.right, style: dam)),
-                  o(const Text('Lệch ≤1', textAlign: TextAlign.right, style: dam)),
-                ],
-              ),
-              for (final x in cacLoai)
-                TableRow(
-                  children: [
-                    o(
-                      Row(
-                        children: [
-                          Container(
-                            width: 10,
-                            height: 10,
-                            decoration: BoxDecoration(
-                              color: DashColors.category[x['code']] ?? DashColors.neutral,
-                              borderRadius: BorderRadius.circular(3),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              kCategoryNames[x['code']] ?? '${x['code']}',
-                              style: thuong,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    so('${Fmt.so(x['reference_samples'])}'),
-                    so('${Fmt.so(x['admin_samples'])}'),
-                    so(
-                      '${Fmt.phanTram(x['loocv_accuracy'])}'
-                      '${x['evaluated_on'] == 'admin' ? '*' : ''}',
-                      dam: true,
-                    ),
-                    so(Fmt.phanTram(x['loocv_within_one'])),
-                  ],
-                ),
-            ],
-          ),
-          if (cacLoai.any((x) => x['evaluated_on'] == 'admin'))
-            const Padding(
-              padding: EdgeInsets.only(top: 4),
-              child: Text(
-                '* Chấm trên mẫu quản trị viên chốt (dữ liệu thật)',
-                style: TextStyle(fontSize: 11, color: DashColors.ink3),
-              ),
-            ),
-          if (cacK.isNotEmpty) ...[
-            const DashSubtitle('Chọn k bằng kiểm định chéo (LOOCV)'),
-            for (final x in cacK)
-              RankBar(
-                label: 'k = ${Fmt.so(x['k'])}${Fmt.so(x['k']) == kDung ? '  (đang dùng)' : ''}',
-                value: Fmt.thuc(x['accuracy']) ?? 0,
-                max: 1,
-                color: Fmt.so(x['k']) == kDung ? DashColors.s1 : DashColors.neutral,
-                trailing: Fmt.phanTram(x['accuracy'], le: 1),
-              ),
-          ],
-          const SizedBox(height: 10),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: DashColors.s1.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Text(
-              'Đánh giá "khách quan" của KNN so với quyết định thực tế của quản trị viên xem ở thẻ '
-              '"KNN so với quản trị viên" bên dưới.',
-              style: TextStyle(fontSize: 12, color: DashColors.ink, height: 1.4),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _theMucDo() {
-    final sv = _m(_m(_d!['ai'])['severity']);
-    final cm = _m(sv['confusion']);
-    final matTran = _l(cm['matrix']).map((h) => _l(h).map((e) => Fmt.so(e)).toList()).toList();
-    final nhan = _l(cm['levels']).map((e) => kSeverityShort[e] ?? '$e').toList();
-
-    return DashCard(
-      title: 'KNN so với quản trị viên',
-      subtitle: 'Mức KNN gợi ý so với mức quản trị viên chốt · ${Fmt.so(sv['samples'])} sự cố',
-      info:
-          '• Xét các sự cố tạo trong kỳ đã có cả mức KNN gợi ý và mức QUẢN TRỊ VIÊN chốt '
-          '(không tính sự cố AI tự duyệt vì mức của chúng chính là mức KNN).\n'
-          '• Mức KNN gợi ý: xem thẻ "Mô hình KNN đánh giá mức độ". Sự cố có nhiều báo cáo thì '
-          'lấy mức cao nhất trong các báo cáo.\n'
-          '• AI đánh giá nhẹ hơn: mức AI thấp hơn mức chốt → nguy cơ bỏ sót sự cố nguy hiểm, '
-          'là chỉ số cần giảm nhất.\n'
-          '• AI đánh giá nặng hơn: gây báo động thừa.\n'
-          '• Ma trận: hàng = mức quản trị viên chốt, cột = mức KNN gợi ý.',
-      child: Fmt.so(sv['samples']) == 0
-          ? const DashEmpty('Chưa có sự cố nào được chốt mức trong kỳ')
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          '• Chỉ tính các báo cáo, sự cố do quản trị viên tự kiểm tra (không tính phần AI tự duyệt).\n'
+          '• AI nhận đúng loại: AI đoán đúng đó là ổ gà, sụt lở hay cây đổ.\n'
+          '• AI đánh giá đúng mức độ: mức nguy hiểm AI đưa ra trùng với mức quản trị viên chốt.\n'
+          '• Đánh giá nhẹ hơn thực tế là trường hợp cần chú ý nhất vì dễ bỏ sót sự cố nguy hiểm, '
+          'càng thấp càng tốt.',
+      child: soBaoCao == 0 && soSuCo == 0
+          ? const DashEmpty('Chưa có báo cáo nào được quản trị viên kiểm tra trong kỳ')
+          : TwoColumnGrid(
               children: [
-                TwoColumnGrid(
-                  children: [
-                    BigMetric(
-                      value: Fmt.phanTram(sv['exact_rate']),
-                      label: 'Trùng khớp hoàn toàn',
-                      accent: DashColors.good,
-                    ),
-                    BigMetric(
-                      value: Fmt.phanTram(sv['within_one_rate']),
-                      label: 'Lệch không quá 1 mức',
-                    ),
-                    BigMetric(
-                      value: Fmt.phanTram(sv['under_rate']),
-                      label: 'KNN đánh giá nhẹ hơn',
-                      caption: 'Nguy cơ bỏ sót',
-                      accent: DashColors.critical,
-                    ),
-                    BigMetric(
-                      value: Fmt.phanTram(sv['over_rate']),
-                      label: 'KNN đánh giá nặng hơn',
-                      caption: 'Báo động thừa',
-                      accent: DashColors.warning,
-                    ),
-                  ],
+                BigMetric(
+                  value: Fmt.phanTram(loai['accuracy']),
+                  label: 'AI nhận đúng loại',
+                  caption: 'Trên $soBaoCao báo cáo',
+                  accent: DashColors.s1,
                 ),
-                const DashSubtitle('Ma trận mức độ'),
-                MatrixHeatmap(
-                  rowLabels: nhan,
-                  colLabels: nhan,
-                  matrix: matTran,
-                  cornerLabel: 'QTV \\ AI',
+                BigMetric(
+                  value: Fmt.phanTram(muc['exact_rate']),
+                  label: 'AI đánh giá đúng mức độ',
+                  caption: 'Trên $soSuCo sự cố',
+                  accent: DashColors.good,
                 ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Hàng: mức quản trị viên chốt · Cột: mức KNN gợi ý',
-                  style: TextStyle(fontSize: 11, color: DashColors.ink3),
+                BigMetric(
+                  value: Fmt.phanTram(muc['within_one_rate']),
+                  label: 'Lệch không quá 1 mức',
+                  caption: 'Vd Cao thành Trung bình',
+                  accent: DashColors.s3,
                 ),
-              ],
-            ),
-    );
-  }
-
-  Widget _theDiemTinCay() {
-    final t = _m(_m(_d!['ai'])['trust']);
-    final duyet = Fmt.thuc(t['confirmed_avg']);
-    final tuChoi = Fmt.thuc(t['rejected_avg']);
-    final chenh = duyet != null && tuChoi != null ? duyet - tuChoi : null;
-
-    return DashCard(
-      title: 'Điểm tin cậy của AI',
-      subtitle: 'Điểm trung bình (0 – 1) theo kết quả duyệt của quản trị viên',
-      info:
-          '• Điểm tin cậy AI tính khi chấm ảnh: khớp loại = độ tin cậy cao nhất của vật thể đúng '
-          'loại; không thấy sự cố = 0,3; thấy nhưng sai loại = 0,2.\n'
-          '• Không tính lần AI lỗi và loại "Khác".\n'
-          '• Chênh lệch càng lớn thì điểm AI càng tách tốt báo cáo thật và báo cáo sai, '
-          'dùng được để xếp thứ tự ưu tiên duyệt.',
-      child: duyet == null && tuChoi == null
-          ? const DashEmpty()
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                RankBar(
-                  label: 'Được duyệt',
-                  value: duyet ?? 0,
-                  max: 1,
-                  color: DashColors.s1,
-                  trailing:
-                      '${duyet?.toStringAsFixed(2) ?? '—'} · n=${Fmt.so(t['confirmed_samples'])}',
+                BigMetric(
+                  value: Fmt.phanTram(muc['under_rate']),
+                  label: 'Đánh giá nhẹ hơn thực tế',
+                  caption: 'Càng thấp càng tốt',
+                  accent: DashColors.critical,
                 ),
-                RankBar(
-                  label: 'Bị từ chối',
-                  value: tuChoi ?? 0,
-                  max: 1,
-                  color: DashColors.s2,
-                  trailing:
-                      '${tuChoi?.toStringAsFixed(2) ?? '—'} · n=${Fmt.so(t['rejected_samples'])}',
-                ),
-                if (chenh != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    chenh > 0
-                        ? 'Báo cáo thật có điểm cao hơn ${chenh.toStringAsFixed(2)}: '
-                              'điểm AI giúp đưa báo cáo đáng tin lên trước.'
-                        : 'Điểm của báo cáo thật chưa cao hơn báo cáo bị từ chối: '
-                              'cần xem lại ngưỡng chấm điểm.',
-                    style: const TextStyle(fontSize: 12, color: DashColors.ink2, height: 1.4),
-                  ),
-                ],
               ],
             ),
     );
@@ -1921,8 +1569,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
           '• Chờ duyệt: sự cố chưa được quản trị viên duyệt. "Lâu nhất" = sự cố chờ lâu nhất.\n'
           '• Đã duyệt, chờ xử lý: sự cố đang hiện trên bản đồ, chưa đóng.\n'
           '• Quá hạn xử lý: sự cố đã duyệt nhưng chưa xử lý quá ${Fmt.so(han['danger'])} giờ '
-          '(mức Nguy hiểm) hoặc ${Fmt.so(han['high'])} giờ (mức Cao), tính từ lúc duyệt. '
-          'Đây là ngưỡng đề xuất, chỉnh ở HAN_XU_LY_GIO trong dashboardService.js.\n'
+          '(mức Nguy hiểm) hoặc ${Fmt.so(han['high'])} giờ (mức Cao), tính từ lúc duyệt.\n'
           '• Tuổi sự cố = thời gian từ lúc tạo đến hiện tại, chỉ tính sự cố đang mở.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1997,7 +1644,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       subtitle: 'Giờ Việt Nam · $tong báo cáo trong $_tenKy',
       info:
           '• Đếm theo thời điểm gửi báo cáo, quy về giờ Việt Nam (UTC+7).\n'
-          '• Dùng để bố trí người trực duyệt vào khung giờ cao điểm, rút ngắn thời gian duyệt.',
+          '• Giúp bố trí người trực duyệt vào khung giờ cao điểm.',
       child: tong == 0
           ? const DashEmpty()
           : Column(
@@ -2218,3 +1865,6 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     );
   }
 }
+
+// [PHIÊN 14D] Các chế độ của bộ lọc thời gian
+enum _CheDo { thang, soSanh, khoang, nhanh }

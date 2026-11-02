@@ -41,7 +41,7 @@ app.use('/api/profile', require('./routes/profileRoutes')); // [PHIÊN 9] hồ s
 app.use('/api/dashboard', require('./routes/dashboardRoutes')); // [PHIÊN 14] Dashboard Ban quản lý
 app.use('/api/report-sessions', require('./routes/reportSessionRoutes')); // [PHIÊN 14B] tiến độ gửi phản ánh
 require('./services/pushService').khoiDong(); // [PHIÊN 7B] kiểm tra Firebase khi khởi động
-require('./services/expiryService').batDauHenGio(); // [PHIÊN 8] ngập tự hết hạn
+// [PHIÊN 14D] Đã bỏ loại Ngập nước nên không còn hẹn giờ cho sự cố ngập tự hết hạn (expiryService)
 
 // Bắt lỗi chung (vd: ảnh quá 5MB, không phải file ảnh) để trả JSON thay vì trang lỗi HTML
 app.use((err, req, res, next) => {

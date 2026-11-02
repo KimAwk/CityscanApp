@@ -10,11 +10,9 @@ const Notification = require('./models/Notification');
 // THỐNG KÊ SỐ LIỆU CHO CHƯƠNG THỰC NGHIỆM: node src/reportStats.js
 // In tóm tắt ra màn hình + xuất file Excel vào thư mục stats-output
 
-const LOAI = ['pothole', 'flood', 'landslide', 'fallen_tree'];
-const TEN_LOAI = {
-  pothole: 'Ổ gà', flood: 'Ngập nước', landslide: 'Sụt lở',
-  fallen_tree: 'Cây đổ', other: 'Khác', none: 'Không phát hiện'
-};
+// [PHIÊN 14D] Loại AI đã học (ma trận nhầm lẫn chỉ xét các loại này) + tên hiển thị
+const { LOAI_AI: LOAI, TEN_LOAI: TEN_GOC } = require('./config/categories');
+const TEN_LOAI = { ...TEN_GOC, none: 'Không phát hiện' };
 const MUC = ['low', 'medium', 'high', 'danger'];
 const TEN_MUC = { low: 'Thấp', medium: 'Trung bình', high: 'Cao', danger: 'Nguy hiểm' };
 const TEN_TRANG_THAI = {
@@ -68,7 +66,7 @@ const tinhThongKe = (reports, incidents) => {
     if (r.status !== 'confirmed' || r.ai_confidence_score === null || r.ai_confidence_score === undefined) return;
     const suCo = suCoTheoId.get(String(r.incident_id));
     const that = suCo ? suCo.category_code : r.category_code;
-    if (!LOAI.includes(that)) return; // loại "Khác" AI không nhận diện
+    if (!LOAI.includes(that)) return; // loại AI chưa học (nứt đường)
     const doan = LOAI.includes(r.ai_predicted_category) ? r.ai_predicted_category : 'none';
     maTranLoai[that][doan]++;
     soXetLoai++;

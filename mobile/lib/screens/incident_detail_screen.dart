@@ -54,7 +54,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     'no_detection': 'AI không nhận ra sự cố trong ảnh',
     'category_mismatch': 'người gửi chọn loại khác loại AI nhận ra',
     'low_confidence': 'AI chưa đủ chắc chắn (tin cậy dưới 50%)',
-    'unsupported': 'loại "Khác" AI chưa nhận diện được',
+    'unsupported': 'loại AI chưa được huấn luyện nhận diện (nứt đường)',
     'ai_error': 'AI lỗi, chưa xem được ảnh',
   };
 

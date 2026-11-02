@@ -14,7 +14,7 @@ const { lamMoiTapMau } = require('../services/severityService'); // [PHIÊN 14B]
 // 4 mức độ, và thứ tự để sắp xếp (nặng nhất = số lớn nhất)
 const MUC = ['low', 'medium', 'high', 'danger'];
 const DIEM_MUC = { low: 1, medium: 2, high: 3, danger: 4 };
-const LOAI_HOP_LE = ['pothole', 'flood', 'landslide', 'fallen_tree', 'other'];
+const { LOAI: LOAI_HOP_LE, LOAI_AI } = require('../config/categories'); // [PHIÊN 14D] 4 loại
 const REPORT_CHO_DUYET = ['pending_ai', 'pending_review'];
 
 // Mức dùng để sắp xếp: admin đã chốt thì lấy mức chốt, chưa thì lấy mức AI gợi ý
@@ -209,7 +209,7 @@ exports.approveIncident = async (req, res) => {
     // Duyệt sự cố = duyệt luôn các báo cáo đang chờ bên trong
     const kq = await Report.updateMany(
       { incident_id: suCo._id, status: { $in: REPORT_CHO_DUYET } },
-      { status: 'confirmed', reviewed_by: req.user._id }
+      { status: 'confirmed', reviewed_by: req.user._id, reviewed_at: new Date() }
     );
 
     // [PHIÊN 7] Thông báo cho người gửi + cảnh báo người ở gần nếu vừa thành mức Nguy hiểm
@@ -252,7 +252,7 @@ exports.rejectIncident = async (req, res) => {
     // Từ chối sự cố = từ chối luôn mọi báo cáo bên trong, cùng lý do
     await Report.updateMany(
       { incident_id: suCo._id, status: { $ne: 'rejected' } },
-      { status: 'rejected', reject_reason: reason, reviewed_by: req.user._id }
+      { status: 'rejected', reject_reason: reason, reviewed_by: req.user._id, reviewed_at: new Date() }
     );
 
     // [PHIÊN 14B] Mỗi người có báo cáo bị từ chối: +1 lần vi phạm, đủ 3 lần thì tự khóa
@@ -281,7 +281,7 @@ const dongSuCoDaXuLy = async (suCo, nguoiDong) => {
   // App hiện "Đã xử lý" cho mọi báo cáo đã duyệt của sự cố đã đóng
   const kq = await Report.updateMany(
     { incident_id: suCo._id, status: { $in: REPORT_CHO_DUYET } },
-    { status: 'confirmed', reviewed_by: nguoiDong || null }
+    { status: 'confirmed', reviewed_by: nguoiDong || null, reviewed_at: new Date() }
   );
 
   await baoDaXuLy(suCo); // báo cho TẤT CẢ người đã báo sự cố này
@@ -392,8 +392,8 @@ exports.getAdminStats = async (req, res) => {
     const dangMo = suCo.filter(s => ['pending_review', 'approved'].includes(s.status));
 
     // 2. Sự cố đang mở theo loại
-    const theoLoai = { pothole: 0, flood: 0, landslide: 0, fallen_tree: 0, other: 0 };
-    dangMo.forEach(s => { theoLoai[s.category_code] = (theoLoai[s.category_code] || 0) + 1; });
+    const theoLoai = Object.fromEntries(LOAI_HOP_LE.map(l => [l, 0]));
+    dangMo.forEach(s => { if (theoLoai[s.category_code] !== undefined) theoLoai[s.category_code]++; });
 
     // 3. [13A+] Sự cố đang mở theo mức độ: mức admin chốt, chưa chốt thì lấy mức AI gợi ý
     const theoMuc = { danger: 0, high: 0, medium: 0, low: 0, none: 0 };
@@ -409,13 +409,13 @@ exports.getAdminStats = async (req, res) => {
       if (i >= 0 && i < SO_NGAY) theoNgay[i].count++;
     });
 
-    // 5. AI nhận đúng loại: so loại AI đoán với loại admin chốt (bỏ "Khác", AI không học loại này)
+    // 5. AI nhận đúng loại: so loại AI đoán với loại admin chốt (chỉ các loại AI đã học, bỏ nứt đường)
     const loaiTheoSuCo = new Map(suCo.map(s => [String(s._id), s.category_code]));
     let soXet = 0;
     let soDung = 0;
     baoCaoCoAI.forEach(r => {
       const that = loaiTheoSuCo.get(String(r.incident_id));
-      if (!that || that === 'other') return;
+      if (!that || !LOAI_AI.includes(that)) return;
       soXet++;
       if (r.ai_predicted_category === that) soDung++;
     });

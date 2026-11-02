@@ -2,13 +2,17 @@ import 'package:flutter/material.dart';
 
 // Tên hiển thị và màu dùng chung cho nhiều màn hình
 
+// [PHIÊN 14D] Chỉ còn 4 loại (bỏ Ngập nước, Khác; thêm Nứt đường). Khớp backend/src/config/categories.js
 const Map<String, String> kCategoryNames = {
   'pothole': 'Ổ gà',
-  'flood': 'Ngập nước',
   'landslide': 'Sụt lở',
   'fallen_tree': 'Cây đổ',
-  'other': 'Khác',
+  'crack': 'Nứt đường',
 };
+
+// [PHIÊN 14D] Các loại model AI đã được huấn luyện nhận diện (khớp LOAI_AI ở backend).
+// Nứt đường chưa có trong model: báo cáo nứt đường luôn chờ quản trị viên duyệt
+const List<String> kAiCategories = ['pothole', 'landslide', 'fallen_tree'];
 
 // 4 mức độ, từ nhẹ đến nặng (khớp với backend)
 const List<String> kSeverityLevels = ['low', 'medium', 'high', 'danger'];
@@ -32,23 +36,22 @@ const Map<String, Color> kSeverityColors = {
 const Map<String, String> kAnswerNames = {
   'le': 'Sát lề',
   'giua_lan': 'Giữa làn xe chạy',
-  'mat_ca': 'Ngập tới mắt cá chân',
-  'nua_banh': 'Ngập nửa bánh xe máy',
-  'yen_xe': 'Ngập tới yên xe trở lên',
   'khong_chan': 'Không chắn đường',
   'mot_phan': 'Chắn một phần đường',
   'chan_het': 'Chắn hết đường',
   'chan_duong': 'Chắn đường',
   'vuong_dien': 'Vướng dây điện',
+  'nut_nho': 'Nứt nhỏ, chân chim',
+  'nut_rong': 'Nứt dài, rộng',
+  'nut_lun': 'Nứt kèm lún, sụp mặt đường',
 };
 
 // [PHIÊN 6] Icon theo loại sự cố (hiện trên pin bản đồ và bộ lọc)
 const Map<String, IconData> kCategoryIcons = {
   'pothole': Icons.trip_origin,
-  'flood': Icons.water,
   'landslide': Icons.landslide,
   'fallen_tree': Icons.park,
-  'other': Icons.report,
+  'crack': Icons.texture, // [PHIÊN 14D]
 };
 
 // [PHIÊN 14] 3 quyền tài khoản (khớp backend/src/config/roles.js)

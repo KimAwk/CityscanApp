@@ -2,13 +2,13 @@ require('dotenv').config();
 const mongoose = require('mongoose');
 const Category = require('./models/Category');
 
-const categories = [
-  { code: 'pothole', name_vi: 'Ổ gà', default_priority: 3 },
-  { code: 'flood', name_vi: 'Ngập nước', default_priority: 4 },
-  { code: 'landslide', name_vi: 'Sụt lở', default_priority: 5 },
-  { code: 'fallen_tree', name_vi: 'Cây đổ', default_priority: 4 },
-  { code: 'other', name_vi: 'Khác', default_priority: 1 }
-];
+// [PHIÊN 14D] Lấy từ danh mục dùng chung: ổ gà, sụt lở, cây đổ, nứt đường
+const { LOAI, TEN_LOAI, UU_TIEN_MAC_DINH } = require('./config/categories');
+const categories = LOAI.map(code => ({
+  code,
+  name_vi: TEN_LOAI[code],
+  default_priority: UU_TIEN_MAC_DINH[code]
+}));
 
 const seed = async () => {
   try {

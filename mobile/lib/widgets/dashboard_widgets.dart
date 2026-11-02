@@ -32,10 +32,9 @@ class DashColors {
   // Màu theo loại sự cố (cố định theo loại)
   static const Map<String, Color> category = {
     'pothole': s1,
-    'flood': s2,
     'landslide': s3,
     'fallen_tree': s4,
-    'other': s5,
+    'crack': s2, // [PHIÊN 14D]
   };
 
   // Màu trạng thái: chỉ dùng cho tốt / cảnh báo / nguy cấp, LUÔN đi kèm icon + chữ
@@ -77,10 +76,9 @@ class DashColors {
 // Tên ngắn dùng trong biểu đồ hẹp
 const Map<String, String> kCategoryShort = {
   'pothole': 'Ổ gà',
-  'flood': 'Ngập',
   'landslide': 'Sụt lở',
   'fallen_tree': 'Cây đổ',
-  'other': 'Khác',
+  'crack': 'Nứt',
   'none': 'Không thấy',
 };
 

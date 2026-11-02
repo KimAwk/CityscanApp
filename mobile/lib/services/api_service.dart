@@ -473,9 +473,20 @@ class ApiService {
   // [PHIÊN 14] DASHBOARD ĐIỀU HÀNH (chỉ Ban quản lý)
   // [PHIÊN 14B] month: 'YYYY-MM' (xem theo tháng) HOẶC range: '7d' | '30d' (xem nhanh)
   // Trả về { success: true, data: {...} } hoặc { success: false, message } để màn hình hiện đúng lỗi
-  static Future<Map<String, dynamic>> getDashboard({String? month, String? range}) async {
+  // [PHIÊN 14D] Thêm compare (so sánh 2 tháng) và from/to (khoảng ngày tùy chọn, dạng YYYY-MM-DD)
+  static Future<Map<String, dynamic>> getDashboard({
+    String? month,
+    String? range,
+    String? compare,
+    String? from,
+    String? to,
+  }) async {
     try {
-      final query = month != null ? 'month=$month' : 'range=${range ?? '30d'}';
+      final query = from != null && to != null
+          ? 'from=$from&to=$to'
+          : month != null
+              ? 'month=$month${compare != null ? '&compare=$compare' : ''}'
+              : 'range=${range ?? '30d'}';
       final response = await http
           .get(Uri.parse('$baseUrl/dashboard?$query'), headers: await _headers())
           .timeout(const Duration(seconds: 20));

@@ -89,8 +89,17 @@ const reportSchema = new mongoose.Schema({
   // [PHIÊN 14B] AI tự duyệt: true = AI xác nhận và duyệt luôn, không qua quản trị viên
   auto_approved: { type: Boolean, default: false },
   // Lý do quyết định: ai_matched (tự duyệt) | no_detection | category_mismatch | low_confidence
-  //                   | unsupported (loại Khác) | ai_error -> chờ quản trị viên
+  //                   | unsupported (loại AI chưa học, vd nứt đường) | ai_error -> chờ quản trị viên
   auto_decision: { type: String, default: null },
+  // [PHIÊN 14C] Lúc báo cáo được duyệt / từ chối (bởi AI hoặc quản trị viên): người gửi xem ở Lịch sử
+  reviewed_at: { type: Date, default: null },
+  // [PHIÊN 14C] Khung các vật thể AI nhận diện, tọa độ chuẩn hóa 0..1 theo ảnh đã xoay đúng chiều
+  // [x1, y1, x2, y2]: app vẽ khung lên ảnh để người gửi thấy AI nhận ra những gì
+  ai_detections: {
+    type: [{ _id: false, label: String, confidence: Number, box: [Number] }],
+    default: undefined
+  },
+  ai_image_size: { type: { _id: false, width: Number, height: Number }, default: null },
   created_at: {
     type: Date,
     default: Date.now

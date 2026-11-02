@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 // INCIDENT = 1 sự cố thật ngoài đường = 1 pin trên bản đồ
 // Nhiều report (của nhiều người) cùng chỗ, cùng loại sẽ gộp vào 1 incident
 const incidentSchema = new mongoose.Schema({
-  // Loại sự cố: pothole, flood, landslide, fallen_tree...
+  // Loại sự cố: pothole, landslide, fallen_tree, crack (xem config/categories.js)
   category_code: { type: String, required: true },
 
   // Vị trí dạng GeoJSON. Chú ý thứ tự: [kinh độ, vĩ độ]
