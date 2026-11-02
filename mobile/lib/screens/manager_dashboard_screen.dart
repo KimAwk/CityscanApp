@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_constants.dart';
 import '../config.dart';
 import '../services/api_service.dart';
+import '../widgets/assistant_chat_sheet.dart'; // [PHIÊN 14E] trợ lý điều hành AI
 import '../widgets/dashboard_charts.dart';
 import '../widgets/dashboard_widgets.dart';
 import '../widgets/severity_chip.dart';
@@ -18,6 +19,8 @@ import '../widgets/severity_chip.dart';
 //   - Tiến độ người dân gửi phản ánh (thanh % từng bước, AI nhận diện ngay khi gửi)
 // [PHIÊN 14D] Gọn lại cho Ban quản lý: chỉ giữ số liệu vận hành quan trọng (bỏ thẻ kỹ thuật như KNN,
 //             ma trận nhầm lẫn, điểm tin cậy); bộ lọc thêm "So sánh 2 tháng" và "Khoảng ngày" tùy chọn
+// [PHIÊN 14E] Nút nổi "Trợ lý điều hành" (góc dưới phải): chat với AI (Google Gemini) về đúng số liệu
+//             đang xem: điểm nóng, việc nên làm trước, cách xử lý sự cố, đề xuất cho Ban quản lý
 // 3 tab: Tổng quan · Người dân & AI · Vận hành. Mỗi thẻ có nút (i) giải thích ngắn gọn
 class ManagerDashboardScreen extends StatefulWidget {
   const ManagerDashboardScreen({super.key});
@@ -75,6 +78,35 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     );
     _tai();
   }
+
+  // [PHIÊN 14E] Cuộc trò chuyện với trợ lý, giữ lại trong lúc màn hình còn mở
+  final HoiThoaiTroLy _troLy = HoiThoaiTroLy();
+
+  // Tham số kỳ đang xem (dùng chung cho Dashboard và trợ lý)
+  Map<String, String> get _thamSoKy => switch (_cheDo) {
+    _CheDo.thang => {'month': _maThang},
+    _CheDo.soSanh => {'month': _maThang, 'compare': _maThangSS},
+    _CheDo.khoang => {'from': _maNgay(_khoangNgay.start), 'to': _maNgay(_khoangNgay.end)},
+    _CheDo.nhanh => {'range': _khoangNhanh},
+  };
+
+  void _moTroLy({String? cauHoi}) {
+    final ky = _thamSoKy;
+    moTroLyDieuHanh(
+      context,
+      hoiThoai: _troLy,
+      ky: ky,
+      khoaKy: ky.entries.map((e) => '${e.key}=${e.value}').join('&'),
+      tenKy: _d == null ? 'kỳ đang xem' : _tenKy,
+      cauHoiDau: cauHoi,
+    );
+  }
+
+  // Số việc cần chú ý (dòng cảnh báo trong "Điểm nổi bật") để hiện trên nút trợ lý
+  int get _soCanhBao =>
+      _l(_d?['highlights'])
+          .where((h) => h is Map && ['critical', 'warning'].contains(h['type']))
+          .length;
 
   static String _hai(int n) => n.toString().padLeft(2, '0');
   String get _maThang => '$_nam-${_hai(_thang)}';
@@ -224,6 +256,23 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
             ],
           ),
         ),
+        // [PHIÊN 14E] Nút mở trợ lý điều hành AI, có số việc cần chú ý
+        floatingActionButton: _d == null
+            ? null
+            : Badge(
+                isLabelVisible: _soCanhBao > 0,
+                label: Text('$_soCanhBao'),
+                backgroundColor: DashColors.critical,
+                offset: const Offset(-2, 2),
+                child: FloatingActionButton(
+                  heroTag: 'tro_ly_dieu_hanh',
+                  tooltip: 'Trợ lý điều hành AI',
+                  backgroundColor: kMauTroLy,
+                  foregroundColor: Colors.white,
+                  onPressed: _moTroLy,
+                  child: const Icon(Icons.auto_awesome),
+                ),
+              ),
         body: Column(
           children: [
             _thanhLoc(),
@@ -462,7 +511,8 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
 
   Widget _tab(List<Widget> cacThe) => RefreshIndicator(
     onRefresh: _tai,
-    child: ListView(padding: const EdgeInsets.only(top: 6, bottom: 24), children: cacThe),
+    // Chừa chỗ dưới cùng cho nút trợ lý để không che thẻ cuối
+    child: ListView(padding: const EdgeInsets.only(top: 6, bottom: 88), children: cacThe),
   );
 
   // Tiêu đề 1 nhóm (không có khung thẻ), có nút (i)
@@ -658,6 +708,14 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     return DashCard(
       title: 'Điểm nổi bật',
       subtitle: 'Hệ thống tự rút ra từ số liệu $_tenKy',
+      // [PHIÊN 14E] Hỏi trợ lý nên làm gì từ các điểm nổi bật
+      trailing: TextButton.icon(
+        onPressed: () =>
+            _moTroLy(cauHoi: 'Từ các điểm nổi bật kỳ này, Ban quản lý nên làm gì trước?'),
+        icon: const Icon(Icons.auto_awesome, size: 16, color: kMauTroLy),
+        label: const Text('Hỏi trợ lý', style: TextStyle(color: kMauTroLy)),
+        style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+      ),
       info:
           'Hệ thống tự tóm tắt những điều đáng chú ý nhất của kỳ đang xem: báo cáo tăng hay giảm, '
           'lượng báo cáo còn tồn, người dân có gửi trọn vẹn không, AI làm tốt đến đâu, sự cố nguy '

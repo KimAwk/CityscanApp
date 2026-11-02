@@ -40,6 +40,7 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/profile', require('./routes/profileRoutes')); // [PHIÊN 9] hồ sơ người dùng
 app.use('/api/dashboard', require('./routes/dashboardRoutes')); // [PHIÊN 14] Dashboard Ban quản lý
 app.use('/api/report-sessions', require('./routes/reportSessionRoutes')); // [PHIÊN 14B] tiến độ gửi phản ánh
+app.use('/api/assistant', require('./routes/assistantRoutes')); // [PHIÊN 14E] trợ lý điều hành AI (Gemini)
 require('./services/pushService').khoiDong(); // [PHIÊN 7B] kiểm tra Firebase khi khởi động
 // [PHIÊN 14D] Đã bỏ loại Ngập nước nên không còn hẹn giờ cho sự cố ngập tự hết hạn (expiryService)
 

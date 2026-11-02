@@ -238,6 +238,7 @@ const xacDinhKy = (now, { range, month, compare, from, to } = {}) => {
 exports.KHOANG = KHOANG;
 exports.ketQuaAI = ketQuaAI;
 exports.khuVuc = khuVuc;
+exports.HAN_XU_LY_GIO = HAN_XU_LY_GIO; // [PHIÊN 14E] trợ lý điều hành dùng chung hạn xử lý
 
 // Lý do AI KHÔNG tự duyệt (report.auto_decision, ghi ở reportController.xetTuDuyet)
 const LY_DO_KHONG_TU_DUYET = ['no_detection', 'category_mismatch', 'low_confidence', 'unsupported', 'ai_error'];

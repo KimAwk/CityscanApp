@@ -501,6 +501,55 @@ class ApiService {
     }
   }
 
+  // ===== [PHIÊN 14E] TRỢ LÝ ĐIỀU HÀNH AI (Ban quản lý) =====
+  // ky: tham số kỳ đang xem ở Dashboard (month, compare, from, to, range) để trợ lý đọc đúng số liệu
+
+  // Việc cần chú ý, điểm nóng, ưu tiên, câu hỏi gợi ý (server tự tính, không gọi AI)
+  static Future<Map<String, dynamic>> getAssistantInsights(Map<String, String> ky) async {
+    try {
+      final response = await http
+          .get(
+            Uri.parse('$baseUrl/assistant/insights').replace(queryParameters: ky),
+            headers: await _headers(),
+          )
+          .timeout(const Duration(seconds: 20));
+      _checkAuth(response);
+      final data = _decode(response);
+      if (response.statusCode == 200 && data is Map) {
+        return {'success': true, 'data': Map<String, dynamic>.from(data)};
+      }
+      return {'success': false, 'message': _message(data, 'Không tải được gợi ý')};
+    } catch (_) {
+      return {'success': false, 'message': _loiKetNoi};
+    }
+  }
+
+  // Hỏi trợ lý. history: [{role: 'user' | 'model', text}]
+  // Trả về { success, answer, source: 'gemini' | 'rules', model, note }
+  static Future<Map<String, dynamic>> chatAssistant(
+    String message,
+    List<Map<String, String>> history,
+    Map<String, String> ky,
+  ) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/assistant/chat').replace(queryParameters: ky),
+            headers: await _headers(),
+            body: jsonEncode({'message': message, 'history': history}),
+          )
+          .timeout(const Duration(seconds: 60)); // AI có thể trả lời chậm
+      _checkAuth(response);
+      final data = _decode(response);
+      if (response.statusCode == 200 && data is Map) {
+        return {'success': true, ...Map<String, dynamic>.from(data)};
+      }
+      return {'success': false, 'message': _message(data, 'Trợ lý chưa trả lời được')};
+    } catch (_) {
+      return {'success': false, 'message': 'Trợ lý phản hồi quá lâu hoặc mất kết nối, vui lòng thử lại'};
+    }
+  }
+
   // ===== [PHIÊN 14B] GỬI PHẢN ÁNH THEO BƯỚC =====
 
   // AI xem trước 1 ảnh ngay khi người dùng chọn (chưa lưu báo cáo)

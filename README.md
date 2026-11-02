@@ -62,6 +62,22 @@ Chỉ còn 4 loại: **ổ gà, sụt lở, cây đổ, nứt đường** (khai 
 - **Mô tả:** chỉ bắt buộc (≥ 10 ký tự) khi báo cáo phải chờ quản trị viên vì AI không nhận ra sự cố hoặc người gửi chọn loại khác loại AI nhận ra.
 - **Mức độ nguy hiểm bằng KNN** (`backend/src/services/severityService.js`): 3 đặc trưng chuẩn hóa 0–1 (câu trả lời của người gửi, số vật thể AI thấy, tỉ lệ diện tích vật thể trong ảnh), khoảng cách Euclid có trọng số 2:1:1, bỏ phiếu theo trọng số 1/(d + 0,05) trong các mẫu cùng loại, hòa thì chọn mức nặng hơn. k chọn tự động trong {3, 5, 7} bằng kiểm định chéo bỏ-một (LOOCV). Tập mẫu = 76 mẫu tham chiếu (`backend/src/data/severityReference.js`) + báo cáo quản trị viên đã chốt mức (trọng số 2), nên mô hình học dần theo quyết định thực tế. Dashboard của Ban quản lý chỉ hiện các số liệu vận hành (AI nhận đúng loại, đánh giá đúng mức độ, tỉ lệ tự duyệt); có thể lọc theo tháng, so sánh 2 tháng bất kỳ, hoặc chọn khoảng ngày tùy ý.
 
+## Trợ lý điều hành AI (Ban quản lý)
+
+Nút nổi ở góc Dashboard mở khung chat với trợ lý, đọc đúng kỳ đang lọc:
+
+- **Việc cần chú ý, điểm nóng, nên xử lý trước**: backend tự tính từ database (`backend/src/services/assistantService.js`), không cần AI: tuyến đường có từ 2 sự cố chưa xử lý (gộp theo tên đường trong địa chỉ), sự cố quá hạn, tồn đọng chờ duyệt, loại sự cố tăng đột biến, khung giờ cao điểm...
+- **Hỏi tự do** (vd "Đường X nên xử lý thế nào?", "Tóm tắt tình hình để báo cáo cuộc họp"): backend gửi bản tóm tắt số liệu + kiến thức xử lý từng loại sự cố cho **Google Gemini** (gói miễn phí) để trả lời tiếng Việt, chỉ dựa trên số liệu được cung cấp.
+- Gemini lỗi, hết lượt miễn phí hoặc chưa có khóa: tự trả lời bằng gợi ý theo luật, khung chat vẫn dùng được.
+- Khóa API chỉ nằm ở backend; chỉ gửi số liệu tổng hợp và tên đường, không gửi thông tin cá nhân người dân; chỉ tài khoản Ban quản lý dùng được; giới hạn 20 câu hỏi / 10 phút mỗi tài khoản.
+
+Cấu hình: lấy khóa miễn phí tại https://aistudio.google.com/apikey rồi thêm vào `backend/.env`:
+
+```
+GEMINI_API_KEY=khoa_cua_ban
+GEMINI_MODEL=gemini-2.5-flash,gemini-2.5-flash-lite
+```
+
 ## Thành viên
 
 - Võ Kim Anh
