@@ -4,6 +4,7 @@ import '../app_navigator.dart';
 import '../config.dart';
 import '../services/api_service.dart';
 import '../services/auth_storage.dart';
+import '../theme/app_theme.dart'; // [PHIÊN 15]
 
 // Admin xem danh sách tài khoản và cấp / bỏ quyền admin
 // [PHIÊN 13D] Thêm: thống kê báo cáo từng người, nhãn "Nghi spam", khóa / mở khóa,
@@ -231,7 +232,6 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                 decoration: InputDecoration(
                   hintText: 'Lý do khóa (người dùng sẽ thấy)',
                   errorText: loi,
-                  border: const OutlineInputBorder(),
                 ),
               ),
             ],
@@ -240,7 +240,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red,
+                backgroundColor: AppColors.nguy,
                 foregroundColor: Colors.white,
               ),
               onPressed: () {
@@ -321,7 +321,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
             ...cacQuyen.map((r) {
               final canMoKhoa = biKhoa && laNhanSu(r); // tài khoản đang khóa không cấp quyền quản trị
               return ListTile(
-                leading: Icon(kRoleIcons[r], color: canMoKhoa ? Colors.grey : kRoleColors[r]),
+                leading: Icon(kRoleIcons[r], color: canMoKhoa ? AppColors.chu3 : kRoleColors[r]),
                 title: Text(_nhanDoiQuyen(role, r)),
                 enabled: !canMoKhoa,
                 subtitle: canMoKhoa ? const Text('Mở khóa trước khi cấp quyền quản trị') : null,
@@ -333,7 +333,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
             }),
             ListTile(
               leading: Icon(biKhoa ? Icons.lock_open : Icons.lock,
-                  color: khoaDuoc ? (biKhoa ? Colors.green : Colors.red) : Colors.grey),
+                  color: khoaDuoc ? (biKhoa ? AppColors.tot : AppColors.nguy) : AppColors.chu3),
               title: Text(biKhoa ? 'Mở khóa tài khoản' : 'Khóa tài khoản'),
               enabled: khoaDuoc,
               subtitle: laChinhMinh
@@ -355,17 +355,17 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   // ================= GIAO DIỆN =================
 
   Widget _nhan(String chu, Color mau, IconData icon) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
         decoration: BoxDecoration(
-          color: mau.withAlpha(25),
-          borderRadius: BorderRadius.circular(12),
+          color: mau.withAlpha(28),
+          borderRadius: BorderRadius.circular(20),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon, size: 13, color: mau),
             const SizedBox(width: 3),
-            Text(chu, style: TextStyle(fontSize: 11, color: mau, fontWeight: FontWeight.w600)),
+            Text(chu, style: TextStyle(fontSize: 11.5, color: mau, fontWeight: FontWeight.w700)),
           ],
         ),
       );
@@ -377,8 +377,8 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     final soSpam = _users.where((u) => _nghiSpam(Map<String, dynamic>.from(u))).length;
 
     return Container(
-      color: Theme.of(context).colorScheme.surface,
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+      color: AppColors.nen,
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -398,8 +398,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                         setState(() => _tuKhoa = '');
                       },
                     ),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
-              contentPadding: const EdgeInsets.symmetric(vertical: 8),
+              contentPadding: const EdgeInsets.symmetric(vertical: 12),
             ),
           ),
           SizedBox(
@@ -419,9 +418,9 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
             ),
           ),
           Text(
-            '${_users.length} tài khoản · $soBanQuanLy ban quản lý · $soAdmin quản trị viên · '
-            '$soKhoa bị khóa · $soSpam nghi spam',
-            style: const TextStyle(fontSize: 12, color: Colors.grey),
+            '${_users.length} tài khoản, $soBanQuanLy ban quản lý, $soAdmin quản trị viên, '
+            '$soKhoa bị khóa, $soSpam nghi spam',
+            style: const TextStyle(fontSize: 12.5, color: AppColors.chu2),
           ),
           const SizedBox(height: 4),
         ],
@@ -431,7 +430,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
 
   Widget _theNguoiDung(Map<String, dynamic> u) {
     final role = _role(u); // [PHIÊN 14]
-    final mauQuyen = kRoleColors[role] ?? Colors.blueGrey;
+    final mauQuyen = kRoleColors[role] ?? AppColors.chu2;
     final laChinhMinh = u['_id'].toString() == _myId;
     final biKhoa = u['is_locked'] == true;
     final nghiSpam = _nghiSpam(u);
@@ -441,8 +440,8 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     final lyDoKhoa = (u['locked_reason'] ?? '').toString();
 
     return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      color: biKhoa ? Colors.grey.shade200 : null,
+      margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+      color: biKhoa ? AppColors.nen : null,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _moMenu(u),
@@ -453,11 +452,11 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
             children: [
               CircleAvatar(
                 radius: 24,
-                backgroundColor: mauQuyen,
+                backgroundColor: mauQuyen.withValues(alpha: 0.16),
                 backgroundImage: avatar.isEmpty ? null : NetworkImage(AppConfig.imageUrl(avatar)),
                 child: avatar.isEmpty
                     ? Text(ten.isEmpty ? '?' : ten[0].toUpperCase(),
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))
+                        style: TextStyle(color: mauQuyen, fontWeight: FontWeight.w800, fontSize: 18))
                     : null,
               ),
               const SizedBox(width: 12),
@@ -471,14 +470,14 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                           child: Text(
                             laChinhMinh ? '$ten (bạn)' : ten,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
                           ),
                         ),
-                        const Icon(Icons.more_vert, color: Colors.grey, size: 18),
+                        const Icon(Icons.more_vert, color: AppColors.chu3, size: 18),
                       ],
                     ),
                     Text('@${u['username']}',
-                        style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                        style: const TextStyle(color: AppColors.chu3, fontSize: 12)),
                     const SizedBox(height: 6),
                     Wrap(
                       spacing: 6,
@@ -486,9 +485,9 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                       children: [
                         _nhan(kRoleNames[role] ?? role, mauQuyen,
                             kRoleIcons[role] ?? Icons.person),
-                        if (biKhoa) _nhan('Đã khóa', Colors.red, Icons.lock),
+                        if (biKhoa) _nhan('Đã khóa', AppColors.nguy, Icons.lock),
                         if (nghiSpam && !biKhoa)
-                          _nhan('Nghi spam', Colors.deepOrange, Icons.report),
+                          _nhan('Nghi spam', AppColors.cam, Icons.report),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -498,30 +497,30 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                         padding: const EdgeInsets.only(bottom: 2),
                         child: Text(
                           'Vi phạm ${_so(u['reject_strikes'])}/3 lần'
-                          '${_so(u['reject_strikes']) >= 3 ? ' · đã tự khóa' : ''}',
+                          '${_so(u['reject_strikes']) >= 3 ? ', đã tự khóa' : ''}',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: _so(u['reject_strikes']) >= 2 ? Colors.red : Colors.orange,
+                            color: _so(u['reject_strikes']) >= 2 ? AppColors.nguy : AppColors.cam,
                           ),
                         ),
                       ),
                     Text(
-                      'Gửi ${_so(u['report_total'])} · Duyệt ${_so(u['report_confirmed'])} · '
-                      'Từ chối ${_so(u['report_rejected'])}'
+                      'Gửi ${_so(u['report_total'])}, duyệt ${_so(u['report_confirmed'])}, '
+                      'từ chối ${_so(u['report_rejected'])}'
                       '${tiLe != null ? ' (${((tiLe as num) * 100).toStringAsFixed(0)}%)' : ''}',
                       style: TextStyle(
                         fontSize: 12,
-                        color: nghiSpam ? Colors.red : Colors.black87,
+                        color: nghiSpam ? AppColors.nguy : AppColors.chu,
                         fontWeight: nghiSpam ? FontWeight.w600 : FontWeight.normal,
                       ),
                     ),
                     if (biKhoa && lyDoKhoa.isNotEmpty)
                       Text('Lý do khóa: $lyDoKhoa',
-                          style: const TextStyle(fontSize: 12, color: Colors.red)),
+                          style: const TextStyle(fontSize: 12, color: AppColors.nguy)),
                     if (u['last_report_at'] != null)
                       Text('Gửi gần nhất: ${_ngay(u['last_report_at'])}',
-                          style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                          style: const TextStyle(fontSize: 11, color: AppColors.chu3)),
                   ],
                 ),
               ),
@@ -539,8 +538,6 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Quản lý tài khoản'),
-        backgroundColor: Colors.blue,
-        foregroundColor: Colors.white,
         actions: [
           IconButton(icon: const Icon(Icons.refresh), tooltip: 'Tải lại', onPressed: _loadUsers),
         ],
@@ -552,7 +549,6 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
               : Column(
                   children: [
                     _thanhTimLoc(),
-                    const Divider(height: 1),
                     Expanded(
                       child: RefreshIndicator(
                         onRefresh: _loadUsers,
@@ -560,11 +556,21 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                             ? ListView(
                                 children: const [
                                   SizedBox(height: 100),
-                                  Center(child: Text('Không có tài khoản khớp bộ lọc')),
+                                  Center(
+                                    child: OBieuTuong(
+                                        Icons.person_search_rounded, AppColors.chu2, size: 56),
+                                  ),
+                                  SizedBox(height: 12),
+                                  Center(
+                                    child: Text(
+                                      'Không có tài khoản khớp bộ lọc',
+                                      style: TextStyle(fontWeight: FontWeight.w700),
+                                    ),
+                                  ),
                                 ],
                               )
                             : ListView.builder(
-                                padding: const EdgeInsets.symmetric(vertical: 6),
+                                padding: const EdgeInsets.fromLTRB(0, 2, 0, 16),
                                 itemCount: ds.length,
                                 itemBuilder: (_, i) => _theNguoiDung(ds[i]),
                               ),

@@ -11,6 +11,7 @@ import '../services/address_service.dart';
 import 'location_picker_screen.dart';
 import '../app_constants.dart';
 import '../widgets/help_button.dart'; // [PHIÊN 11]
+import '../theme/app_theme.dart'; // [PHIÊN 15]
 import '../guide_content.dart';
 
 // [PHIÊN 4] Câu hỏi theo từng loại sự cố
@@ -277,7 +278,7 @@ class _ReportScreenState extends State<ReportScreen> {
     return showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        icon: const Icon(Icons.warning_amber_rounded, color: Colors.deepOrange, size: 40),
+        icon: const Icon(Icons.warning_amber_rounded, color: AppColors.cam, size: 40),
         title: Text(tieuDe, textAlign: TextAlign.center),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -289,20 +290,20 @@ class _ReportScreenState extends State<ReportScreen> {
               width: double.infinity,
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: Colors.red.shade50,
+                color: AppColors.nguyNhat,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.gpp_maybe, color: Colors.red, size: 20),
+                  const Icon(Icons.gpp_maybe, color: AppColors.nguy, size: 20),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'Báo cáo bị quản trị viên từ chối $_gioiHanViPham lần, '
                       'tài khoản sẽ bị khóa.'
                       '${_soLanViPham != null ? '\nBạn đã bị từ chối $_soLanViPham/$_gioiHanViPham lần.' : ''}',
-                      style: const TextStyle(fontSize: 13, color: Colors.red, height: 1.35),
+                      style: const TextStyle(fontSize: 13, color: AppColors.nguy, height: 1.35),
                     ),
                   ),
                 ],
@@ -315,7 +316,7 @@ class _ReportScreenState extends State<ReportScreen> {
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(nutKhac)),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.deepOrange,
+              backgroundColor: AppColors.cam,
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.pop(ctx, true),
@@ -331,7 +332,7 @@ class _ReportScreenState extends State<ReportScreen> {
     final chon = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        icon: const Icon(Icons.image_search, color: Colors.orange, size: 40),
+        icon: const Icon(Icons.image_search, color: AppColors.cam, size: 40),
         title: const Text('AI chưa nhận dạng được sự cố', textAlign: TextAlign.center),
         content: SingleChildScrollView(
           child: Column(
@@ -643,93 +644,112 @@ class _ReportScreenState extends State<ReportScreen> {
   // ================= GIAO DIỆN =================
 
   // [PHIÊN 14B] Thanh tiến độ ghim trên cùng: % hoàn thành + 5 bước (bấm để cuộn tới)
+  // [PHIÊN 15] Thanh tiến độ vẽ như một đoạn đường: phần đã đi là mặt nhựa có vạch vàng
   Widget _thanhTienDo() {
     final pt = _phanTram;
     final tiepTheo = _buocTiepTheo;
-    final mau = pt >= 80 ? Colors.green : Colors.blue;
 
-    return Material(
-      color: Colors.white,
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text(
-                  'Hoàn thành $pt%',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: mau),
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: AppColors.vien)),
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                '$pt%',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 22,
+                  letterSpacing: -0.5,
+                  color: pt == 100 ? AppColors.tot : AppColors.chu,
                 ),
-                const SizedBox(width: 8),
-                Expanded(
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
                   child: Text(
                     tiepTheo == null
                         ? 'Đã đủ thông tin'
                         : tiepTheo.$1 == 'submitted'
                         ? 'Bấm "Gửi phản ánh" để hoàn tất'
                         : 'Tiếp theo: ${tiepTheo.$3}',
-                    textAlign: TextAlign.right,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: Colors.black54),
+                    style: const TextStyle(fontSize: 13, color: AppColors.chu2),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            // Thanh chạy mượt từ % cũ tới % mới
-            TweenAnimationBuilder<double>(
-              tween: Tween(end: pt / 100),
-              duration: const Duration(milliseconds: 450),
-              curve: Curves.easeOut,
-              builder: (_, v, _) => ClipRRect(
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          // Đoạn đường chạy mượt từ % cũ tới % mới
+          TweenAnimationBuilder<double>(
+            tween: Tween(end: pt / 100),
+            duration: const Duration(milliseconds: 450),
+            curve: Curves.easeOut,
+            builder: (_, v, _) => Container(
+              height: 12,
+              decoration: BoxDecoration(
+                color: const Color(0xFFD9E0E6),
                 borderRadius: BorderRadius.circular(6),
-                child: LinearProgressIndicator(
-                  value: v,
-                  minHeight: 8,
-                  color: mau,
-                  backgroundColor: Colors.grey.shade200,
+              ),
+              alignment: Alignment.centerLeft,
+              child: FractionallySizedBox(
+                widthFactor: v.clamp(0.0, 1.0),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: AppColors.nhua,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  alignment: Alignment.center,
+                  child: const SizedBox(height: 2.5, child: VachKeDuong(day: 2.5, dai: 9, cach: 6)),
                 ),
               ),
             ),
-            const SizedBox(height: 6),
-            Row(
-              children: _cacBuoc.map((b) {
-                final xong = _xong(b.$1);
-                final dangLam = tiepTheo?.$1 == b.$1;
-                final mauBuoc = xong
-                    ? Colors.blue
-                    : dangLam
-                    ? Colors.blue.shade300
-                    : Colors.grey;
-                return Expanded(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () => _cuonToi(b.$1),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Column(
-                        children: [
-                          Icon(xong ? Icons.check_circle : b.$4, size: 18, color: mauBuoc),
-                          const SizedBox(height: 2),
-                          Text(
-                            b.$2,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: mauBuoc,
-                              fontWeight: dangLam ? FontWeight.bold : FontWeight.normal,
-                            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: _cacBuoc.map((b) {
+              final xong = _xong(b.$1);
+              final dangLam = tiepTheo?.$1 == b.$1;
+              final mauBuoc = xong
+                  ? AppColors.xanh
+                  : dangLam
+                  ? AppColors.chu
+                  : AppColors.chu3;
+              return Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => _cuonToi(b.$1),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Column(
+                      children: [
+                        Icon(xong ? Icons.check_circle_rounded : b.$4, size: 19, color: mauBuoc),
+                        const SizedBox(height: 2),
+                        Text(
+                          b.$2,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: mauBuoc,
+                            fontWeight: dangLam || xong ? FontWeight.w700 : FontWeight.w500,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
-                );
-              }).toList(),
-            ),
-          ],
-        ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
       ),
     );
   }
@@ -744,33 +764,43 @@ class _ReportScreenState extends State<ReportScreen> {
       child: Card(
         margin: EdgeInsets.zero,
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  CircleAvatar(
-                    radius: 12,
-                    backgroundColor: xong ? Colors.blue : Colors.grey.shade300,
+                  // Số bước trong ô bo góc; xong thì thành dấu tích xanh
+                  Container(
+                    width: 28,
+                    height: 28,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: xong ? AppColors.xanh : AppColors.nen,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
                     child: xong
-                        ? const Icon(Icons.check, size: 15, color: Colors.white)
+                        ? const Icon(Icons.check_rounded, size: 17, color: Colors.white)
                         : Text(
                             '$so',
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.chu2,
+                            ),
                           ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       b.$3,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
                     ),
                   ),
                   ?phai,
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               noiDung,
             ],
           ),
@@ -789,28 +819,35 @@ class _ReportScreenState extends State<ReportScreen> {
         children: [
           if (_image != null)
             ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.file(_image!, height: 180, fit: BoxFit.cover),
+              borderRadius: BorderRadius.circular(AppTheme.boO),
+              child: Image.file(_image!, height: 200, fit: BoxFit.cover),
             )
           else
-            Container(
-              height: 110,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: Colors.grey.shade100,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.grey.shade300),
-              ),
-              child: const Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.add_a_photo, size: 32, color: Colors.grey),
-                  SizedBox(height: 6),
-                  Text('Chụp rõ sự cố, đủ sáng', style: TextStyle(color: Colors.grey)),
-                ],
+            // Bấm vào ô trống cũng mở chụp ảnh
+            InkWell(
+              borderRadius: BorderRadius.circular(AppTheme.boO),
+              onTap: () => _pickImage(ImageSource.camera),
+              child: Container(
+                height: 132,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppColors.nen,
+                  borderRadius: BorderRadius.circular(AppTheme.boO),
+                ),
+                child: const Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    OBieuTuong(Icons.add_a_photo_rounded, AppColors.nhua, size: 48),
+                    SizedBox(height: 10),
+                    Text(
+                      'Chụp rõ sự cố, đủ sáng, gần vừa đủ',
+                      style: TextStyle(color: AppColors.chu2, fontWeight: FontWeight.w500),
+                    ),
+                  ],
+                ),
               ),
             ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
@@ -839,11 +876,10 @@ class _ReportScreenState extends State<ReportScreen> {
   Widget _buocAI() {
     Widget hop(Color mau, IconData icon, String chu, {List<Widget> them = const []}) => Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: mau.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: mau.withValues(alpha: 0.4)),
+        borderRadius: BorderRadius.circular(AppTheme.boO),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -864,7 +900,7 @@ class _ReportScreenState extends State<ReportScreen> {
     final Widget noiDung = switch (_aiTrangThai) {
       null => const Text(
         'Thêm ảnh để AI tự nhận diện loại sự cố',
-        style: TextStyle(color: Colors.grey),
+        style: TextStyle(color: AppColors.chu3),
       ),
       'dang_xu_ly' => const Row(
         children: [
@@ -874,7 +910,7 @@ class _ReportScreenState extends State<ReportScreen> {
         ],
       ),
       'detected' => hop(
-        Colors.green,
+        AppColors.tot,
         Icons.auto_awesome,
         _aiThongBao,
         them: [
@@ -884,7 +920,7 @@ class _ReportScreenState extends State<ReportScreen> {
               'Bạn đang chọn "${_ten(_selectedCategory)}" nhưng AI thấy "${_ten(_aiLoai)}". '
               '${_daXacNhanLoai == _selectedCategory ? 'Bạn đã xác nhận giữ loại này: nếu sai, '
                         'báo cáo bị từ chối sẽ tính 1 lần vi phạm.' : 'Có thể bạn chọn sai loại.'}',
-              style: const TextStyle(fontSize: 12, color: Colors.deepOrange),
+              style: const TextStyle(fontSize: 12, color: AppColors.cam),
             ),
             Align(
               alignment: Alignment.centerLeft,
@@ -898,13 +934,13 @@ class _ReportScreenState extends State<ReportScreen> {
               padding: EdgeInsets.only(top: 4),
               child: Text(
                 'AI đã điền sẵn loại sự cố, bạn có thể đổi ở bước 3 nếu chưa đúng',
-                style: TextStyle(fontSize: 12, color: Colors.black54),
+                style: TextStyle(fontSize: 12, color: AppColors.chu2),
               ),
             ),
         ],
       ),
       'no_detection' => hop(
-        Colors.orange,
+        AppColors.cam,
         Icons.image_search,
         _aiThongBao,
         them: [
@@ -912,7 +948,7 @@ class _ReportScreenState extends State<ReportScreen> {
           ..._aiLyDo.map(
             (lyDo) => Padding(
               padding: const EdgeInsets.only(top: 4, left: 28),
-              child: Text('• $lyDo', style: const TextStyle(fontSize: 12, color: Colors.black87)),
+              child: Text('• $lyDo', style: const TextStyle(fontSize: 12, color: AppColors.chu)),
             ),
           ),
           if (!_loaiAIHoTro)
@@ -922,7 +958,7 @@ class _ReportScreenState extends State<ReportScreen> {
               child: Text(
                 'Bạn chọn "${_ten(_selectedCategory)}": AI chưa được huấn luyện nhận diện loại này, '
                 'báo cáo sẽ chờ quản trị viên duyệt. Hãy mô tả rõ vết nứt ở bước 5.',
-                style: const TextStyle(fontSize: 12, color: Colors.blueGrey),
+                style: const TextStyle(fontSize: 12, color: AppColors.chu2),
               ),
             )
           else if (_daXacNhanAnh)
@@ -930,7 +966,7 @@ class _ReportScreenState extends State<ReportScreen> {
               padding: EdgeInsets.only(top: 6, left: 28),
               child: Text(
                 'Bạn đã xác nhận vẫn gửi ảnh này: nếu sai, báo cáo bị từ chối sẽ tính 1 lần vi phạm.',
-                style: TextStyle(fontSize: 12, color: Colors.deepOrange),
+                style: TextStyle(fontSize: 12, color: AppColors.cam),
               ),
             ),
           const SizedBox(height: 6),
@@ -954,7 +990,7 @@ class _ReportScreenState extends State<ReportScreen> {
           ),
         ],
       ),
-      _ => hop(Colors.blueGrey, Icons.info_outline, _aiThongBao),
+      _ => hop(AppColors.chu2, Icons.info_outline, _aiThongBao),
     };
 
     return _khungBuoc(2, 'ai', noiDung);
@@ -980,17 +1016,14 @@ class _ReportScreenState extends State<ReportScreen> {
             requestFocusOnTap: false, // bấm là mở danh sách, không bật bàn phím
             leadingIcon: Icon(
               kCategoryIcons[_selectedCategory] ?? Icons.category,
-              color: Colors.blueGrey,
+              color: AppColors.chu2,
             ),
             dropdownMenuEntries: kCategoryNames.entries
                 .map(
                   (e) => DropdownMenuEntry<String>(
                     value: e.key,
                     label: e.value,
-                    leadingIcon: Icon(
-                      kCategoryIcons[e.key] ?? Icons.report,
-                      color: Colors.blueGrey,
-                    ),
+                    leadingIcon: Icon(kCategoryIcons[e.key] ?? Icons.report, color: AppColors.chu2),
                   ),
                 )
                 .toList(),
@@ -1003,20 +1036,20 @@ class _ReportScreenState extends State<ReportScreen> {
             // [PHIÊN 11] Mô tả ngắn loại đang chọn để biết loại đó gồm những gì
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.blue.shade50,
-                borderRadius: BorderRadius.circular(8),
+                color: AppColors.xanhNhat,
+                borderRadius: BorderRadius.circular(AppTheme.boO),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.info_outline, size: 18, color: Colors.blue),
+                  const Icon(Icons.info_outline, size: 18, color: AppColors.xanh),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       kMoTaLoai[_selectedCategory] ?? '',
-                      style: const TextStyle(fontSize: 13),
+                      style: const TextStyle(fontSize: 13, color: AppColors.xanhDam, height: 1.4),
                     ),
                   ),
                 ],
@@ -1025,9 +1058,9 @@ class _ReportScreenState extends State<ReportScreen> {
           ],
           // [PHIÊN 4] Câu hỏi theo loại: bấm chọn 1 trong các lựa chọn
           if (cauHoi != null) ...[
-            const SizedBox(height: 12),
-            Text(cauHoi.hoi, style: const TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 6),
+            const SizedBox(height: 14),
+            Text(cauHoi.hoi, style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 4,
@@ -1047,7 +1080,7 @@ class _ReportScreenState extends State<ReportScreen> {
       ),
       // [PHIÊN 11] Dấu ? cạnh tiêu đề: xem mỗi loại vấn đề gồm những gì
       phai: IconButton(
-        icon: const Icon(Icons.help_outline, size: 20, color: Colors.blue),
+        icon: const Icon(Icons.help_outline_rounded, size: 20, color: AppColors.xanh),
         tooltip: 'Các loại vấn đề là gì?',
         visualDensity: VisualDensity.compact,
         onPressed: () => hienMoTaLoai(context),
@@ -1063,7 +1096,7 @@ class _ReportScreenState extends State<ReportScreen> {
     if (_dangLayViTri) {
       noiDung = const Text('Đang lấy vị trí...');
     } else if (!coViTri) {
-      noiDung = const Text('Chưa có vị trí', style: TextStyle(color: Colors.grey));
+      noiDung = const Text('Chưa có vị trí', style: TextStyle(color: AppColors.chu3));
     } else {
       noiDung = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1075,7 +1108,7 @@ class _ReportScreenState extends State<ReportScreen> {
           const SizedBox(height: 2),
           Text(
             '${_latitude!.toStringAsFixed(6)}, ${_longitude!.toStringAsFixed(6)}',
-            style: const TextStyle(color: Colors.grey, fontSize: 12),
+            style: const TextStyle(color: AppColors.chu3, fontSize: 12),
           ),
         ],
       );
@@ -1090,7 +1123,7 @@ class _ReportScreenState extends State<ReportScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.location_on, color: coViTri ? Colors.red : Colors.grey),
+              Icon(Icons.location_on, color: coViTri ? AppColors.nguy : AppColors.chu3),
               const SizedBox(width: 8),
               Expanded(child: noiDung),
             ],
@@ -1124,14 +1157,13 @@ class _ReportScreenState extends State<ReportScreen> {
   Widget _huongDuyet() {
     final lyDo = _lyDoChoDuyet;
     if (!_seTuDuyet && lyDo == null) return const SizedBox.shrink();
-    final mau = _seTuDuyet ? Colors.green : Colors.orange;
+    final mau = _seTuDuyet ? AppColors.tot : AppColors.cam;
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(10),
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: mau.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: mau.withValues(alpha: 0.4)),
+        color: mau.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(AppTheme.boO),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1139,14 +1171,33 @@ class _ReportScreenState extends State<ReportScreen> {
           Icon(_seTuDuyet ? Icons.verified : Icons.admin_panel_settings, size: 20, color: mau),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
+            child: Text.rich(
               _seTuDuyet
-                  ? 'AI nhận diện đúng loại bạn chọn (${_ten(_aiLoai)}, '
-                        '${((_aiTinCay ?? 0) * 100).round()}%): báo cáo sẽ được AI TỰ DUYỆT ngay '
-                        'sau khi gửi, không cần chờ quản trị viên. Mô tả không bắt buộc.'
-                  : 'Báo cáo sẽ CHỜ QUẢN TRỊ VIÊN DUYỆT vì $lyDo. '
-                        'Hãy mô tả rõ sự cố để được duyệt nhanh.',
-              style: const TextStyle(fontSize: 13, height: 1.35),
+                  ? TextSpan(
+                      children: [
+                        TextSpan(
+                          text:
+                              'AI nhận diện đúng loại bạn chọn (${_ten(_aiLoai)}, '
+                              '${((_aiTinCay ?? 0) * 100).round()}%): báo cáo sẽ được ',
+                        ),
+                        const TextSpan(
+                          text: 'AI tự duyệt ngay',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        const TextSpan(text: ' sau khi gửi. Mô tả không bắt buộc.'),
+                      ],
+                    )
+                  : TextSpan(
+                      children: [
+                        const TextSpan(text: 'Báo cáo sẽ '),
+                        const TextSpan(
+                          text: 'chờ quản trị viên duyệt',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        TextSpan(text: ' vì $lyDo. Hãy mô tả rõ sự cố để được duyệt nhanh.'),
+                      ],
+                    ),
+              style: const TextStyle(fontSize: 13.5, height: 1.4),
             ),
           ),
         ],
@@ -1173,29 +1224,36 @@ class _ReportScreenState extends State<ReportScreen> {
                   ? 'Ít nhất $_moTaToiThieu ký tự: sự cố thế nào, ở chỗ nào, để quản trị viên xem xét'
                   : 'Có thể bỏ trống. Ghi thêm nếu muốn (VD: sự cố ở chỗ nào)',
               helperMaxLines: 2,
-              border: const OutlineInputBorder(),
             ),
-            maxLines: 2,
+            maxLines: 3,
+            minLines: 2,
           ),
-          const SizedBox(height: 12),
-          ElevatedButton(
+          const SizedBox(height: 16),
+          // [PHIÊN 15] Nút gửi màu vàng vạch đường, cùng màu nút Báo cáo ở thanh dưới
+          ElevatedButton.icon(
             onPressed: _loading ? null : _submit,
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.blue,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 16),
+              backgroundColor: AppColors.vang,
+              foregroundColor: AppColors.nhua,
+              minimumSize: const Size.fromHeight(54),
+              textStyle: const TextStyle(
+                fontFamily: AppTheme.font,
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
             ),
-            child: _loading
+            icon: _loading
                 ? const SizedBox(
                     width: 22,
                     height: 22,
-                    child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+                    child: CircularProgressIndicator(color: AppColors.nhua, strokeWidth: 2.5),
                   )
-                : const Text('Gửi phản ánh'),
+                : const Icon(Icons.send_rounded),
+            label: Text(_loading ? 'Đang gửi...' : 'Gửi phản ánh'),
           ),
           if (_message.isNotEmpty) ...[
             const SizedBox(height: 10),
-            Text(_message, style: const TextStyle(fontSize: 15)),
+            Text(_message, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500)),
           ],
         ],
       ),
@@ -1208,8 +1266,6 @@ class _ReportScreenState extends State<ReportScreen> {
       // [PHIÊN 10] Chuông, lịch sử, bản đồ, đăng xuất đã chuyển xuống thanh tab dưới
       appBar: AppBar(
         title: const Text('Gửi báo cáo'),
-        backgroundColor: Colors.blue,
-        foregroundColor: Colors.white,
         actions: const [HelpButton(manHinh: 'bao_cao')], // [PHIÊN 11]
       ),
       body: Column(
@@ -1217,7 +1273,7 @@ class _ReportScreenState extends State<ReportScreen> {
           _thanhTienDo(),
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [_buocAnh(), _buocAI(), _buocLoai(), _buocViTri(), _buocGui()],

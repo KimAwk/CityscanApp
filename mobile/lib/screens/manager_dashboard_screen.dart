@@ -7,10 +7,11 @@ import '../widgets/assistant_chat_sheet.dart'; // [PHIÊN 14E] trợ lý điều
 import '../widgets/dashboard_charts.dart';
 import '../widgets/dashboard_widgets.dart';
 import '../widgets/severity_chip.dart';
+import '../theme/app_theme.dart'; // [PHIÊN 15]
 
 // [PHIÊN 14] DASHBOARD ĐIỀU HÀNH - CHỈ BAN QUẢN LÝ
 // [PHIÊN 14B] Làm lại theo góp ý:
-//   - Lọc theo Tháng + Năm (mặc định tháng này), kèm nút xem nhanh 7 ngày / 30 ngày
+//   - Lọc theo Tháng + Năm (mặc định tháng này), kèm nút xem nhanh 7 ngày qua
 //   - 2 thẻ chính to có biểu đồ tròn: Báo cáo nhận trong kỳ · Báo cáo đang tồn (chưa xử lý)
 //   - Các thẻ phụ: đã xử lý, AI nhận diện đúng, nguy hiểm đang mở, thời gian xử lý TB,
 //     tỉ lệ được duyệt, hoàn tất gửi phản ánh
@@ -30,7 +31,8 @@ class ManagerDashboardScreen extends StatefulWidget {
 }
 
 class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
-  static const Map<String, String> _cacKhoangNhanh = {'7d': '7 ngày', '30d': '30 ngày'};
+  // [PHIÊN 15] Bỏ "30 ngày" (trùng với xem theo tháng), chỉ giữ xem nhanh 7 ngày
+  static const Map<String, String> _cacKhoangNhanh = {'7d': '7 ngày qua'};
 
   static const Map<String, String> _tenTrangThai = {
     'pending_review': 'Chờ duyệt',
@@ -236,8 +238,6 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
         backgroundColor: DashColors.page,
         appBar: AppBar(
           title: const Text('Dashboard điều hành'),
-          backgroundColor: Colors.blue,
-          foregroundColor: Colors.white,
           actions: [
             IconButton(
               icon: const Icon(Icons.refresh),
@@ -246,9 +246,6 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
             ),
           ],
           bottom: const TabBar(
-            labelColor: Colors.white,
-            unselectedLabelColor: Colors.white70,
-            indicatorColor: Colors.white,
             tabs: [
               Tab(text: 'Tổng quan'),
               Tab(text: 'Người dân & AI'),
@@ -267,10 +264,9 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                 child: FloatingActionButton(
                   heroTag: 'tro_ly_dieu_hanh',
                   tooltip: 'Trợ lý điều hành AI',
-                  backgroundColor: kMauTroLy,
-                  foregroundColor: Colors.white,
-                  onPressed: _moTroLy,
-                  child: const Icon(Icons.auto_awesome),
+                  onPressed:
+                      _moTroLy, // [PHIÊN 15] màu lấy theo theme: nền nhựa đường, biểu tượng vàng
+                  child: const Icon(Icons.auto_awesome_rounded),
                 ),
               ),
         body: Column(
@@ -294,12 +290,12 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     required ValueChanged<T?> onChanged,
     required bool dangChon,
   }) => Container(
-    height: 36,
-    padding: const EdgeInsets.symmetric(horizontal: 10),
+    height: 38,
+    padding: const EdgeInsets.symmetric(horizontal: 12),
     decoration: BoxDecoration(
-      color: dangChon ? DashColors.s1.withValues(alpha: 0.08) : DashColors.card,
-      borderRadius: BorderRadius.circular(8),
-      border: Border.all(color: dangChon ? DashColors.s1 : DashColors.grid),
+      color: dangChon ? AppColors.xanhNhat : DashColors.card,
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: dangChon ? const Color(0xFFB9CCF3) : AppColors.vien),
     ),
     child: DropdownButtonHideUnderline(
       child: DropdownButton<T>(
@@ -307,7 +303,13 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
         items: items,
         onChanged: onChanged,
         isDense: true,
-        style: const TextStyle(fontSize: 13, color: DashColors.ink),
+        borderRadius: BorderRadius.circular(14),
+        style: const TextStyle(
+          fontFamily: AppTheme.font,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: AppColors.xanhDam,
+        ),
       ),
     ),
   );
@@ -395,8 +397,11 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     };
 
     return Container(
-      color: DashColors.card,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      decoration: const BoxDecoration(
+        color: DashColors.card,
+        border: Border(bottom: BorderSide(color: AppColors.vien)),
+      ),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -442,8 +447,8 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                 ? 'Đang tải số liệu...'
                 : 'Đang xem: $_tenKy'
                       '${_ky['kind'] != 'custom' ? ' (${Fmt.ngay(_ky['from'], coNam: false)} – ${Fmt.ngay(_ky['to'])})' : ''}'
-                      ' · so với $_soVoi',
-            style: const TextStyle(fontSize: 12, color: DashColors.ink2),
+                      ', so với $_soVoi',
+            style: const TextStyle(fontSize: 12.5, color: DashColors.ink2),
           ),
         ],
       ),
@@ -712,7 +717,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       trailing: TextButton.icon(
         onPressed: () =>
             _moTroLy(cauHoi: 'Từ các điểm nổi bật kỳ này, Ban quản lý nên làm gì trước?'),
-        icon: const Icon(Icons.auto_awesome, size: 16, color: kMauTroLy),
+        icon: const Icon(Icons.auto_awesome_rounded, size: 16, color: kMauTroLy),
         label: const Text('Hỏi trợ lý', style: TextStyle(color: kMauTroLy)),
         style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
       ),
@@ -1049,7 +1054,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
           '• So sánh 2 tháng: tháng chọn trước so với tháng chọn sau. Nếu tháng đang xem chưa hết '
           'thì chỉ so cùng số ngày đầu tháng (vd hôm nay ngày 15 thì so ngày 1–15) cho công bằng.\n'
           '• Theo tháng: so với tháng liền trước.\n'
-          '• Khoảng ngày, 7 ngày, 30 ngày: so với khoảng dài bằng nhau ngay trước đó.\n'
+          '• Khoảng ngày, 7 ngày qua: so với khoảng dài bằng nhau ngay trước đó.\n'
           '• Xanh = tốt lên, đỏ = xấu đi, xám = không tốt không xấu.',
       child: Table(
         columnWidths: const {
@@ -1334,7 +1339,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
         children: [
           CircleAvatar(
             radius: 16,
-            backgroundColor: Colors.blueGrey,
+            backgroundColor: AppColors.chu2,
             backgroundImage: anh.isEmpty ? null : NetworkImage(AppConfig.imageUrl(anh)),
             child: anh.isEmpty
                 ? Text(
@@ -1846,7 +1851,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
           ),
           CircleAvatar(
             radius: 18,
-            backgroundColor: Colors.blueGrey,
+            backgroundColor: AppColors.chu2,
             backgroundImage: anh.isEmpty ? null : NetworkImage(AppConfig.imageUrl(anh)),
             child: anh.isEmpty
                 ? Text(

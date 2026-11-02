@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart'; // [PHIÊN 15]
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import '../services/address_service.dart';
@@ -143,8 +144,6 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.tieuDe),
-        backgroundColor: Colors.blue,
-        foregroundColor: Colors.white,
       ),
       body: Stack(
         children: [
@@ -175,7 +174,13 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
               child: Padding(
                 // Đẩy pin lên để MŨI pin nằm đúng tâm màn hình
                 padding: EdgeInsets.only(bottom: 48),
-                child: Icon(Icons.location_on, color: Colors.red, size: 48),
+                // [PHIÊN 15] Pin nhựa đường viền vàng, cùng kiểu logo CityScan
+                child: Icon(
+                  Icons.location_on_rounded,
+                  color: AppColors.nhua,
+                  size: 52,
+                  shadows: [Shadow(color: Color(0x55000000), blurRadius: 8, offset: Offset(0, 3))],
+                ),
               ),
             ),
           ),
@@ -186,6 +191,8 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
             left: 12,
             right: 12,
             child: Card(
+              margin: EdgeInsets.zero,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.boO)),
               child: TextField(
                 controller: _diaChiController,
                 textInputAction: TextInputAction.search,
@@ -202,7 +209,10 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                           onPressed: _timDiaChi,
                         ),
                   border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  filled: false,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 15),
                 ),
               ),
             ),
@@ -212,20 +222,26 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
           Positioned(
             right: 16,
             top: 80,
-            child: Column(
-              children: [
-                FloatingActionButton.small(
-                  heroTag: 'zoomIn',
-                  onPressed: () => _zoom(1),
-                  child: const Icon(Icons.add),
-                ),
-                const SizedBox(height: 8),
-                FloatingActionButton.small(
-                  heroTag: 'zoomOut',
-                  onPressed: () => _zoom(-1),
-                  child: const Icon(Icons.remove),
-                ),
-              ],
+            // [PHIÊN 15] Gộp 2 nút vào một viên trắng
+            child: Material(
+              color: Colors.white,
+              shape: const StadiumBorder(side: BorderSide(color: AppColors.vien)),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  IconButton(
+                    tooltip: 'Phóng to',
+                    onPressed: () => _zoom(1),
+                    icon: const Icon(Icons.add_rounded),
+                  ),
+                  const SizedBox(width: 28, child: Divider()),
+                  IconButton(
+                    tooltip: 'Thu nhỏ',
+                    onPressed: () => _zoom(-1),
+                    icon: const Icon(Icons.remove_rounded),
+                  ),
+                ],
+              ),
             ),
           ),
 
@@ -235,22 +251,25 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
             right: 16,
             bottom: 24,
             child: Card(
+              margin: EdgeInsets.zero,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.boBang - 6)),
               child: Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
                       widget.huongDan,
                       textAlign: TextAlign.center,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       '${_viTriPin.latitude.toStringAsFixed(6)}, '
                       '${_viTriPin.longitude.toStringAsFixed(6)}',
-                      style: const TextStyle(color: Colors.grey),
+                      style: const TextStyle(fontSize: 12.5, color: AppColors.chu3),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 12),
                     Row(
                       children: [
                         if (widget.viTriBanDau != null) ...[

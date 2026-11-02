@@ -26,10 +26,11 @@ const Map<String, String> kSeverityNames = {
 
 // Xanh lá -> vàng -> cam -> đỏ
 const Map<String, Color> kSeverityColors = {
-  'low': Color(0xFF2E7D32),
-  'medium': Color(0xFFF9A825),
-  'high': Color(0xFFEF6C00),
-  'danger': Color(0xFFC62828),
+  // [PHIÊN 15] Tông màu theo bộ giao diện mới (xanh lá, vàng nghệ, cam, đỏ)
+  'low': Color(0xFF1E9E62),
+  'medium': Color(0xFFD79A00),
+  'high': Color(0xFFEE7A1E),
+  'danger': Color(0xFFE04848),
 };
 
 // Mã câu trả lời (Phiên 4) -> chữ hiển thị cho admin
@@ -64,9 +65,9 @@ const Map<String, String> kRoleNames = {
 };
 
 const Map<String, Color> kRoleColors = {
-  'user': Colors.blueGrey,
-  'admin': Colors.orange,
-  'manager': Color(0xFF6250D6), // tím
+  'user': Color(0xFF5A6774), // [PHIÊN 15] xám xanh
+  'admin': Color(0xFFEE8A1E), // cam
+  'manager': Color(0xFF0F8A7E), // xanh ngọc
 };
 
 const Map<String, IconData> kRoleIcons = {

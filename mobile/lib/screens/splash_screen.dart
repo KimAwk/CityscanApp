@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+
 import '../app_navigator.dart';
 import '../services/api_service.dart';
 import '../services/auth_storage.dart';
+import '../theme/app_theme.dart';
 
 // Màn mở app: có token đã lưu thì vào thẳng màn chính theo quyền, không thì sang đăng nhập
 class SplashScreen extends StatefulWidget {
@@ -11,13 +13,35 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> {
+// [PHIÊN 15] Nền nhựa đường, vạch kẻ vàng chạy dọc như đang lái xe trên đường trong lúc chờ
+class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
   String? _loi; // khác null = có lỗi, hiện ra màn hình thay vì quay mãi
+  late final AnimationController _chay = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 700),
+  );
 
   @override
   void initState() {
     super.initState();
     _kiemTraDangNhap();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Người dùng tắt hiệu ứng chuyển động trong cài đặt máy thì để vạch đứng yên
+    if (MediaQuery.of(context).disableAnimations) {
+      _chay.stop();
+    } else if (!_chay.isAnimating) {
+      _chay.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _chay.dispose();
+    super.dispose();
   }
 
   Future<void> _kiemTraDangNhap() async {
@@ -47,9 +71,10 @@ class _SplashScreenState extends State<SplashScreen> {
         // [PHIÊN 13D] Tài khoản bị khóa thì hiện lý do khóa, còn lại là hết phiên đăng nhập
         final lyDo = (result['message'] ?? '').toString();
         await AppNavigator.logout(
-            message: lyDo.startsWith('Tài khoản đã bị khóa')
-                ? lyDo
-                : 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại');
+          message: lyDo.startsWith('Tài khoản đã bị khóa')
+              ? lyDo
+              : 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại',
+        );
       }
     } catch (e) {
       // Bất kỳ lỗi nào cũng phải hiện ra, không để màn hình quay mãi
@@ -62,36 +87,82 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'CityScan',
-                style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.blue),
-              ),
-              const SizedBox(height: 24),
-              if (_loi == null)
-                const CircularProgressIndicator()
-              else ...[
-                const Text('Không khởi động được ứng dụng',
-                    style: TextStyle(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 8),
-                Text(_loi!,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.red, fontSize: 12)),
-                const SizedBox(height: 16),
-                ElevatedButton(onPressed: _kiemTraDangNhap, child: const Text('Thử lại')),
-                TextButton(
-                  onPressed: () => AppNavigator.logout(),
-                  child: const Text('Vào màn đăng nhập'),
+      backgroundColor: AppColors.nhua,
+      body: Stack(
+        children: [
+          // Vạch giữa đường chạy từ trên xuống
+          Positioned.fill(
+            child: Center(
+              child: AnimatedBuilder(
+                animation: _chay,
+                builder: (_, _) => SizedBox(
+                  width: 6,
+                  child: VachKeDuong(doc: true, day: 6, dai: 34, cach: 26, dich: _chay.value),
                 ),
-              ],
-            ],
+              ),
+            ),
           ),
-        ),
+          Center(
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(28, 24, 28, 22),
+              decoration: BoxDecoration(
+                color: AppColors.nhua,
+                borderRadius: BorderRadius.circular(28),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const LogoCityScan(size: 72),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'CityScan',
+                    style: TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.8,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Đường đẹp hơn từ một tấm ảnh',
+                    style: TextStyle(fontSize: 14, color: Color(0xFFAEB9C4)),
+                  ),
+                  if (_loi != null) ...[
+                    const SizedBox(height: 20),
+                    const Text(
+                      'Không khởi động được ứng dụng',
+                      style: TextStyle(fontWeight: FontWeight.w700, color: Colors.white),
+                    ),
+                    const SizedBox(height: 6),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 280),
+                      child: Text(
+                        _loi!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Color(0xFFFF9C9C), fontSize: 12),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    ElevatedButton(
+                      onPressed: _kiemTraDangNhap,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.vang,
+                        foregroundColor: AppColors.nhua,
+                      ),
+                      child: const Text('Thử lại'),
+                    ),
+                    TextButton(
+                      onPressed: () => AppNavigator.logout(),
+                      style: TextButton.styleFrom(foregroundColor: Colors.white),
+                      child: const Text('Vào màn đăng nhập'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

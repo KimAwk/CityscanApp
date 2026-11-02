@@ -7,6 +7,7 @@ import '../app_constants.dart';
 import '../config.dart';
 import '../services/api_service.dart';
 import '../widgets/severity_chip.dart';
+import '../theme/app_theme.dart'; // [PHIÊN 15]
 import '../widgets/help_button.dart'; // [PHIÊN 11]
 
 // Bản đồ sự cố cho mọi người dùng
@@ -121,7 +122,7 @@ class _MapScreenState extends State<MapScreen> {
   // ===== Pin 1 sự cố =====
   Widget _ghim(dynamic s) {
     final daXuLy = s['status'] == 'resolved';
-    final mau = daXuLy ? Colors.grey : (kSeverityColors[_mucCua(s)] ?? Colors.blueGrey);
+    final mau = daXuLy ? AppColors.chu3 : (kSeverityColors[_mucCua(s)] ?? AppColors.chu2);
     final int soNguoi = s['report_count'] ?? 0;
 
     return GestureDetector(
@@ -136,8 +137,10 @@ class _MapScreenState extends State<MapScreen> {
               decoration: BoxDecoration(
                 color: mau,
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 2),
-                boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)],
+                border: Border.all(color: Colors.white, width: 2.5),
+                boxShadow: const [
+                  BoxShadow(color: Color(0x401C2630), blurRadius: 6, offset: Offset(0, 2)),
+                ],
               ),
               child: Icon(
                 kCategoryIcons[s['category_code']] ?? Icons.report,
@@ -150,19 +153,23 @@ class _MapScreenState extends State<MapScreen> {
             const Positioned(
               right: 0,
               bottom: 0,
-              child: Icon(Icons.check_circle, color: Colors.green, size: 16),
+              child: Icon(Icons.check_circle, color: AppColors.tot, size: 16),
             ),
           if (soNguoi >= 2)
             Positioned(
               right: 0,
               top: 0,
               child: Container(
-                padding: const EdgeInsets.all(3),
-                decoration: const BoxDecoration(color: Colors.blue, shape: BoxShape.circle),
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.nhua,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.white, width: 1.5),
+                ),
                 child: Text(
                   '$soNguoi',
                   style: const TextStyle(
-                      color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                      color: AppColors.vang, fontSize: 10, fontWeight: FontWeight.w800),
                 ),
               ),
             ),
@@ -184,19 +191,19 @@ class _MapScreenState extends State<MapScreen> {
         nangNhat = muc;
       }
     }
-    final mau = kSeverityColors[nangNhat] ?? Colors.blueGrey;
+    final mau = kSeverityColors[nangNhat] ?? AppColors.chu2;
 
     return Container(
       decoration: BoxDecoration(
         color: mau,
         shape: BoxShape.circle,
         border: Border.all(color: Colors.white, width: 3),
-        boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)],
+        boxShadow: const [BoxShadow(color: Color(0x401C2630), blurRadius: 6, offset: Offset(0, 2))],
       ),
       child: Center(
         child: Text(
           '${nhom.length}',
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
         ),
       ),
     );
@@ -217,111 +224,113 @@ class _MapScreenState extends State<MapScreen> {
     final String moTa = s['description'] ?? '';
     final String diaChi = s['address_text'] ?? '';
 
+    // [PHIÊN 15] Bảng thông tin sự cố: ảnh lớn ở đầu, loại + mức, trạng thái, địa chỉ, phiếu còn/hết
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      showDragHandle: true,
       builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Icon(kCategoryIcons[s['category_code']] ?? Icons.report),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      kCategoryNames[s['category_code']] ?? s['category_code'],
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-                    ),
-                  ),
-                  SeverityChip(severity: s['severity'], aiSeverity: s['ai_severity']),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  const Icon(Icons.people, size: 18, color: Colors.grey),
-                  const SizedBox(width: 4),
-                  Text('${s['report_count'] ?? 0} lượt báo cáo'),
-                  const SizedBox(width: 12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: daXuLy ? Colors.green.shade100 : Colors.orange.shade100,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      daXuLy ? 'Đã xử lý' : 'Đang chờ xử lý',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: daXuLy ? Colors.green.shade800 : Colors.orange.shade800,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-                            // [PHIÊN 8] Người dân xác nhận sự cố còn hay hết
-              if (!daXuLy) ...[
-                const SizedBox(height: 12),
-                const Text('Sự cố này còn không?',
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => _xacNhan(s, 'still'),
-                        icon: const Icon(Icons.report_problem, size: 18),
-                        label: Text('Vẫn còn (${s['still_count'] ?? 0})'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => _xacNhan(s, 'gone'),
-                        icon: const Icon(Icons.check_circle_outline, size: 18),
-                        label: Text('Đã hết (${s['gone_count'] ?? 0})'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-              if (diaChi.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(Icons.location_on, size: 18, color: Colors.grey),
-                    const SizedBox(width: 4),
-                    Expanded(child: Text(diaChi)),
-                  ],
-                ),
-              ],
-              if (moTa.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text('Mô tả: $moTa'),
-              ],
               if (imageUrl != null) ...[
-                const SizedBox(height: 8),
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(AppTheme.boThe),
                   child: Image.network(
                     imageUrl,
-                    height: 180,
+                    height: 190,
                     width: double.infinity,
                     fit: BoxFit.cover,
                     cacheWidth: 1000, // [PHIÊN 10] đủ nét cho khung rộng hết màn hình, nhẹ hơn ảnh gốc
                     loadingBuilder: (c, child, tienDo) => tienDo == null
                         ? child
-                        : const SizedBox(
-                            height: 180,
-                            child: Center(child: CircularProgressIndicator()),
+                        : Container(
+                            height: 190,
+                            color: AppColors.nen,
+                            child: const Center(child: CircularProgressIndicator()),
                           ),
-                    errorBuilder: (c, e, st) => const Text('Không tải được ảnh'),
+                    errorBuilder: (c, e, st) => Container(
+                      height: 120,
+                      color: AppColors.nen,
+                      child: const Center(child: Text('Không tải được ảnh')),
+                    ),
                   ),
+                ),
+                const SizedBox(height: 14),
+              ],
+              Row(
+                children: [
+                  OBieuTuong(
+                    kCategoryIcons[s['category_code']] ?? Icons.report,
+                    kSeverityColors[_mucCua(s)] ?? AppColors.chu2,
+                    size: 42,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      kCategoryNames[s['category_code']] ?? s['category_code'],
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 20, letterSpacing: -0.3),
+                    ),
+                  ),
+                  SeverityChip(severity: s['severity'], aiSeverity: s['ai_severity']),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  NhanTrangThai(
+                    daXuLy ? 'Đã xử lý' : 'Đang chờ xử lý',
+                    daXuLy ? AppColors.tot : AppColors.cam,
+                    icon: daXuLy ? Icons.task_alt_rounded : Icons.construction_rounded,
+                  ),
+                  NhanTrangThai('${s['report_count'] ?? 0} người báo', AppColors.chu2,
+                      icon: Icons.people_alt_rounded),
+                ],
+              ),
+              if (diaChi.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.place_outlined, size: 18, color: AppColors.chu2),
+                    const SizedBox(width: 6),
+                    Expanded(child: Text(diaChi, style: const TextStyle(color: AppColors.chu2))),
+                  ],
+                ),
+              ],
+              if (moTa.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(moTa),
+              ],
+              // [PHIÊN 8] Người dân xác nhận sự cố còn hay hết
+              if (!daXuLy) ...[
+                const SizedBox(height: 18),
+                const Text('Bạn vừa đi qua đây? Sự cố này còn không?',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _xacNhan(s, 'still'),
+                        icon: const Icon(Icons.report_problem_outlined, size: 18, color: AppColors.cam),
+                        label: Text('Vẫn còn (${s['still_count'] ?? 0})'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _xacNhan(s, 'gone'),
+                        icon: const Icon(Icons.check_circle_outline, size: 18, color: AppColors.tot),
+                        label: Text('Đã hết (${s['gone_count'] ?? 0})'),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ],
@@ -335,6 +344,7 @@ class _MapScreenState extends State<MapScreen> {
   void _moBoLoc() {
     showModalBottomSheet(
       context: context,
+      showDragHandle: true,
       builder: (_) => StatefulBuilder(
         builder: (ctx, setSheet) {
           // Bật/tắt 1 lựa chọn: cập nhật cả bản đồ (setState) lẫn bảng lọc (setSheet)
@@ -351,12 +361,15 @@ class _MapScreenState extends State<MapScreen> {
 
           return SafeArea(
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Loại sự cố', style: TextStyle(fontWeight: FontWeight.bold)),
+                  const Text('Lọc sự cố trên bản đồ',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 14),
+                  const Text('Loại sự cố', style: TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 8,
@@ -371,7 +384,7 @@ class _MapScreenState extends State<MapScreen> {
                     }).toList(),
                   ),
                   const SizedBox(height: 12),
-                  const Text('Mức độ', style: TextStyle(fontWeight: FontWeight.bold)),
+                  const Text('Mức độ', style: TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 8,
@@ -415,31 +428,44 @@ class _MapScreenState extends State<MapScreen> {
   // ===== Chú thích màu =====
   Widget _chuThich() {
     Widget dong(Color mau, String ten) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 1),
+          padding: const EdgeInsets.symmetric(vertical: 2),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               CircleAvatar(backgroundColor: mau, radius: 5),
-              const SizedBox(width: 6),
-              Text(ten, style: const TextStyle(fontSize: 11)),
+              const SizedBox(width: 7),
+              Text(ten, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500)),
             ],
           ),
         );
 
-    return Card(
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.vien),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(8),
+        padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ...kSeverityLevels.map((m) => dong(kSeverityColors[m]!, kSeverityNames[m]!)),
-            dong(Colors.grey, 'Đã xử lý'),
+            dong(AppColors.chu3, 'Đã xử lý'),
           ],
         ),
       ),
     );
   }
+
+  // [PHIÊN 15] Nút tròn trắng trên bản đồ
+  Widget _nutBanDo(IconData icon, String goiY, VoidCallback onTap, {Color mau = AppColors.chu}) =>
+      Material(
+        color: Colors.white,
+        shape: const CircleBorder(side: BorderSide(color: AppColors.vien)),
+        child: IconButton(tooltip: goiY, onPressed: onTap, icon: Icon(icon, color: mau)),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -473,8 +499,6 @@ class _MapScreenState extends State<MapScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Bản đồ sự cố'),
-        backgroundColor: Colors.blue,
-        foregroundColor: Colors.white,
         actions: [
           IconButton(
             icon: Icon(_dangLoc ? Icons.filter_alt : Icons.filter_alt_outlined),
@@ -523,11 +547,11 @@ class _MapScreenState extends State<MapScreen> {
                       height: 22,
                       child: Container(
                         decoration: BoxDecoration(
-                          color: Colors.blue,
+                          color: AppColors.xanh,
                           shape: BoxShape.circle,
                           border: Border.all(color: Colors.white, width: 3),
                           boxShadow: const [
-                            BoxShadow(color: Color(0x552196F3), blurRadius: 8, spreadRadius: 4),
+                            BoxShadow(color: Color(0x551F5FD6), blurRadius: 8, spreadRadius: 4),
                           ],
                         ),
                       ),
@@ -538,30 +562,39 @@ class _MapScreenState extends State<MapScreen> {
           ),
 
           // Chú thích màu (góc dưới trái)
-          Positioned(left: 8, bottom: 24, child: _chuThich()),
+          Positioned(left: 12, bottom: 20, child: _chuThich()),
 
           // Nút vị trí của tôi + zoom (góc dưới phải)
+          // [PHIÊN 15] Nút nền trắng gọn: vị trí của tôi riêng, phóng to / thu nhỏ chung 1 khối
           Positioned(
-            right: 16,
-            bottom: 24,
+            right: 12,
+            bottom: 20,
             child: Column(
               children: [
-                FloatingActionButton.small(
-                  heroTag: 'mapMyLocation',
-                  onPressed: () => _layViTriCuaToi(),
-                  child: const Icon(Icons.my_location),
-                ),
-                const SizedBox(height: 16),
-                FloatingActionButton.small(
-                  heroTag: 'mapZoomIn',
-                  onPressed: () => _zoom(1),
-                  child: const Icon(Icons.add),
-                ),
-                const SizedBox(height: 8),
-                FloatingActionButton.small(
-                  heroTag: 'mapZoomOut',
-                  onPressed: () => _zoom(-1),
-                  child: const Icon(Icons.remove),
+                _nutBanDo(Icons.my_location_rounded, 'Vị trí của tôi', () => _layViTriCuaToi(),
+                    mau: AppColors.xanh),
+                const SizedBox(height: 12),
+                Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.vien),
+                  ),
+                  child: Column(
+                    children: [
+                      IconButton(
+                        tooltip: 'Phóng to',
+                        onPressed: () => _zoom(1),
+                        icon: const Icon(Icons.add_rounded),
+                      ),
+                      const SizedBox(width: 28, child: Divider()),
+                      IconButton(
+                        tooltip: 'Thu nhỏ',
+                        onPressed: () => _zoom(-1),
+                        icon: const Icon(Icons.remove_rounded),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -572,16 +605,18 @@ class _MapScreenState extends State<MapScreen> {
 
           // Lọc hết thì báo, tránh tưởng bản đồ lỗi
           if (!_loading && _suCo.isNotEmpty && markers.isEmpty)
-            const Positioned(
+            Positioned(
               top: 12,
               left: 0,
               right: 0,
               child: Center(
-                child: Card(
-                  child: Padding(
-                    padding: EdgeInsets.all(8),
-                    child: Text('Không có sự cố khớp bộ lọc'),
-                  ),
+                child: ActionChip(
+                  avatar: const Icon(Icons.filter_alt_off_outlined, size: 18),
+                  label: const Text('Không có sự cố khớp bộ lọc · bỏ lọc'),
+                  onPressed: () => setState(() {
+                    _loaiHien.addAll(kCategoryNames.keys);
+                    _mucHien.addAll([...kSeverityLevels, _chuaCoMuc]);
+                  }),
                 ),
               ),
             ),

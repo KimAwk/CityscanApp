@@ -5,6 +5,7 @@ import '../app_constants.dart';
 import '../config.dart';
 import '../services/api_service.dart';
 import '../widgets/severity_chip.dart';
+import '../theme/app_theme.dart'; // [PHIÊN 15]
 
 // Chi tiết 1 sự cố cho admin: xem tất cả báo cáo, chốt loại + mức, từ chối, đã xử lý
 // [PHIÊN 13C] Thêm: địa chỉ, bản đồ nhỏ, so sánh Người gửi / AI / Admin, dòng thời gian
@@ -35,11 +36,11 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
   };
 
   static const Map<String, Color> _mauTrangThai = {
-    'pending_review': Colors.orange,
-    'approved': Colors.blue,
-    'resolved': Colors.green,
-    'rejected': Colors.red,
-    'expired': Colors.grey,
+    'pending_review': AppColors.cam,
+    'approved': AppColors.xanh,
+    'resolved': AppColors.tot,
+    'rejected': AppColors.nguy,
+    'expired': AppColors.chu3,
   };
 
   static const Map<String, String> _trangThaiReport = {
@@ -179,7 +180,6 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                   'đủ 3 lần tài khoản tự bị khóa',
               helperMaxLines: 3,
               errorText: loi,
-              border: const OutlineInputBorder(),
             ),
           ),
           actions: [
@@ -228,18 +228,18 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
       );
 
   // Nhãn nhỏ bo tròn: biểu tượng + chữ
-  Widget _nhanNho(IconData icon, String chu, {Color mau = Colors.black54}) => Container(
+  Widget _nhanNho(IconData icon, String chu, {Color mau = AppColors.chu2}) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
-          color: mau.withAlpha(25),
-          borderRadius: BorderRadius.circular(12),
+          color: mau.withAlpha(28),
+          borderRadius: BorderRadius.circular(20),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon, size: 14, color: mau),
             const SizedBox(width: 4),
-            Text(chu, style: TextStyle(fontSize: 12, color: mau, fontWeight: FontWeight.w600)),
+            Text(chu, style: TextStyle(fontSize: 12, color: mau, fontWeight: FontWeight.w700)),
           ],
         ),
       );
@@ -260,15 +260,13 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Chi tiết sự cố'),
-        backgroundColor: Colors.blue,
-        foregroundColor: Colors.white,
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _suCo == null
               ? const Center(child: Text('Không tải được sự cố'))
               : ListView(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 28),
                   children: [
                     _phanTongQuan(),
                     _banDoNho(),
@@ -280,7 +278,11 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                         width: double.infinity,
                         child: ElevatedButton.icon(
                           onPressed: _dangGui ? null : _daXuLy,
-                          icon: const Icon(Icons.check_circle),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.tot,
+                            minimumSize: const Size.fromHeight(52),
+                          ),
+                          icon: const Icon(Icons.task_alt_rounded),
                           label: const Text('Đánh dấu đã xử lý'),
                         ),
                       ),
@@ -290,7 +292,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                     const SizedBox(height: 12),
                     Text(
                       'Các báo cáo (${_reports.length})',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
                     ),
                     const SizedBox(height: 8),
                     ..._reports.map(_theReport),
@@ -303,22 +305,24 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
   Widget _phanTongQuan() {
     final s = _suCo!;
     final String diaChi = s['address_text'] ?? '';
-    final mauTT = _mauTrangThai[s['status']] ?? Colors.grey;
+    final mauTT = _mauTrangThai[s['status']] ?? AppColors.chu3;
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Icon(kCategoryIcons[s['category_code']] ?? Icons.report),
-                const SizedBox(width: 8),
+                OBieuTuong(kCategoryIcons[s['category_code']] ?? Icons.report, AppColors.nhua,
+                    size: 42),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     kCategoryNames[s['category_code']] ?? s['category_code'],
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w800, fontSize: 20, letterSpacing: -0.3),
                   ),
                 ),
                 SeverityChip(severity: s['severity'], aiSeverity: s['ai_severity']),
@@ -330,7 +334,8 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
               runSpacing: 6,
               children: [
                 _nhanNho(Icons.circle, _trangThaiSuCo[s['status']] ?? s['status'], mau: mauTT),
-                if (_laAIDuyet) _nhanNho(Icons.smart_toy, 'AI tự duyệt', mau: Colors.teal),
+                if (_laAIDuyet)
+                  _nhanNho(Icons.auto_awesome_rounded, 'AI tự duyệt', mau: AppColors.ngoc),
                 _nhanNho(Icons.people_outline, '${s['report_count']} người báo'),
                 _nhanNho(Icons.report_problem_outlined, 'Vẫn còn ${s['still_count'] ?? 0}'),
                 _nhanNho(Icons.check_circle_outline, 'Đã hết ${s['gone_count'] ?? 0}'),
@@ -341,7 +346,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.location_on, size: 18, color: Colors.red),
+                  const Icon(Icons.place_outlined, size: 18, color: AppColors.chu2),
                   const SizedBox(width: 4),
                   Expanded(child: Text(diaChi)),
                 ],
@@ -351,7 +356,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text('Lý do từ chối: ${s['reject_reason']}',
-                    style: const TextStyle(color: Colors.red)),
+                    style: const TextStyle(color: AppColors.nguy)),
               ),
           ],
         ),
@@ -363,7 +368,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
   Widget _banDoNho() {
     final s = _suCo!;
     final diem = LatLng((s['latitude'] as num).toDouble(), (s['longitude'] as num).toDouble());
-    final mau = kSeverityColors[s['severity'] ?? s['ai_severity']] ?? Colors.blueGrey;
+    final mau = kSeverityColors[s['severity'] ?? s['ai_severity']] ?? AppColors.chu2;
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -414,7 +419,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Text(
               '${diem.latitude.toStringAsFixed(6)}, ${diem.longitude.toStringAsFixed(6)}',
-              style: const TextStyle(color: Colors.grey, fontSize: 12),
+              style: const TextStyle(color: AppColors.chu3, fontSize: 12),
             ),
           ),
         ],
@@ -427,17 +432,17 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
         child: Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: Colors.grey.shade100,
-            borderRadius: BorderRadius.circular(8),
+            color: AppColors.nen,
+            borderRadius: BorderRadius.circular(AppTheme.boO),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  Icon(icon, size: 16, color: Colors.blue),
+                  Icon(icon, size: 16, color: AppColors.xanh),
                   const SizedBox(width: 4),
-                  Text(tieuDe, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  Text(tieuDe, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
                 ],
               ),
               const SizedBox(height: 8),
@@ -452,7 +457,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(nhan, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+            Text(nhan, style: const TextStyle(fontSize: 11, color: AppColors.chu3)),
             Text(giaTri, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
           ],
         ),
@@ -484,7 +489,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
             const Text('So sánh đánh giá',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
             const Text('Theo báo cáo đầu tiên của sự cố',
-                style: TextStyle(fontSize: 12, color: Colors.grey)),
+                style: TextStyle(fontSize: 12, color: AppColors.chu3)),
             const SizedBox(height: 10),
             IntrinsicHeight(
               child: Row(
@@ -499,7 +504,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                   _cot('AI', Icons.smart_toy_outlined, [
                     _chuNho('Nhận ra', aiLoai),
                     _chuNho('Độ tin cậy', aiTinCay),
-                    const Text('Mức gợi ý', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                    const Text('Mức gợi ý', style: TextStyle(fontSize: 11, color: AppColors.chu3)),
                     const SizedBox(height: 2),
                     SeverityChip(aiSeverity: s['ai_severity']),
                   ]),
@@ -508,7 +513,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                       aiDuyet ? Icons.smart_toy : Icons.verified_user_outlined, [
                     _chuNho('Chốt loại',
                         daDuyet ? (kCategoryNames[s['category_code']] ?? '—') : 'Chưa duyệt'),
-                    const Text('Chốt mức', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                    const Text('Chốt mức', style: TextStyle(fontSize: 11, color: AppColors.chu3)),
                     const SizedBox(height: 2),
                     s['severity'] != null
                         ? SeverityChip(severity: s['severity'])
@@ -523,12 +528,12 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                 margin: const EdgeInsets.only(top: 10),
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: Colors.amber.shade50,
+                  color: AppColors.camNhat,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Row(
                   children: [
-                    Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 20),
+                    Icon(Icons.warning_amber_rounded, color: AppColors.cam, size: 20),
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -552,10 +557,14 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     // [PHIÊN 14B] Sự cố AI tự duyệt: quản trị viên vẫn kiểm tra lại được (xác nhận hoặc từ chối)
     final aiDuyet = daDuyet && _laAIDuyet;
 
+    // [PHIÊN 15] Khung duyệt: viền xanh cho nổi bật, đây là việc chính của màn hình
     return Card(
-      color: Colors.blue.shade50,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTheme.boThe),
+        side: const BorderSide(color: AppColors.xanh, width: 1.6),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -565,7 +574,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                   : daDuyet
                       ? 'Cập nhật sự cố'
                       : 'Duyệt sự cố',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
             ),
             if (aiDuyet)
               const Padding(
@@ -574,7 +583,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                   'AI nhận diện đúng loại người gửi chọn nên đã tự duyệt và chốt mức theo KNN. '
                   'Bấm "Xác nhận" để quản trị viên chốt lại, hoặc "Từ chối" nếu AI duyệt sai '
                   '(người gửi không bị tính vi phạm).',
-                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                  style: TextStyle(fontSize: 12, color: AppColors.chu2),
                 ),
               ),
             const SizedBox(height: 8),
@@ -613,7 +622,10 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                   Expanded(
                     child: OutlinedButton(
                       onPressed: _dangGui ? null : _tuChoiSuCo,
-                      style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.nguy,
+                        side: const BorderSide(color: Color(0xFFF2B8B8), width: 1.4),
+                      ),
                       child: const Text('Từ chối sự cố'),
                     ),
                   ),
@@ -623,7 +635,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                   child: ElevatedButton(
                     onPressed: _dangGui ? null : _duyet,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.green,
+                      backgroundColor: AppColors.tot,
                       foregroundColor: Colors.white,
                     ),
                     child: Text(aiDuyet
@@ -655,7 +667,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
       suKien.add(_SuKien(
         t,
         Icons.add_a_photo,
-        biLoai ? Colors.grey : Colors.blue,
+        biLoai ? AppColors.chu3 : AppColors.xanh,
         i == 0 ? 'Báo cáo đầu tiên' : 'Có thêm người báo',
         'bởi ${r['user']}${biLoai ? ' · báo cáo đã bị loại' : ''}',
       ));
@@ -664,7 +676,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     // [PHIÊN 14B] AI tự duyệt (giữ mốc này kể cả khi quản trị viên xem lại sau)
     final tAIDuyet = _docGio(s['auto_approved_at']);
     if (tAIDuyet != null) {
-      suKien.add(_SuKien(tAIDuyet, Icons.smart_toy, Colors.teal, 'AI tự duyệt',
+      suKien.add(_SuKien(tAIDuyet, Icons.auto_awesome_rounded, AppColors.ngoc, 'AI tự duyệt',
           'AI nhận diện đúng loại người gửi chọn · mức theo KNN'));
     }
 
@@ -673,10 +685,10 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     if (tDuyet != null && !(tAIDuyet != null && s['reviewed_by_name'] == null)) {
       final nguoi = s['reviewed_by_name'] ?? 'admin';
       if (s['status'] == 'rejected') {
-        suKien.add(_SuKien(tDuyet, Icons.cancel, Colors.red, 'Bị từ chối',
+        suKien.add(_SuKien(tDuyet, Icons.cancel, AppColors.nguy, 'Bị từ chối',
             'bởi $nguoi · ${s['reject_reason'] ?? ''}'));
       } else {
-        suKien.add(_SuKien(tDuyet, Icons.verified, Colors.green, 'Admin duyệt',
+        suKien.add(_SuKien(tDuyet, Icons.verified, AppColors.tot, 'Admin duyệt',
             'bởi $nguoi · mức ${kSeverityNames[s['severity']] ?? '—'}'));
       }
     }
@@ -684,14 +696,14 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     // Người dân xác nhận "Vẫn còn" gần nhất
     final tXacNhan = _docGio(s['last_confirmed_at']);
     if (tXacNhan != null) {
-      suKien.add(_SuKien(tXacNhan, Icons.how_to_vote, Colors.orange,
+      suKien.add(_SuKien(tXacNhan, Icons.how_to_vote, AppColors.cam,
           'Người dân xác nhận "Vẫn còn"', 'Tổng ${s['still_count'] ?? 0} phiếu'));
     }
 
     // Đã xử lý
     final tXuLy = _docGio(s['resolved_at']);
     if (tXuLy != null) {
-      suKien.add(_SuKien(tXuLy, Icons.task_alt, Colors.green, 'Đã xử lý',
+      suKien.add(_SuKien(tXuLy, Icons.task_alt, AppColors.tot, 'Đã xử lý',
           s['resolved_by_name'] != null
               ? 'bởi ${s['resolved_by_name']}'
               : 'Tự đóng: nhiều người dân xác nhận "Đã hết"'));
@@ -727,7 +739,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                             child: Icon(e.icon, size: 15, color: e.mau),
                           ),
                           if (!cuoi)
-                            Expanded(child: Container(width: 2, color: Colors.grey.shade300)),
+                            Expanded(child: Container(width: 2, color: AppColors.vien)),
                         ],
                       ),
                     ),
@@ -740,7 +752,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                           children: [
                             Text(e.tieuDe, style: const TextStyle(fontWeight: FontWeight.w600)),
                             Text(_gio(e.thoiDiem),
-                                style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                                style: const TextStyle(fontSize: 12, color: AppColors.chu3)),
                             if (e.chiTiet != null && e.chiTiet!.isNotEmpty)
                               Text(e.chiTiet!, style: const TextStyle(fontSize: 12)),
                           ],
@@ -767,7 +779,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     final diem = r['ai_confidence_score'];
 
     return Card(
-      color: biLoai ? Colors.grey.shade200 : null,
+      color: biLoai ? AppColors.vien : null,
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
@@ -787,16 +799,16 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                   style: TextStyle(
                     fontSize: 12,
                     color: biLoai
-                        ? Colors.red
+                        ? AppColors.nguy
                         : _suCo!['status'] == 'resolved'
-                            ? Colors.green
-                            : Colors.grey.shade700,
+                            ? AppColors.tot
+                            : AppColors.chu2,
                   ),
                 ),
               ],
             ),
             Text(_thoiGian(r['created_at']),
-                style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                style: const TextStyle(color: AppColors.chu3, fontSize: 12)),
 
             // Ảnh: vuốt ngang nếu có nhiều ảnh
             if (anh.isNotEmpty) ...[
@@ -819,7 +831,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                               ? child
                               : Container(
                                   width: 120,
-                                  color: Colors.grey.shade200,
+                                  color: AppColors.vien,
                                   child: const Center(child: CircularProgressIndicator()),
                                 ),
                           errorBuilder: (c, e, st) => const SizedBox(
@@ -860,7 +872,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                   SeverityChip(aiSeverity: r['ai_severity']),
                   if (r['ai_severity_confidence'] != null)
                     Text('  tin cậy ${((r['ai_severity_confidence'] as num) * 100).round()}%',
-                        style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                        style: const TextStyle(fontSize: 12, color: AppColors.chu2)),
                 ],
               ),
               if (r['ai_severity_reason'] != null)
@@ -876,7 +888,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Icon(r['auto_approved'] == true ? Icons.smart_toy : Icons.admin_panel_settings,
-                        size: 16, color: r['auto_approved'] == true ? Colors.teal : Colors.orange),
+                        size: 16, color: r['auto_approved'] == true ? AppColors.ngoc : AppColors.cam),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
@@ -886,7 +898,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                                 '${_lyDoChuyenAdmin[r['auto_decision']] ?? r['auto_decision']}',
                         style: TextStyle(
                           fontSize: 12,
-                          color: r['auto_approved'] == true ? Colors.teal : Colors.deepOrange,
+                          color: r['auto_approved'] == true ? AppColors.ngoc : AppColors.cam,
                         ),
                       ),
                     ),
@@ -898,7 +910,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text('Lý do loại: ${r['reject_reason']}',
-                    style: const TextStyle(color: Colors.red, fontSize: 12)),
+                    style: const TextStyle(color: AppColors.nguy, fontSize: 12)),
               ),
 
             if (choDuyet)
@@ -908,7 +920,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                   onPressed: _dangGui ? null : () => _loaiReport(r['id']),
                   icon: const Icon(Icons.block, size: 18),
                   label: const Text('Loại báo cáo này'),
-                  style: TextButton.styleFrom(foregroundColor: Colors.red),
+                  style: TextButton.styleFrom(foregroundColor: AppColors.nguy),
                 ),
               ),
           ],

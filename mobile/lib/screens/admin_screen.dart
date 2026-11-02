@@ -5,6 +5,7 @@ import '../services/api_service.dart';
 import '../widgets/severity_chip.dart';
 import 'admin_users_screen.dart';
 import 'incident_detail_screen.dart';
+import '../theme/app_theme.dart'; // [PHIÊN 15]
 
 // Tab "Duyệt" của admin: duyệt theo SỰ CỐ
 // Tab 1: sự cố chờ duyệt (backend đã sắp theo ưu tiên)
@@ -156,7 +157,7 @@ class _AdminScreenState extends State<AdminScreen> {
 
   // "3 giờ" + màu: dưới 6 giờ xám, 6-24 giờ cam, quá 1 ngày đỏ (cần xử lý gấp)
   MapEntry<String, Color> _daCho(DateTime? t) {
-    if (t == null) return const MapEntry('', Colors.grey);
+    if (t == null) return const MapEntry('', AppColors.chu3);
     var phut = DateTime.now().difference(t).inMinutes;
     if (phut < 0) phut = 0;
     final chu = phut < 60
@@ -165,10 +166,10 @@ class _AdminScreenState extends State<AdminScreen> {
             ? '${phut ~/ 60} giờ'
             : '${phut ~/ 1440} ngày';
     final Color mau = phut >= 1440
-        ? Colors.red
+        ? AppColors.nguy
         : phut >= 360
-            ? Colors.orange.shade800
-            : Colors.grey.shade700;
+            ? AppColors.cam
+            : AppColors.chu2;
     return MapEntry(chu, mau);
   }
 
@@ -197,7 +198,8 @@ class _AdminScreenState extends State<AdminScreen> {
             size: 18,
           ),
           label: Text(_locLoai == null ? 'Loại: tất cả' : kCategoryNames[_locLoai]!),
-          backgroundColor: _locLoai == null ? null : Colors.blue.shade50,
+          backgroundColor: _locLoai == null ? null : AppColors.xanhNhat,
+          side: BorderSide(color: _locLoai == null ? AppColors.vien : AppColors.xanh),
         ),
       );
 
@@ -221,8 +223,8 @@ class _AdminScreenState extends State<AdminScreen> {
   // Thanh tìm kiếm + bộ lọc phía trên danh sách
   Widget _thanhLoc() {
     return Container(
-      color: Theme.of(context).colorScheme.surface,
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+      color: AppColors.nen,
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 2),
       child: Column(
         children: [
           TextField(
@@ -242,8 +244,7 @@ class _AdminScreenState extends State<AdminScreen> {
                         setState(() => _tuKhoa = '');
                       },
                     ),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
-              contentPadding: const EdgeInsets.symmetric(vertical: 8),
+              contentPadding: const EdgeInsets.symmetric(vertical: 12),
             ),
           ),
           SizedBox(
@@ -296,8 +297,6 @@ class _AdminScreenState extends State<AdminScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Duyệt sự cố'),
-          backgroundColor: Colors.blue,
-          foregroundColor: Colors.white,
           actions: [
             IconButton(
               icon: const Icon(Icons.manage_accounts),
@@ -314,9 +313,6 @@ class _AdminScreenState extends State<AdminScreen> {
             ),
           ],
           bottom: TabBar(
-            labelColor: Colors.white,
-            unselectedLabelColor: Colors.white70,
-            indicatorColor: Colors.white,
             tabs: [
               Tab(text: 'Chờ duyệt${_dem(_choDuyet, choDuyet)}'),
               Tab(text: 'Đang chờ xử lý${_dem(_dangXuLy, dangXuLy)}'),
@@ -326,7 +322,6 @@ class _AdminScreenState extends State<AdminScreen> {
         body: Column(
           children: [
             _thanhLoc(),
-            const Divider(height: 1),
             Expanded(
               child: TabBarView(
                 children: [
@@ -349,9 +344,22 @@ class _AdminScreenState extends State<AdminScreen> {
       onRefresh: _taiLai,
       child: ds.isEmpty
           ? ListView(
+              padding: const EdgeInsets.all(32),
               children: [
-                const SizedBox(height: 100),
-                Center(child: Text(goc.isEmpty ? khiTrong : 'Không có sự cố khớp bộ lọc')),
+                const SizedBox(height: 40),
+                Center(
+                  child: OBieuTuong(
+                    goc.isEmpty ? Icons.task_alt_rounded : Icons.filter_alt_off_rounded,
+                    goc.isEmpty ? AppColors.tot : AppColors.chu2,
+                    size: 60,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  goc.isEmpty ? khiTrong : 'Không có sự cố khớp bộ lọc',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                ),
                 if (goc.isNotEmpty)
                   Center(
                     child: TextButton(onPressed: _xoaLoc, child: const Text('Xóa lọc')),
@@ -359,7 +367,7 @@ class _AdminScreenState extends State<AdminScreen> {
               ],
             )
           : ListView.builder(
-              padding: const EdgeInsets.symmetric(vertical: 6),
+              padding: const EdgeInsets.fromLTRB(0, 4, 0, 16),
               itemCount: ds.length,
               itemBuilder: (_, i) => _theSuCo(ds[i], laTabXuLy),
             ),
@@ -383,11 +391,11 @@ class _AdminScreenState extends State<AdminScreen> {
     final int soMoi = s['pending_count'] ?? 0;
     final coBaoMoi = s['status'] == 'approved' && soMoi > 0;
     final String diaChi = s['address_text'] ?? '';
-    final mauMuc = kSeverityColors[s['severity'] ?? s['ai_severity']] ?? Colors.grey;
+    final mauMuc = kSeverityColors[s['severity'] ?? s['ai_severity']] ?? AppColors.chu3;
     final cho = _daCho(_moc(s, laTabXuLy));
 
     return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _moChiTiet(s['id']),
@@ -399,13 +407,13 @@ class _AdminScreenState extends State<AdminScreen> {
               Padding(
                 padding: const EdgeInsets.all(10),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(12),
                   child: SizedBox(
                     width: 76,
                     height: 76,
                     child: imageUrl == null
                         ? Container(
-                            color: Colors.grey.shade300,
+                            color: AppColors.vien,
                             child: const Icon(Icons.image_not_supported),
                           )
                         : Image.network(
@@ -414,9 +422,9 @@ class _AdminScreenState extends State<AdminScreen> {
                             cacheWidth: 300, // ảnh gốc rất lớn, chỉ giải mã cỡ nhỏ
                             loadingBuilder: (c, child, tienDo) => tienDo == null
                                 ? child
-                                : Container(color: Colors.grey.shade200),
+                                : Container(color: AppColors.vien),
                             errorBuilder: (c, e, st) => Container(
-                              color: Colors.grey.shade300,
+                              color: AppColors.vien,
                               child: const Icon(Icons.broken_image),
                             ),
                           ),
@@ -437,7 +445,7 @@ class _AdminScreenState extends State<AdminScreen> {
                             child: Text(
                               kCategoryNames[s['category_code']] ?? s['category_code'],
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                             ),
                           ),
                           SeverityChip(severity: s['severity'], aiSeverity: s['ai_severity']),
@@ -449,7 +457,7 @@ class _AdminScreenState extends State<AdminScreen> {
                           child: Row(
                             children: [
                               const Icon(Icons.location_on_outlined,
-                                  size: 14, color: Colors.grey),
+                                  size: 14, color: AppColors.chu3),
                               const SizedBox(width: 2),
                               Expanded(
                                 child: Text(diaChi,
@@ -466,16 +474,16 @@ class _AdminScreenState extends State<AdminScreen> {
                         runSpacing: 4,
                         children: [
                           _nhan(Icons.people_outline, '${s['report_count']} người báo',
-                              Colors.grey.shade700),
+                              AppColors.chu2),
                           if (cho.key.isNotEmpty)
                             _nhan(Icons.schedule,
                                 laTabXuLy ? 'Chờ xử lý ${cho.key}' : 'Chờ ${cho.key}',
                                 cho.value),
                           if (coBaoMoi)
-                            _nhan(Icons.fiber_new, '$soMoi báo cáo mới', Colors.blue),
+                            _nhan(Icons.fiber_new, '$soMoi báo cáo mới', AppColors.xanh),
                           // [PHIÊN 14B] Sự cố AI tự duyệt (quản trị viên vẫn mở ra kiểm tra lại được)
                           if (s['auto_approved'] == true)
-                            _nhan(Icons.smart_toy, 'AI tự duyệt', Colors.teal),
+                            _nhan(Icons.auto_awesome_rounded, 'AI tự duyệt', AppColors.ngoc),
                         ],
                       ),
                     ],

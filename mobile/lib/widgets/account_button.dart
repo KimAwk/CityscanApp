@@ -28,7 +28,7 @@ class _AccountButtonState extends State<AccountButton> {
   @override
   Widget build(BuildContext context) {
     return IconButton(
-      icon: const Icon(Icons.account_circle),
+      icon: const Icon(Icons.account_circle_outlined),
       tooltip: 'Tài khoản',
       onPressed: () => Navigator.push(
         context,

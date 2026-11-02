@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../app_constants.dart';
 import '../services/api_service.dart';
 import 'dashboard_widgets.dart';
+import '../theme/app_theme.dart'; // [PHIÊN 15]
 
 // [PHIÊN 14E] TRỢ LÝ ĐIỀU HÀNH AI CHO BAN QUẢN LÝ (mở từ nút nổi ở Dashboard)
 // - Mở ra là có ngay "việc cần chú ý", "điểm nóng" (tuyến đường nhiều sự cố chưa xử lý) và
@@ -42,7 +43,8 @@ class TinNhanTroLy {
 }
 
 // Màu chủ đạo của trợ lý (tím, cùng màu với quyền Ban quản lý)
-const Color kMauTroLy = Color(0xFF6250D6);
+// [PHIÊN 15] Xanh ngọc: màu chung cho mọi thứ liên quan tới AI trong app (thay màu tím cũ)
+const Color kMauTroLy = AppColors.ngoc;
 
 Future<void> moTroLyDieuHanh(
   BuildContext context, {
@@ -228,18 +230,15 @@ class _BangTroLyState extends State<_BangTroLy> {
       padding: const EdgeInsets.fromLTRB(16, 10, 6, 10),
       child: Row(
         children: [
+          // [PHIÊN 15] Ô nhựa đường + biểu tượng vàng, giống nút mở trợ lý trên Dashboard
           Container(
-            width: 40,
-            height: 40,
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                colors: [kMauTroLy, DashColors.s1],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: AppColors.nhua,
+              borderRadius: BorderRadius.circular(14),
             ),
-            child: const Icon(Icons.auto_awesome, color: Colors.white, size: 22),
+            child: const Icon(Icons.auto_awesome_rounded, color: AppColors.vang, size: 22),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -249,15 +248,16 @@ class _BangTroLyState extends State<_BangTroLy> {
                 const Text(
                   'Trợ lý điều hành',
                   style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
                     color: DashColors.ink,
                   ),
                 ),
                 Text(
                   _gy == null
                       ? 'Đang đọc số liệu ${widget.tenKy}...'
-                      : '${coAI ? 'Google Gemini' : 'Gợi ý tự động'} · số liệu ${widget.tenKy}',
+                      : '${coAI ? 'Google Gemini' : 'Gợi ý tự động'}, số liệu ${widget.tenKy}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 12, color: DashColors.ink2),
@@ -380,7 +380,7 @@ class _BangTroLyState extends State<_BangTroLy> {
         children: [
           Text(
             so,
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: mau),
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: mau),
           ),
           Text(nhan, style: const TextStyle(fontSize: 11, color: DashColors.ink2)),
         ],
@@ -399,7 +399,7 @@ class _BangTroLyState extends State<_BangTroLy> {
             chu,
             style: const TextStyle(
               fontSize: 13,
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w800,
               color: DashColors.ink2,
             ),
           ),
@@ -502,7 +502,7 @@ class _BangTroLyState extends State<_BangTroLy> {
                         style: const TextStyle(
                           fontSize: 11,
                           color: Colors.white,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
@@ -524,7 +524,7 @@ class _BangTroLyState extends State<_BangTroLy> {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 14,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w800,
                     color: DashColors.ink,
                   ),
                 ),
@@ -617,10 +617,14 @@ class _BangTroLyState extends State<_BangTroLy> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const CircleAvatar(
-            radius: 13,
-            backgroundColor: kMauTroLy,
-            child: Icon(Icons.auto_awesome, size: 14, color: Colors.white),
+          Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: AppColors.nhua,
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: const Icon(Icons.auto_awesome_rounded, size: 15, color: AppColors.vang),
           ),
           const SizedBox(width: 8),
           Flexible(
@@ -631,12 +635,12 @@ class _BangTroLyState extends State<_BangTroLy> {
                 decoration: BoxDecoration(
                   color: DashColors.card,
                   borderRadius: const BorderRadius.only(
-                    topRight: Radius.circular(14),
-                    bottomLeft: Radius.circular(14),
-                    bottomRight: Radius.circular(14),
-                    topLeft: Radius.circular(4),
+                    topRight: Radius.circular(18),
+                    bottomLeft: Radius.circular(18),
+                    bottomRight: Radius.circular(18),
+                    topLeft: Radius.circular(6),
                   ),
-                  border: Border.all(color: DashColors.grid),
+                  border: Border.all(color: AppColors.vien),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -659,14 +663,14 @@ class _BangTroLyState extends State<_BangTroLy> {
         alignment: Alignment.centerRight,
         child: Container(
           margin: const EdgeInsets.only(bottom: 10, left: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: const BoxDecoration(
-            color: kMauTroLy,
+            color: AppColors.xanh, // [PHIÊN 15] câu hỏi của Ban quản lý: xanh chỉ dẫn
             borderRadius: BorderRadius.only(
-              topLeft: Radius.circular(14),
-              bottomLeft: Radius.circular(14),
-              bottomRight: Radius.circular(14),
-              topRight: Radius.circular(4),
+              topLeft: Radius.circular(18),
+              bottomLeft: Radius.circular(18),
+              bottomRight: Radius.circular(18),
+              topRight: Radius.circular(6),
             ),
           ),
           child: Text(
@@ -795,14 +799,26 @@ class _BangTroLyState extends State<_BangTroLy> {
                       borderRadius: BorderRadius.circular(22),
                       borderSide: BorderSide.none,
                     ),
+                    // [PHIÊN 15] Theme chung có viền cho ô nhập, ô chat thì giữ dạng viên thuốc không viền
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(22),
+                      borderSide: BorderSide.none,
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(22),
+                      borderSide: const BorderSide(color: AppColors.xanh, width: 1.5),
+                    ),
                   ),
                 ),
               ),
               const SizedBox(width: 6),
               IconButton.filled(
                 onPressed: _dangTraLoi ? null : () => _hoi(_o.text),
-                style: IconButton.styleFrom(backgroundColor: kMauTroLy),
-                icon: const Icon(Icons.send_rounded, color: Colors.white),
+                style: IconButton.styleFrom(
+                  backgroundColor: AppColors.nhua,
+                  disabledBackgroundColor: AppColors.vien,
+                ),
+                icon: const Icon(Icons.send_rounded, color: AppColors.vang),
               ),
             ],
           ),
@@ -834,7 +850,7 @@ class _VanBanTroLy extends StatelessWidget {
       ds.add(
         TextSpan(
           text: m.group(1),
-          style: const TextStyle(fontWeight: FontWeight.bold),
+          style: const TextStyle(fontWeight: FontWeight.w800),
         ),
       );
       i = m.end;
@@ -867,7 +883,7 @@ class _VanBanTroLy extends StatelessWidget {
                   width: kyHieu == '•' ? 14 : 20,
                   child: Text(
                     kyHieu,
-                    style: kieu.copyWith(color: kMauTroLy, fontWeight: FontWeight.bold),
+                    style: kieu.copyWith(color: kMauTroLy, fontWeight: FontWeight.w800),
                   ),
                 ),
                 Expanded(

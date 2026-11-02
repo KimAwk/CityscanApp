@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../app_constants.dart';
 import '../app_navigator.dart';
 import 'api_service.dart';
+import '../theme/app_theme.dart'; // [PHIÊN 15]
 
 // [PHIÊN 9] CẢNH BÁO KHI ĐANG DI CHUYỂN (chỉ chạy khi app đang mở)
 // Mỗi lần đi thêm 200 m -> hỏi server "quanh tôi 2 km có sự cố Nguy hiểm nào không"
@@ -163,27 +164,36 @@ class DangerWatcher {
           bottom: false, // chừa chỗ thanh trạng thái (giờ, pin) ở trên
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            // [PHIÊN 15] Thanh cảnh báo kiểu biển báo: nền nhựa đường, ô đỏ có dấu chấm than
             child: Material(
-              color: Colors.red.shade700,
+              color: AppColors.nhua,
               elevation: 8,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppTheme.boThe),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+                padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
                 child: Row(
                   children: [
-                    const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 32),
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: AppColors.nguy,
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                      child: const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 26),
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         noiDung,
-                        style: const TextStyle(color: Colors.white, fontSize: 15),
+                        style: const TextStyle(color: Colors.white, fontSize: 14.5, height: 1.4),
                       ),
                     ),
                     TextButton(
                       onPressed: _anCanhBao,
                       child: const Text(
-                        'ĐÃ BIẾT',
-                        style: TextStyle(color: Colors.yellow, fontWeight: FontWeight.bold),
+                        'Đã biết',
+                        style: TextStyle(color: AppColors.vang, fontWeight: FontWeight.w800),
                       ),
                     ),
                   ],

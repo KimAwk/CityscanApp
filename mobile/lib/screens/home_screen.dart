@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../guide_content.dart';
 import '../services/api_service.dart';
 import '../services/danger_watcher.dart';
+import '../theme/app_theme.dart'; // [PHIÊN 15]
 import '../widgets/notification_bell.dart' show dangKyThongBaoDay;
 import 'map_screen.dart';
 import 'my_reports_screen.dart';
@@ -104,7 +105,7 @@ class _HomeScreenState extends State<HomeScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text('${n.title ?? ''}\n${n.body ?? ''}'),
       duration: const Duration(seconds: 6),
-      action: SnackBarAction(label: 'XEM', onPressed: () => _chonTab(_tabThongBao)),
+      action: SnackBarAction(label: 'Xem', onPressed: () => _chonTab(_tabThongBao)),
     ));
   }
 
@@ -144,11 +145,12 @@ class _HomeScreenState extends State<HomeScreen> {
         context: context,
         barrierDismissible: false,
         builder: (ctx) => AlertDialog(
-          title: const Row(
+          title: const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.location_city, color: Colors.blue, size: 32),
-              SizedBox(width: 10),
-              Expanded(child: Text(kGioiThieuTieuDe)),
+              LogoCityScan(size: 48),
+              SizedBox(height: 14),
+              Text(kGioiThieuTieuDe),
             ],
           ),
           content: SingleChildScrollView(
@@ -163,15 +165,16 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(m.icon, color: Colors.blue),
+                          OBieuTuong(m.icon, AppColors.xanh, size: 36),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(m.tieuDe,
-                                    style: const TextStyle(fontWeight: FontWeight.bold)),
-                                Text(m.moTa),
+                                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                                Text(m.moTa,
+                                    style: const TextStyle(fontSize: 13.5, color: AppColors.chu2)),
                               ],
                             ),
                           ),
@@ -222,14 +225,14 @@ class _HomeScreenState extends State<HomeScreen> {
       child: GestureDetector(
         onTap: () {}, // chặn bấm nhầm vào màn hình phía sau
         child: Container(
-          color: Colors.black54,
+          color: AppColors.chu2,
           alignment: Alignment.bottomCenter,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Card(
                 margin: const EdgeInsets.symmetric(horizontal: 16),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.boBang)),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                   child: Column(
@@ -238,15 +241,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     children: [
                       Row(
                         children: [
-                          CircleAvatar(
-                            backgroundColor: Colors.blue,
-                            child: Icon(muc.icon, color: Colors.white),
-                          ),
+                          OBieuTuong(muc.icon, AppColors.xanh, size: 42),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Text(muc.tieuDe,
                                 style: const TextStyle(
-                                    fontSize: 18, fontWeight: FontWeight.bold)),
+                                    fontSize: 18, fontWeight: FontWeight.w800)),
                           ),
                         ],
                       ),
@@ -256,7 +256,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       Row(
                         children: [
                           Text('${buoc + 1}/${kBuocHuongDan.length}',
-                              style: const TextStyle(color: Colors.grey)),
+                              style: const TextStyle(color: AppColors.chu3, fontWeight: FontWeight.w600)),
                           const Spacer(),
                           if (!cuoi)
                             TextButton(
@@ -280,8 +280,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   kBuocHuongDan.length,
                   (i) => Expanded(
                     child: i == buoc
-                        ? const Icon(Icons.arrow_drop_down, color: Colors.white, size: 56)
-                        : const SizedBox(height: 56),
+                        ? const Icon(Icons.arrow_drop_down, color: Colors.white, size: 64)
+                        : const SizedBox(height: 64),
                   ),
                 ),
               ),
@@ -291,6 +291,18 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
+  // [PHIÊN 15] Nút Báo cáo giữa thanh điều hướng: ô vàng có biểu tượng máy ảnh
+  Widget _nutBaoCao(bool dangChon) => Container(
+        width: 44,
+        height: 30,
+        decoration: BoxDecoration(
+          color: AppColors.vang,
+          borderRadius: BorderRadius.circular(12),
+          border: dangChon ? Border.all(color: AppColors.nhua, width: 2) : null,
+        ),
+        child: const Icon(Icons.add_a_photo_rounded, color: AppColors.nhua, size: 20),
+      );
 
   // ===============================================================
 
@@ -337,43 +349,50 @@ class _HomeScreenState extends State<HomeScreen> {
             if (_buoc != null) _lopHuongDan(), // [PHIÊN 11]
           ],
         ),
-        bottomNavigationBar: BottomNavigationBar(
-          currentIndex: _tab,
-          // Đang hướng dẫn mà bấm tab thì nhảy tới bước của tab đó
-          onTap: (i) => _buoc == null ? _chonTab(i) : _denBuoc(i),
-          type: BottomNavigationBarType.fixed, // 5 tab vẫn hiện đủ chữ
-          selectedItemColor: Colors.blue,
-          unselectedItemColor: Colors.grey,
-          items: [
-            const BottomNavigationBarItem(
-              icon: Icon(Icons.map_outlined),
-              activeIcon: Icon(Icons.map),
-              label: 'Bản đồ',
-            ),
-            const BottomNavigationBarItem(
-              icon: Icon(Icons.add_a_photo_outlined),
-              activeIcon: Icon(Icons.add_a_photo),
-              label: 'Báo cáo',
-            ),
-            BottomNavigationBarItem(
-              icon: Badge(
-                isLabelVisible: _chuaDoc > 0,
-                label: Text(_chuaDoc > 99 ? '99+' : '$_chuaDoc'),
-                child: const Icon(Icons.notifications_outlined),
+        // [PHIÊN 15] Thanh điều hướng mới: tab Báo cáo ở giữa là nút vàng nổi bật như biển báo
+        bottomNavigationBar: DecoratedBox(
+          decoration: const BoxDecoration(
+            border: Border(top: BorderSide(color: AppColors.vien)),
+          ),
+          child: NavigationBar(
+            selectedIndex: _tab,
+            // Đang hướng dẫn mà bấm tab thì nhảy tới bước của tab đó
+            onDestinationSelected: (i) => _buoc == null ? _chonTab(i) : _denBuoc(i),
+            destinations: [
+              const NavigationDestination(
+                icon: Icon(Icons.map_outlined),
+                selectedIcon: Icon(Icons.map_rounded),
+                label: 'Bản đồ',
               ),
-              activeIcon: const Icon(Icons.notifications),
-              label: 'Thông báo',
-            ),
-            const BottomNavigationBarItem(
-              icon: Icon(Icons.history),
-              label: 'Lịch sử',
-            ),
-            const BottomNavigationBarItem(
-              icon: Icon(Icons.person_outline),
-              activeIcon: Icon(Icons.person),
-              label: 'Tài khoản',
-            ),
-          ],
+              NavigationDestination(
+                icon: _nutBaoCao(false),
+                selectedIcon: _nutBaoCao(true),
+                label: 'Báo cáo',
+              ),
+              NavigationDestination(
+                icon: Badge(
+                  isLabelVisible: _chuaDoc > 0,
+                  label: Text(_chuaDoc > 99 ? '99+' : '$_chuaDoc'),
+                  child: const Icon(Icons.notifications_outlined),
+                ),
+                selectedIcon: Badge(
+                  isLabelVisible: _chuaDoc > 0,
+                  label: Text(_chuaDoc > 99 ? '99+' : '$_chuaDoc'),
+                  child: const Icon(Icons.notifications_rounded),
+                ),
+                label: 'Thông báo',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.history_rounded),
+                label: 'Lịch sử',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.person_outline_rounded),
+                selectedIcon: Icon(Icons.person_rounded),
+                label: 'Tài khoản',
+              ),
+            ],
+          ),
         ),
       ),
     );

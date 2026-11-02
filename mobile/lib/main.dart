@@ -4,6 +4,7 @@ import 'app_navigator.dart';
 import 'screens/splash_screen.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
+import 'theme/app_theme.dart'; // [PHIÊN 15] giao diện "Mặt đường"
 
 
 
@@ -24,7 +25,7 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: 'CityScan',
       navigatorKey: AppNavigator.navigatorKey,
-      theme: ThemeData(primarySwatch: Colors.blue),
+      theme: AppTheme.light,
       home: const SplashScreen(),
       debugShowCheckedModeBanner: false,
       // [PHIÊN 10] Tắt hiệu ứng kéo giãn chữ khi vuốt quá đầu/cuối danh sách (Android 12+)

@@ -9,6 +9,7 @@ import '../config.dart';
 import '../services/api_service.dart';
 import '../services/danger_watcher.dart';
 import '../widgets/help_button.dart';
+import '../theme/app_theme.dart'; // [PHIÊN 15]
 import 'location_picker_screen.dart';
 
 // [PHIÊN 9] MÀN TÀI KHOẢN: thông tin, thống kê, địa chỉ nhà, cảnh báo khi di chuyển
@@ -71,6 +72,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final coAnh = (_hoSo?['avatar_url'] ?? '').toString().isNotEmpty;
     final chon = await showModalBottomSheet<String>(
       context: context,
+      showDragHandle: true, // [PHIÊN 15]
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -87,8 +89,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             if (coAnh)
               ListTile(
-                leading: const Icon(Icons.delete_outline, color: Colors.red),
-                title: const Text('Xóa ảnh đại diện', style: TextStyle(color: Colors.red)),
+                leading: const Icon(Icons.delete_outline, color: AppColors.nguy),
+                title: const Text('Xóa ảnh đại diện', style: TextStyle(color: AppColors.nguy)),
                 onTap: () => Navigator.pop(ctx, 'xoa'),
               ),
           ],
@@ -250,7 +252,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         title: const Text('Đăng xuất?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Đăng xuất')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.nguy),
+            child: const Text('Đăng xuất'),
+          ),
         ],
       ),
     );
@@ -260,126 +266,206 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   // ================= GIAO DIỆN =================
+  // [PHIÊN 15] Bố cục mới: thẻ nhựa đường trên cùng (ảnh, tên, quyền, 2 con số, vạch kẻ vàng),
+  // bên dưới là các nhóm cài đặt dạng thẻ trắng có tiêu đề nhỏ
 
   // [PHIÊN 12] Ảnh đại diện: có ảnh thì hiện ảnh, chưa có thì chữ cái đầu. Bấm vào để đổi
   Widget _anhDaiDien(String hienThi) {
     final url = (_hoSo!['avatar_url'] ?? '').toString();
-    return GestureDetector(
-      onTap: _dangDoiAnh ? null : _chonAnhDaiDien,
-      child: Stack(
-        children: [
-          CircleAvatar(
-            radius: 32,
-            backgroundColor: Colors.blue,
-            // Vừa chọn ảnh thì hiện ngay ảnh trong máy; không thì tải ảnh từ server
-            backgroundImage: _anhTam != null
-                ? FileImage(_anhTam!)
-                : url.isEmpty
-                    ? null
-                    : NetworkImage(AppConfig.imageUrl(url)),
-            child: _dangDoiAnh
-                ? const CircularProgressIndicator(color: Colors.white)
-                : (_anhTam == null && url.isEmpty)
-                    ? Text(
-                        hienThi.isEmpty ? '?' : hienThi[0].toUpperCase(),
-                        style: const TextStyle(fontSize: 26, color: Colors.white),
-                      )
-                    : null,
-          ),
-          // Biểu tượng máy ảnh nhỏ ở góc: gợi ý bấm vào để đổi ảnh
-          Positioned(
-            right: 0,
-            bottom: 0,
-            child: Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.blue),
-              ),
-              child: const Icon(Icons.camera_alt, size: 14, color: Colors.blue),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _theThongTin() {
-    final ten = (_hoSo!['full_name'] ?? '').toString();
-    final username = (_hoSo!['username'] ?? '').toString();
-    final hienThi = ten.isNotEmpty ? ten : username;
-    // [PHIÊN 14] 3 quyền: Ban quản lý (tím), Quản trị viên (cam), Người dùng (xanh)
-    final role = (_hoSo!['role'] ?? 'user').toString();
-    final iconQuyen = role == 'manager'
-        ? kRoleIcons['manager']!
-        : (role == 'admin' ? Icons.verified_user : Icons.person);
-    final mauQuyen = role == 'manager'
-        ? kRoleColors['manager']!
-        : (role == 'admin' ? Colors.orange : Colors.blue);
-    final ngayThamGia = _ngay(_hoSo!['created_at']);
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
+    return Semantics(
+      button: true,
+      label: 'Đổi ảnh đại diện',
+      child: GestureDetector(
+        onTap: _dangDoiAnh ? null : _chonAnhDaiDien,
+        child: Stack(
+          clipBehavior: Clip.none,
           children: [
-            _anhDaiDien(hienThi),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(hienThi,
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  Text('@$username', style: const TextStyle(color: Colors.grey)),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 4,
-                    children: [
-                      Icon(iconQuyen, size: 16, color: mauQuyen),
-                      Text(kRoleNames[role] ?? 'Người dùng'),
-                      if (ngayThamGia.isNotEmpty)
-                        Text('· Tham gia $ngayThamGia',
-                            style: const TextStyle(color: Colors.grey)),
-                    ],
-                  ),
-                ],
+            // Vòng vàng quanh ảnh như viền biển báo
+            Container(
+              padding: const EdgeInsets.all(3),
+              decoration: const BoxDecoration(color: AppColors.vang, shape: BoxShape.circle),
+              child: CircleAvatar(
+                radius: 34,
+                backgroundColor: AppColors.nhua2,
+                // Vừa chọn ảnh thì hiện ngay ảnh trong máy; không thì tải ảnh từ server
+                backgroundImage: _anhTam != null
+                    ? FileImage(_anhTam!)
+                    : url.isEmpty
+                        ? null
+                        : NetworkImage(AppConfig.imageUrl(url)),
+                child: _dangDoiAnh
+                    ? const CircularProgressIndicator(color: Colors.white)
+                    : (_anhTam == null && url.isEmpty)
+                        ? Text(
+                            hienThi.isEmpty ? '?' : hienThi[0].toUpperCase(),
+                            style: const TextStyle(
+                              fontSize: 28,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          )
+                        : null,
               ),
             ),
-            IconButton(icon: const Icon(Icons.edit), tooltip: 'Sửa họ tên', onPressed: _suaTen),
+            // Biểu tượng máy ảnh nhỏ ở góc: gợi ý bấm vào để đổi ảnh
+            Positioned(
+              right: -2,
+              bottom: -2,
+              child: Container(
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.nhua, width: 2),
+                ),
+                child: const Icon(Icons.photo_camera_rounded, size: 14, color: AppColors.nhua),
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _oSo(String nhan, dynamic so, Color mau) => Expanded(
-        child: Card(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Column(
-              children: [
-                Text('${so ?? 0}',
-                    style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: mau)),
-                const SizedBox(height: 4),
-                Text(nhan, style: const TextStyle(color: Colors.grey)),
-              ],
-            ),
+  // Ô số trên thẻ tối
+  Widget _oSo(String nhan, dynamic so, Color mauSo) => Expanded(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          decoration: BoxDecoration(
+            color: AppColors.nhua2,
+            borderRadius: BorderRadius.circular(AppTheme.boO),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${so ?? 0}',
+                style: TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                  color: mauSo,
+                ),
+              ),
+              Text(nhan, style: const TextStyle(fontSize: 13, color: Color(0xFFB7C2CC))),
+            ],
           ),
         ),
       );
 
-  Widget _theThongKe() {
+  Widget _theThongTin() {
+    final ten = (_hoSo!['full_name'] ?? '').toString();
+    final username = (_hoSo!['username'] ?? '').toString();
+    final hienThi = ten.isNotEmpty ? ten : username;
+    // [PHIÊN 14] 3 quyền: Ban quản lý, Quản trị viên, Người dùng
+    final role = (_hoSo!['role'] ?? 'user').toString();
+    final iconQuyen = role == 'manager'
+        ? kRoleIcons['manager']!
+        : (role == 'admin' ? Icons.verified_user_rounded : Icons.person_rounded);
+    final ngayThamGia = _ngay(_hoSo!['created_at']);
     final tk = _hoSo!['stats'] ?? {};
-    return Row(
-      children: [
-        _oSo('Báo cáo đã gửi', tk['total_reports'], Colors.blue),
-        _oSo('Được duyệt', tk['confirmed_reports'], Colors.green),
-      ],
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      decoration: BoxDecoration(
+        color: AppColors.nhua,
+        borderRadius: BorderRadius.circular(AppTheme.boBang),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 18, 8, 0),
+            child: Row(
+              children: [
+                _anhDaiDien(hienThi),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        hienThi,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.3,
+                          color: Colors.white,
+                        ),
+                      ),
+                      Text('@$username', style: const TextStyle(color: Color(0xFFB7C2CC))),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.vang,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(iconQuyen, size: 14, color: AppColors.nhua),
+                            const SizedBox(width: 4),
+                            Text(
+                              kRoleNames[role] ?? 'Người dùng',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.nhua,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.edit_rounded, color: Colors.white),
+                  tooltip: 'Sửa họ tên',
+                  onPressed: _suaTen,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Row(
+              children: [
+                _oSo('Báo cáo đã gửi', tk['total_reports'], Colors.white),
+                const SizedBox(width: 10),
+                _oSo('Được duyệt', tk['confirmed_reports'], AppColors.vang),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (ngayThamGia.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+              child: Text(
+                'Tham gia CityScan từ $ngayThamGia',
+                style: const TextStyle(fontSize: 12.5, color: Color(0xFF8E9BA7)),
+              ),
+            ),
+          // Vạch kẻ đường chạy ngang đáy thẻ
+          const SizedBox(height: 4, child: VachKeDuong(day: 4, dai: 22, cach: 14)),
+        ],
+      ),
     );
   }
+
+  // Tiêu đề nhỏ phía trên mỗi nhóm
+  Widget _tieuDeNhom(String chu) => Padding(
+        padding: const EdgeInsets.fromLTRB(6, 18, 6, 4),
+        child: Text(
+          chu,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.chu2),
+        ),
+      );
 
   Widget _theNha() {
     final nha = _nha;
@@ -391,56 +477,76 @@ class _ProfileScreenState extends State<ProfileScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Row(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.home, color: Colors.blue),
-                SizedBox(width: 8),
-                Text('Địa chỉ nhà', style: _chuDam),
+                const OBieuTuong(Icons.home_rounded, AppColors.xanh, size: 42),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Địa chỉ nhà', style: _chuDam),
+                      const SizedBox(height: 2),
+                      Text(
+                        nha == null
+                            ? 'Đặt địa chỉ để nhận cảnh báo khi có sự cố mức Cao hoặc '
+                                'Nguy hiểm gần nhà bạn.'
+                            : (diaChi.isEmpty ? 'Vị trí đã chọn trên bản đồ' : diaChi),
+                        style: TextStyle(
+                          color: nha == null ? AppColors.chu2 : AppColors.chu,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
-            const SizedBox(height: 8),
-            if (nha == null) ...[
-              const Text(
-                'Chưa đặt địa chỉ nhà. Đặt địa chỉ để nhận cảnh báo khi có sự cố '
-                'mức Cao hoặc Nguy hiểm gần nhà bạn.',
-                style: TextStyle(color: Colors.grey),
-              ),
-              const SizedBox(height: 12),
+            const SizedBox(height: 14),
+            if (nha == null)
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
                   onPressed: _dangLuu ? null : _chonNha,
-                  icon: const Icon(Icons.add_location_alt),
+                  icon: const Icon(Icons.add_location_alt_rounded),
                   label: const Text('Đặt địa chỉ nhà'),
                 ),
-              ),
-            ] else ...[
-              Text(diaChi.isEmpty ? 'Vị trí đã chọn trên bản đồ' : diaChi),
-              Text(
-                '${(nha['latitude'] as num).toStringAsFixed(5)}, '
-                '${(nha['longitude'] as num).toStringAsFixed(5)}',
-                style: const TextStyle(fontSize: 12, color: Colors.grey),
-              ),
-              const SizedBox(height: 12),
-              const Text('Cảnh báo sự cố trong bán kính:'),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                children: _cacBanKinh
-                    .map((bk) => ChoiceChip(
-                          label: Text(_km(bk)),
-                          selected: (nha['alert_radius'] as num?)?.toInt() == bk,
-                          onSelected: _dangLuu ? null : (_) => _doiBanKinh(bk),
-                        ))
-                    .toList(),
+              )
+            else ...[
+              const Text(
+                'Báo khi có sự cố trong bán kính',
+                style: TextStyle(fontSize: 13, color: AppColors.chu2),
               ),
               const SizedBox(height: 8),
+              // [PHIÊN 15] Nút phân đoạn thay cho 3 chip rời
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<int>(
+                  showSelectedIcon: false,
+                  segments: _cacBanKinh
+                      .map((bk) => ButtonSegment<int>(value: bk, label: Text(_km(bk))))
+                      .toList(),
+                  // Bán kính lạ (không thuộc 3 mức) thì không tô nút nào
+                  emptySelectionAllowed: true,
+                  selected: {
+                    if (_cacBanKinh.contains((nha['alert_radius'] as num?)?.toInt() ?? 1000))
+                      (nha['alert_radius'] as num?)?.toInt() ?? 1000,
+                  },
+                  onSelectionChanged: _dangLuu
+                      ? null
+                      : (chon) {
+                          if (chon.isNotEmpty) _doiBanKinh(chon.first);
+                        },
+                ),
+              ),
+              const SizedBox(height: 10),
               // [PHIÊN 12] Bỏ nút Xóa, chỉ giữ Đổi địa chỉ (rộng hết khung)
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
                   onPressed: _dangLuu ? null : _chonNha,
-                  icon: const Icon(Icons.edit_location_alt),
+                  icon: const Icon(Icons.edit_location_alt_rounded),
                   label: const Text('Đổi địa chỉ'),
                 ),
               ),
@@ -457,31 +563,62 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Sự cố quanh nhà (trong ${_km(banKinh)})', style: _chuDam),
-            const SizedBox(height: 4),
+            Text('Sự cố quanh nhà trong ${_km(banKinh)}', style: _chuDam),
+            const SizedBox(height: 8),
             if (ds.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text('✅ Không có sự cố mức Cao hoặc Nguy hiểm nào quanh nhà'),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                margin: const EdgeInsets.only(bottom: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.totNhat,
+                  borderRadius: BorderRadius.circular(AppTheme.boO),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.verified_rounded, color: AppColors.tot, size: 20),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Quanh nhà không có sự cố mức Cao hoặc Nguy hiểm nào',
+                        style: TextStyle(color: Color(0xFF136B42), fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
               )
             else
               ...ds.map((d) {
                 final muc = d['severity'];
-                final mau = kSeverityColors[muc] ?? Colors.grey;
-                return ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: CircleAvatar(
-                    backgroundColor: mau,
-                    child: Icon(kCategoryIcons[d['category_code']] ?? Icons.report,
-                        color: Colors.white),
+                final mau = kSeverityColors[muc] ?? AppColors.chu3;
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    children: [
+                      OBieuTuong(kCategoryIcons[d['category_code']] ?? Icons.report, mau),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              kCategoryNames[d['category_code']] ?? 'Sự cố',
+                              style: const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            Text(
+                              'Cách nhà ${_km(d['distance_m'] as num)}',
+                              style: const TextStyle(fontSize: 13, color: AppColors.chu2),
+                            ),
+                          ],
+                        ),
+                      ),
+                      NhanTrangThai(kSeverityNames[muc] ?? '$muc', mau),
+                    ],
                   ),
-                  title: Text(kCategoryNames[d['category_code']] ?? 'Sự cố'),
-                  subtitle: Text(
-                      'Mức ${kSeverityNames[muc] ?? muc} · cách nhà ${_km(d['distance_m'] as num)}'),
                 );
               }),
           ],
@@ -495,11 +632,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final dangBat = DangerWatcher.dangChay;
     return Card(
       child: SwitchListTile(
-        secondary: Icon(Icons.two_wheeler, color: dangBat ? Colors.green : Colors.grey),
+        contentPadding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+        secondary: OBieuTuong(
+          Icons.two_wheeler_rounded,
+          dangBat ? AppColors.tot : AppColors.chu3,
+          size: 42,
+        ),
         title: const Text('Cảnh báo khi đang di chuyển'),
         subtitle: const Text(
-            'Sự cố mức Nguy hiểm trong bán kính 2 km quanh vị trí của bạn, khi app đang mở'),
-        isThreeLine: true,
+            'Báo sự cố mức Nguy hiểm trong 2 km quanh bạn khi app đang mở'),
         value: dangBat,
         onChanged: _dangDoiCanhBao ? null : _doiCanhBaoDiDuong,
       ),
@@ -511,8 +652,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Tài khoản'),
-        backgroundColor: Colors.blue,
-        foregroundColor: Colors.white,
         actions: const [HelpButton(manHinh: 'tai_khoan')], // [PHIÊN 11]
       ),
       body: _hoSo == null
@@ -521,35 +660,58 @@ class _ProfileScreenState extends State<ProfileScreen> {
               onRefresh: _tai,
               child: _loi
                   ? ListView(
+                      padding: const EdgeInsets.all(32),
                       children: const [
-                        SizedBox(height: 120),
-                        Center(child: Text('Không tải được, kéo xuống để thử lại')),
+                        SizedBox(height: 80),
+                        Center(child: OBieuTuong(Icons.cloud_off_rounded, AppColors.nguy, size: 64)),
+                        SizedBox(height: 16),
+                        Text(
+                          'Không tải được tài khoản',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                        ),
+                        SizedBox(height: 6),
+                        Text(
+                          'Kiểm tra kết nối mạng rồi kéo xuống để thử lại.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: AppColors.chu2),
+                        ),
                       ],
                     )
                   : ListView(
-                      padding: const EdgeInsets.all(12),
+                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 28),
                       children: [
                         _theThongTin(),
-                        _theThongKe(),
+                        _tieuDeNhom('Cảnh báo sự cố'),
                         _theNha(),
                         if (_nha != null) _theSuCoQuanhNha(),
                         _theDiDuong(),
-                        // [PHIÊN 11] Xem lại phần giới thiệu và hướng dẫn từng mục
-                        if (widget.onXemHuongDan != null)
-                          Card(
-                            child: ListTile(
-                              leading: const Icon(Icons.school_outlined, color: Colors.blue),
-                              title: const Text('Xem lại hướng dẫn sử dụng'),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: widget.onXemHuongDan,
-                            ),
+                        _tieuDeNhom('Khác'),
+                        Card(
+                          child: Column(
+                            children: [
+                              // [PHIÊN 11] Xem lại phần giới thiệu và hướng dẫn từng mục
+                              if (widget.onXemHuongDan != null) ...[
+                                ListTile(
+                                  leading: const OBieuTuong(
+                                      Icons.menu_book_rounded, AppColors.xanh, size: 38),
+                                  title: const Text('Xem lại hướng dẫn sử dụng'),
+                                  trailing: const Icon(Icons.chevron_right_rounded),
+                                  onTap: widget.onXemHuongDan,
+                                ),
+                                const Divider(indent: 66),
+                              ],
+                              ListTile(
+                                leading:
+                                    const OBieuTuong(Icons.logout_rounded, AppColors.nguy, size: 38),
+                                title: const Text(
+                                  'Đăng xuất',
+                                  style: TextStyle(color: AppColors.nguy),
+                                ),
+                                onTap: _dangXuat,
+                              ),
+                            ],
                           ),
-                        const SizedBox(height: 16),
-                        OutlinedButton.icon(
-                          onPressed: _dangXuat,
-                          style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
-                          icon: const Icon(Icons.logout),
-                          label: const Text('Đăng xuất'),
                         ),
                       ],
                     ),

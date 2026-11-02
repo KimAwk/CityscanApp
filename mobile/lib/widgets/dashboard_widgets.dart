@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart'; // [PHIÊN 15]
+
 // [PHIÊN 14] KHỐI GIAO DIỆN DÙNG CHUNG CHO DASHBOARD ĐIỀU HÀNH
 // Gồm: bảng màu, hàm định dạng số, khung thẻ có nút "Cách tính", ô KPI, chú thích,
 // thanh xếp hạng, thanh chia phần, dòng điểm nổi bật
@@ -9,15 +11,16 @@ import 'package:flutter/material.dart';
 // màu gắn với ĐỐI TƯỢNG (vd "Báo cáo" luôn xanh dương) chứ không theo thứ hạng.
 // 5 màu series theo thứ tự cố định, đã kiểm tra phân biệt được với người mù màu
 class DashColors {
-  static const Color page = Color(0xFFF3F5F9); // nền trang
+  // [PHIÊN 15] Dùng chung tông màu với bộ giao diện của cả app (theme/app_theme.dart)
+  static const Color page = AppColors.nen; // nền trang
   static const Color card = Colors.white;
-  static const Color ink = Color(0xFF1B1F24); // chữ chính
-  static const Color ink2 = Color(0xFF5B6270); // chữ phụ
-  static const Color ink3 = Color(0xFF8A919E); // chữ mờ, trục
-  static const Color grid = Color(0xFFE6E9EF); // lưới, nền thanh
-  static const Color tooltip = Color(0xFF1B1F24);
+  static const Color ink = AppColors.nhua; // chữ chính
+  static const Color ink2 = AppColors.chu2; // chữ phụ
+  static const Color ink3 = AppColors.chu3; // chữ mờ, trục
+  static const Color grid = Color(0xFFE3E8ED); // lưới, nền thanh
+  static const Color tooltip = AppColors.nhua;
 
-  static const Color s1 = Color(0xFF2A78D6); // xanh dương
+  static const Color s1 = AppColors.xanh; // xanh dương
   static const Color s2 = Color(0xFFEB6834); // cam
   static const Color s3 = Color(0xFF1BAF7A); // xanh ngọc
   static const Color s4 = Color(0xFFEDA100); // vàng
@@ -148,7 +151,7 @@ void showFormulaSheet(BuildContext context, String title, String info) {
                   Expanded(
                     child: Text(
                       'Cách tính · $title',
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                     ),
                   ),
                 ],
@@ -186,10 +189,10 @@ class DashCard extends StatelessWidget {
     return Card(
       color: DashColors.card,
       elevation: 0,
-      margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+      margin: const EdgeInsets.fromLTRB(14, 6, 14, 6),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: DashColors.grid),
+        borderRadius: BorderRadius.circular(AppTheme.boThe),
+        side: const BorderSide(color: AppColors.vien),
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
@@ -209,7 +212,8 @@ class DashCard extends StatelessWidget {
                           title,
                           style: const TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.2,
                             color: DashColors.ink,
                           ),
                         ),
@@ -401,8 +405,8 @@ class KpiTile extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: DashColors.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: DashColors.grid),
+        borderRadius: BorderRadius.circular(AppTheme.boThe),
+        border: Border.all(color: AppColors.vien),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -426,7 +430,7 @@ class KpiTile extends StatelessWidget {
             value,
             style: const TextStyle(
               fontSize: 22,
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w800,
               color: DashColors.ink,
               height: 1.1,
             ),
@@ -680,7 +684,7 @@ class StepBar extends StatelessWidget {
                 backgroundColor: color.withValues(alpha: 0.14),
                 child: Text(
                   '$index',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: color),
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: color),
                 ),
               ),
               const SizedBox(width: 8),
@@ -693,7 +697,7 @@ class StepBar extends StatelessWidget {
                 Fmt.phanTram(rate),
                 style: const TextStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w800,
                   color: DashColors.ink,
                 ),
               ),
@@ -930,7 +934,8 @@ class BigMetric extends StatelessWidget {
             value,
             style: const TextStyle(
               fontSize: 22,
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.4,
               color: DashColors.ink,
             ),
           ),

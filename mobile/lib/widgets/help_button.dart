@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart'; // [PHIÊN 15]
 import '../app_constants.dart';
 import '../guide_content.dart';
 
@@ -10,7 +11,7 @@ class HelpButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IconButton(
-      icon: const Icon(Icons.help_outline),
+      icon: const Icon(Icons.help_outline_rounded),
       tooltip: 'Hướng dẫn',
       onPressed: () {
         final hd = kHuongDanManHinh[manHinh];
@@ -37,38 +38,44 @@ void hienBangHuongDan(BuildContext context, String tieuDe, List<MucHuongDan> cac
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-    ),
+    showDragHandle: true, // [PHIÊN 15] bo góc lấy theo theme chung
     builder: (ctx) => SafeArea(
       child: ConstrainedBox(
         // Cao tối đa 80% màn hình, nhiều mục thì cuộn
         constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.8),
         child: ListView(
           shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
           children: [
-            Row(
-              children: [
-                const Icon(Icons.help_outline, color: Colors.blue),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(tieuDe,
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                ),
-              ],
+            Text(
+              tieuDe,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.3),
             ),
-            const SizedBox(height: 8),
-            ...cacMuc.map((m) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: CircleAvatar(
-                    backgroundColor: Colors.blue.shade50,
-                    child: Icon(m.icon, color: Colors.blue),
+            const SizedBox(height: 10),
+            ...cacMuc.map((m) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      OBieuTuong(m.icon, AppColors.xanh, size: 40),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(m.tieuDe,
+                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 2),
+                            Text(m.moTa,
+                                style: const TextStyle(
+                                    fontSize: 13.5, height: 1.4, color: AppColors.chu2)),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                  title: Text(m.tieuDe, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: Text(m.moTa),
                 )),
-            const SizedBox(height: 8),
+            const SizedBox(height: 14),
             ElevatedButton(
               onPressed: () => Navigator.pop(ctx),
               child: const Text('Đã hiểu'),

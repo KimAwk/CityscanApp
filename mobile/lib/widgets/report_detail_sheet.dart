@@ -8,6 +8,7 @@ import '../app_constants.dart';
 import '../config.dart';
 import '../services/api_service.dart';
 import 'severity_chip.dart';
+import '../theme/app_theme.dart'; // [PHIÊN 15]
 
 // [PHIÊN 14C] CHI TIẾT 1 BÁO CÁO trong Lịch sử báo cáo
 // Bấm vào thẻ báo cáo thì bảng này trượt từ dưới lên (giống bảng sự cố trên bản đồ) nhưng đầy đủ hơn:
@@ -102,18 +103,18 @@ const Map<String, String> _lyDoChoDuyet = {
 
 // Trạng thái hiện tại của báo cáo nhìn từ người gửi: (chữ, màu)
 (String, Color) trangThaiBaoCao(Map<String, dynamic> r) {
-  if (r['status'] == 'rejected') return ('Bị từ chối', Colors.red);
-  if (r['status'] == 'pending_ai') return ('AI đang kiểm tra', Colors.orange);
-  if (r['status'] == 'pending_review') return ('Đang chờ duyệt', Colors.orange);
+  if (r['status'] == 'rejected') return ('Bị từ chối', AppColors.nguy);
+  if (r['status'] == 'pending_ai') return ('AI đang kiểm tra', AppColors.cam);
+  if (r['status'] == 'pending_review') return ('Đang chờ duyệt', AppColors.cam);
   switch (r['incident_status']) {
     case 'resolved':
-      return ('Đã xử lý', Colors.green);
+      return ('Đã xử lý', AppColors.tot);
     case 'expired':
-      return ('Đã hết hạn', Colors.grey);
+      return ('Đã hết hạn', AppColors.chu3);
     default:
       return r['status'] == 'resolved'
-          ? ('Đã xử lý', Colors.green)
-          : ('Đã duyệt · đang chờ xử lý', Colors.blue);
+          ? ('Đã xử lý', AppColors.tot)
+          : ('Đã duyệt, chờ xử lý', AppColors.xanh);
   }
 }
 
@@ -226,12 +227,17 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
         // ----- Tiêu đề: loại + mức độ -----
         Row(
           children: [
-            Icon(kCategoryIcons[loaiChot] ?? Icons.report),
-            const SizedBox(width: 8),
+            // [PHIÊN 15] Ô biểu tượng + tên loại đậm, cùng kiểu với bảng trên bản đồ
+            OBieuTuong(kCategoryIcons[loaiChot] ?? Icons.report, AppColors.nhua, size: 42),
+            const SizedBox(width: 12),
             Expanded(
               child: Text(
                 kCategoryNames[loaiChot] ?? '$loaiChot',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 20,
+                  letterSpacing: -0.3,
+                ),
               ),
             ),
             if (r['status'] != 'rejected')
@@ -249,12 +255,12 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
           children: [
             _nhan(tt.$1, tt.$2),
             if (r['auto_approved'] == true)
-              _nhan('AI tự duyệt', Colors.teal, icon: Icons.smart_toy),
+              _nhan('AI tự duyệt', AppColors.ngoc, icon: Icons.auto_awesome_rounded),
             if ((r['report_count'] ?? 0) > 0)
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.people, size: 18, color: Colors.grey),
+                  const Icon(Icons.people, size: 18, color: AppColors.chu3),
                   const SizedBox(width: 4),
                   Text('${r['report_count']} lượt báo cáo'),
                 ],
@@ -266,7 +272,7 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
         if (r['status'] == 'rejected') ...[
           const SizedBox(height: 12),
           _hop(
-            Colors.red,
+            AppColors.nguy,
             Icons.cancel_outlined,
             'Lý do từ chối: ${r['reject_reason'] ?? 'không ghi lý do'}'
             '${r['auto_approved'] == true ? '\nAI đã tự duyệt báo cáo này trước đó nên bạn không bị tính vi phạm.' : ''}',
@@ -288,13 +294,13 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
               Icon(
                 (kq.soVatThe ?? 0) > 0 ? Icons.center_focus_strong : Icons.image_search,
                 size: 16,
-                color: Colors.black54,
+                color: AppColors.chu2,
               ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   kq.tomTat(r),
-                  style: const TextStyle(fontSize: 13, color: Colors.black87),
+                  style: const TextStyle(fontSize: 13, color: AppColors.chu),
                 ),
               ),
             ],
@@ -303,8 +309,8 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
             const Padding(
               padding: EdgeInsets.only(top: 2, left: 22),
               child: Text(
-                'Bấm vào ảnh để phóng to. Khung xanh: đúng loại bạn chọn · khung cam: loại khác',
-                style: TextStyle(fontSize: 11, color: Colors.grey),
+                'Bấm vào ảnh để phóng to. Khung xanh là đúng loại bạn chọn, khung cam là loại khác.',
+                style: TextStyle(fontSize: 11, color: AppColors.chu3),
               ),
             ),
           if (anh.length > 1) ...[
@@ -319,7 +325,7 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
                   onTap: () =>
                       _moAnh(context, AppConfig.imageUrl(anh[i + 1]), const [], const {}, null),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(12),
                     child: Image.network(
                       AppConfig.imageUrl(anh[i + 1]),
                       width: 64,
@@ -328,7 +334,7 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
                       cacheWidth: 200,
                       errorBuilder: (c, e, st) => Container(
                         width: 64,
-                        color: Colors.grey.shade300,
+                        color: AppColors.vien,
                         child: const Icon(Icons.broken_image),
                       ),
                     ),
@@ -562,7 +568,7 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
                     : r['severity'] != null
                     ? 'AI tự chốt mức theo thuật toán KNN (so với các ca tương tự đã biết mức)'
                     : 'Mức AI gợi ý, chờ quản trị viên chốt',
-                style: const TextStyle(fontSize: 12, color: Colors.black54),
+                style: const TextStyle(fontSize: 12, color: AppColors.chu2),
               ),
               if (canCu.isNotEmpty)
                 Padding(
@@ -576,7 +582,7 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
             if (r['status'] == 'pending_review' && _lyDoChoDuyet[r['auto_decision']] != null) ...[
               const SizedBox(height: 8),
               _hop(
-                Colors.orange,
+                AppColors.cam,
                 Icons.admin_panel_settings,
                 'Báo cáo chờ quản trị viên duyệt vì ${_lyDoChoDuyet[r['auto_decision']]}',
               ),
@@ -647,7 +653,7 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
                 Icons.swap_horiz,
                 'Quản trị viên đổi thành',
                 kCategoryNames[loaiChot] ?? '$loaiChot',
-                mau: Colors.deepOrange,
+                mau: AppColors.cam,
               ),
             if (r['user_answer'] != null)
               _dong(
@@ -677,12 +683,12 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
   // ---------- Bản đồ nhỏ ----------
   Widget _banDoNho(double lat, double lng, dynamic loai) {
     final diem = LatLng(lat, lng);
-    final mau = kSeverityColors[_r['severity'] ?? _ai['severity']] ?? Colors.blue;
+    final mau = kSeverityColors[_r['severity'] ?? _ai['severity']] ?? AppColors.xanh;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ClipRRect(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppTheme.boO),
           child: SizedBox(
             height: 160,
             child: FlutterMap(
@@ -729,7 +735,7 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
           padding: const EdgeInsets.only(top: 4),
           child: Text(
             '${lat.toStringAsFixed(6)}, ${lng.toStringAsFixed(6)}',
-            style: const TextStyle(color: Colors.grey, fontSize: 12),
+            style: const TextStyle(color: AppColors.chu3, fontSize: 12),
           ),
         ),
       ],
@@ -787,7 +793,7 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
           cuaToi == null
               ? 'Đi ngang qua chỗ này? Hãy cập nhật để mọi người biết'
               : 'Bạn đã chọn "${cuaToi == 'still' ? 'Vẫn còn' : 'Đã hết'}". Bấm nút còn lại để đổi',
-          style: const TextStyle(fontSize: 12, color: Colors.grey),
+          style: const TextStyle(fontSize: 12, color: AppColors.chu3),
         ),
       ],
     );
@@ -821,14 +827,17 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
   // ---------- Thành phần nhỏ ----------
   Widget _tieuDe(String chu) => Padding(
     padding: const EdgeInsets.only(top: 18, bottom: 8),
-    child: Text(chu, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+    child: Text(
+      chu,
+      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, letterSpacing: -0.2),
+    ),
   );
 
   Widget _nhan(String chu, Color mau, {IconData? icon}) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
     decoration: BoxDecoration(
       color: mau.withValues(alpha: 0.12),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(20),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
@@ -836,7 +845,7 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
         if (icon != null) ...[Icon(icon, size: 14, color: mau), const SizedBox(width: 4)],
         Text(
           chu,
-          style: TextStyle(fontSize: 13, color: mau, fontWeight: FontWeight.w600),
+          style: TextStyle(fontSize: 13, color: mau, fontWeight: FontWeight.w700),
         ),
       ],
     ),
@@ -847,7 +856,7 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
     padding: const EdgeInsets.all(10),
     decoration: BoxDecoration(
       color: mau.withValues(alpha: 0.08),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppTheme.boO),
       border: Border.all(color: mau.withValues(alpha: 0.35)),
     ),
     child: Row(
@@ -866,11 +875,11 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: Colors.grey),
+        Icon(icon, size: 18, color: AppColors.chu3),
         const SizedBox(width: 8),
         SizedBox(
           width: 118,
-          child: Text(nhan, style: const TextStyle(fontSize: 13, color: Colors.black54)),
+          child: Text(nhan, style: const TextStyle(fontSize: 13, color: AppColors.chu2)),
         ),
         Expanded(
           child: Text(
@@ -878,7 +887,7 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: mau ?? Colors.black87,
+              color: mau ?? AppColors.chu,
             ),
           ),
         ),
@@ -905,11 +914,11 @@ class _HanhTrinh extends StatelessWidget {
   const _HanhTrinh({required this.cacMoc});
 
   static Color _mau(_TT tt) => switch (tt) {
-    _TT.xong => Colors.green,
-    _TT.dangLam => Colors.orange,
-    _TT.loi => Colors.red,
-    _TT.boQua => Colors.blueGrey,
-    _TT.chua => Colors.grey.shade400,
+    _TT.xong => AppColors.tot,
+    _TT.dangLam => AppColors.cam,
+    _TT.loi => AppColors.nguy,
+    _TT.boQua => AppColors.chu2,
+    _TT.chua => AppColors.chu3,
   };
 
   @override
@@ -952,7 +961,7 @@ class _HanhTrinh extends StatelessWidget {
                       Expanded(
                         child: Container(
                           width: 2,
-                          color: m.tt == _TT.xong ? Colors.green.shade300 : Colors.grey.shade300,
+                          color: m.tt == _TT.xong ? AppColors.tot : AppColors.vien,
                         ),
                       ),
                   ],
@@ -972,7 +981,7 @@ class _HanhTrinh extends StatelessWidget {
                               m.tieuDe,
                               style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                color: mo ? Colors.grey : Colors.black87,
+                                color: mo ? AppColors.chu3 : AppColors.chu,
                               ),
                             ),
                           ),
@@ -988,11 +997,14 @@ class _HanhTrinh extends StatelessWidget {
                         ],
                       ),
                       if (m.gio != null)
-                        Text(m.gio!, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                        Text(m.gio!, style: const TextStyle(fontSize: 12, color: AppColors.chu3)),
                       if (m.chiTiet != null && m.chiTiet!.isNotEmpty)
                         Text(
                           m.chiTiet!,
-                          style: TextStyle(fontSize: 12, color: mo ? Colors.grey : Colors.black87),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: mo ? AppColors.chu3 : AppColors.chu,
+                          ),
                         ),
                     ],
                   ),
@@ -1062,8 +1074,8 @@ class _AnhKhungAIState extends State<AnhKhungAI> {
       return Container(
         height: 120,
         decoration: BoxDecoration(
-          color: Colors.grey.shade200,
-          borderRadius: BorderRadius.circular(8),
+          color: AppColors.vien,
+          borderRadius: BorderRadius.circular(AppTheme.boO),
         ),
         child: const Center(child: Text('Không tải được ảnh')),
       );
@@ -1072,8 +1084,8 @@ class _AnhKhungAIState extends State<AnhKhungAI> {
       return Container(
         height: 200,
         decoration: BoxDecoration(
-          color: Colors.grey.shade200,
-          borderRadius: BorderRadius.circular(8),
+          color: AppColors.vien,
+          borderRadius: BorderRadius.circular(AppTheme.boO),
         ),
         child: const Center(child: CircularProgressIndicator()),
       );
@@ -1087,7 +1099,7 @@ class _AnhKhungAIState extends State<AnhKhungAI> {
           child: AspectRatio(
             aspectRatio: _tiLe!,
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppTheme.boO),
               child: _AnhVaKhung(anh: _anh, khung: veKhung, loaiChon: widget.loaiChon),
             ),
           ),

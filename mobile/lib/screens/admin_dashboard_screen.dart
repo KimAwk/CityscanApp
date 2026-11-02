@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../app_constants.dart';
 import '../services/api_service.dart';
+import '../theme/app_theme.dart'; // [PHIÊN 15]
 
 // [PHIÊN 13] TỔNG QUAN DÀNH CHO ADMIN
 // - 4 ô số liệu chính (bấm để sang tab Duyệt, có lọc sẵn)
@@ -66,9 +67,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(tieuDe, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              Text(tieuDe, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
               if (phu != null)
-                Text(phu, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                Text(phu, style: const TextStyle(fontSize: 12, color: AppColors.chu3)),
               const SizedBox(height: 12),
               noiDung,
             ],
@@ -86,12 +87,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             SizedBox(width: 84, child: Text(ten)),
             Expanded(
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(4),
+                borderRadius: BorderRadius.circular(6),
                 child: LinearProgressIndicator(
                   value: lonNhat == 0 ? 0 : so / lonNhat,
-                  minHeight: 10,
+                  minHeight: 12,
                   color: mauThanh,
-                  backgroundColor: Colors.grey.shade200,
+                  backgroundColor: AppColors.vien,
                 ),
               ),
             ),
@@ -108,9 +109,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   // ---------- 1. Bốn ô số liệu chính ----------
   // Icon mang màu trạng thái, con số luôn chữ đen: không để màu tự mang nghĩa một mình
-  Widget _oChiSo(IconData icon, Color mau, String nhan, int so, {VoidCallback? onTap}) =>
+  // [PHIÊN 15] noiBat = true: ô nền nhựa đường, số màu vàng (dùng cho "Chờ duyệt", việc chính của admin)
+  Widget _oChiSo(IconData icon, Color mau, String nhan, int so,
+          {VoidCallback? onTap, bool noiBat = false}) =>
       Expanded(
         child: Card(
+          color: noiBat ? AppColors.nhua : null,
+          shape: noiBat
+              ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.boThe))
+              : null,
+          margin: const EdgeInsets.all(4),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
@@ -121,20 +129,42 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 children: [
                   Row(
                     children: [
-                      CircleAvatar(
-                        radius: 16,
-                        backgroundColor: mau.withAlpha(30),
-                        child: Icon(icon, color: mau, size: 18),
-                      ),
+                      noiBat
+                          ? Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: AppColors.vang,
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                              child: Icon(icon, color: AppColors.nhua, size: 19),
+                            )
+                          : OBieuTuong(icon, mau, size: 34),
                       const Spacer(),
                       if (onTap != null)
-                        const Icon(Icons.chevron_right, color: Colors.grey, size: 18),
+                        Icon(Icons.chevron_right_rounded,
+                            color: noiBat ? const Color(0xFF8E9BA7) : AppColors.chu3, size: 20),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  Text('$so',
-                      style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
-                  Text(nhan, style: const TextStyle(fontSize: 13, color: Colors.black54)),
+                  const SizedBox(height: 12),
+                  Text(
+                    '$so',
+                    style: TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.6,
+                      height: 1.1,
+                      color: noiBat ? AppColors.vang : AppColors.chu,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    nhan,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: noiBat ? const Color(0xFFB7C2CC) : AppColors.chu2,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -148,17 +178,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       children: [
         Row(
           children: [
-            _oChiSo(Icons.pending_actions, Colors.orange, 'Chờ duyệt',
-                _so(sc['pending_review']), onTap: _moDuyet(null, 0)),
-            _oChiSo(Icons.warning_amber_rounded, Colors.red, 'Nguy hiểm đang mở',
+            _oChiSo(Icons.pending_actions_rounded, AppColors.cam, 'Chờ duyệt',
+                _so(sc['pending_review']), onTap: _moDuyet(null, 0), noiBat: true),
+            _oChiSo(Icons.warning_amber_rounded, AppColors.nguy, 'Nguy hiểm đang mở',
                 _so(sc['danger_open']), onTap: _moDuyet('danger', 1)),
           ],
         ),
         Row(
           children: [
-            _oChiSo(Icons.engineering, Colors.blue, 'Đang chờ xử lý',
+            _oChiSo(Icons.engineering, AppColors.xanh, 'Đang chờ xử lý',
                 _so(sc['approved']), onTap: _moDuyet(null, 1)),
-            _oChiSo(Icons.task_alt, Colors.green, 'Đã xử lý', _so(sc['resolved'])),
+            _oChiSo(Icons.task_alt, AppColors.tot, 'Đã xử lý', _so(sc['resolved'])),
           ],
         ),
       ],
@@ -175,7 +205,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       'Sự cố đang mở theo mức độ',
       Column(
         children: cacMuc.map((muc) {
-          final mau = kSeverityColors[muc] ?? Colors.grey;
+          final mau = kSeverityColors[muc] ?? AppColors.chu3;
           return _hangThanh(
             CircleAvatar(radius: 7, backgroundColor: mau),
             kSeverityNames[muc] ?? 'Chưa có mức',
@@ -216,23 +246,24 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   children: [
                     Text(so > 0 ? '$so' : '',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                        style: const TextStyle(fontSize: 11, color: AppColors.chu2)),
                     const SizedBox(height: 4),
+                    // [PHIÊN 15] Cột hôm nay màu vàng nổi bật, các ngày trước màu nhựa đường
                     Container(
                       height: cao,
-                      decoration: const BoxDecoration(
-                        color: Colors.blue,
-                        borderRadius: BorderRadius.vertical(top: Radius.circular(4)),
+                      decoration: BoxDecoration(
+                        color: homNay ? AppColors.vang : AppColors.nhua2,
+                        borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
                       ),
                     ),
-                    Container(height: 1, color: Colors.black12), // đường đáy
+                    Container(height: 1, color: AppColors.vien), // đường đáy
                     const SizedBox(height: 6),
                     Text(
                       ds[i]['label'].toString(),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 11,
-                        color: homNay ? Colors.black87 : Colors.grey,
+                        color: homNay ? AppColors.chu : AppColors.chu3,
                         fontWeight: homNay ? FontWeight.bold : FontWeight.normal,
                       ),
                     ),
@@ -257,11 +288,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       Column(
         children: kCategoryNames.entries
             .map((e) => _hangThanh(
-                  Icon(kCategoryIcons[e.key] ?? Icons.report, size: 18, color: Colors.blueGrey),
+                  Icon(kCategoryIcons[e.key] ?? Icons.report, size: 18, color: AppColors.chu2),
                   e.value,
                   _so(m[e.key]),
                   lonNhat,
-                  Colors.blue,
+                  AppColors.xanh,
                 ))
             .toList(),
       ),
@@ -274,18 +305,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(
           children: [
-            Icon(icon, color: Colors.blue),
+            OBieuTuong(icon, AppColors.xanh, size: 36),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(nhan, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  Text(giaiThich, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                  Text(giaiThich, style: const TextStyle(fontSize: 12, color: AppColors.chu3)),
                 ],
               ),
             ),
-            Text(giaTri, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            Text(giaTri,
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
           ],
         ),
       );
@@ -325,19 +357,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.people_outline, size: 16, color: Colors.grey),
+                const Icon(Icons.people_outline, size: 16, color: AppColors.chu3),
                 const SizedBox(width: 4),
                 Text('${_so(_tk!['users'])} người dùng',
-                    style: const TextStyle(color: Colors.grey)),
+                    style: const TextStyle(color: AppColors.chu3)),
                 const SizedBox(width: 16),
-                const Icon(Icons.description_outlined, size: 16, color: Colors.grey),
+                const Icon(Icons.description_outlined, size: 16, color: AppColors.chu3),
                 const SizedBox(width: 4),
                 Text('${_so(_tk!['reports'])} báo cáo',
-                    style: const TextStyle(color: Colors.grey)),
+                    style: const TextStyle(color: AppColors.chu3)),
               ],
             ),
             const SizedBox(height: 4),
-            Text(_gioCapNhat(), style: const TextStyle(fontSize: 12, color: Colors.grey)),
+            Text(_gioCapNhat(), style: const TextStyle(fontSize: 12, color: AppColors.chu3)),
           ],
         ),
       );
@@ -347,8 +379,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Tổng quan'),
-        backgroundColor: Colors.blue,
-        foregroundColor: Colors.white,
         actions: [
           IconButton(icon: const Icon(Icons.refresh), tooltip: 'Tải lại', onPressed: _tai),
         ],
@@ -358,7 +388,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           : RefreshIndicator(
               onRefresh: _tai,
               child: ListView(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.fromLTRB(10, 4, 10, 24),
                 children: _loi
                     ? const [
                         SizedBox(height: 120),

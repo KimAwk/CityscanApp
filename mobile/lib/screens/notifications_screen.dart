@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+
 import '../services/api_service.dart';
+import '../theme/app_theme.dart'; // [PHIÊN 15]
 
 // Danh sách thông báo của người dùng
 class NotificationsScreen extends StatefulWidget {
@@ -15,18 +17,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   // Icon + màu theo loại thông báo
   static const Map<String, IconData> _icon = {
-    'report_approved': Icons.check_circle,
-    'report_rejected': Icons.cancel,
-    'incident_resolved': Icons.build_circle,
-    'danger_nearby': Icons.warning,
-    'danger_near_home': Icons.home, // [PHIÊN 9]
+    'report_approved': Icons.check_circle_rounded,
+    'report_rejected': Icons.cancel_rounded,
+    'incident_resolved': Icons.construction_rounded,
+    'danger_nearby': Icons.warning_amber_rounded,
+    'danger_near_home': Icons.home_rounded, // [PHIÊN 9]
   };
   static const Map<String, Color> _mau = {
-    'report_approved': Colors.green,
-    'report_rejected': Colors.red,
-    'incident_resolved': Colors.blue,
-    'danger_nearby': Colors.orange,
-    'danger_near_home': Colors.deepOrange, // [PHIÊN 9]
+    'report_approved': AppColors.tot,
+    'report_rejected': AppColors.nguy,
+    'incident_resolved': AppColors.xanh,
+    'danger_nearby': AppColors.cam,
+    'danger_near_home': Color(0xFFD9541E), // [PHIÊN 9]
   };
 
   @override
@@ -57,56 +59,149 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     return '${hai(t.hour)}:${hai(t.minute)} ${hai(t.day)}/${hai(t.month)}/${t.year}';
   }
 
+  // [PHIÊN 15] Gom nhóm "Hôm nay / Hôm qua / Trước đó" cho dễ nhìn
+  String _nhom(dynamic iso) {
+    final t = DateTime.tryParse(iso?.toString() ?? '')?.toLocal();
+    if (t == null) return 'Trước đó';
+    final nay = DateTime.now();
+    final homNay = DateTime(nay.year, nay.month, nay.day);
+    final ngay = DateTime(t.year, t.month, t.day);
+    final cach = homNay.difference(ngay).inDays;
+    if (cach <= 0) return 'Hôm nay';
+    if (cach == 1) return 'Hôm qua';
+    return 'Trước đó';
+  }
+
+  Widget _theThongBao(dynamic n) {
+    final chuaDoc = n['read'] == false;
+    final mau = _mau[n['type']] ?? AppColors.chu2;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: chuaDoc ? AppColors.xanhNhat : Colors.white,
+        borderRadius: BorderRadius.circular(AppTheme.boThe),
+        border: Border.all(color: chuaDoc ? const Color(0xFFC9D8F7) : AppColors.vien),
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          OBieuTuong(_icon[n['type']] ?? Icons.notifications_rounded, mau, size: 40),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        n['title'] ?? '',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: chuaDoc ? FontWeight.w800 : FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (chuaDoc)
+                      Container(
+                        margin: const EdgeInsets.only(left: 8, top: 6),
+                        width: 8,
+                        height: 8,
+                        decoration: const BoxDecoration(
+                          color: AppColors.xanh,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  n['body'] ?? '',
+                  style: const TextStyle(fontSize: 14, height: 1.4, color: AppColors.chu2),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _thoiGian(n['created_at']),
+                  style: const TextStyle(fontSize: 12, color: AppColors.chu3),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Danh sách phẳng: tiêu đề nhóm xen giữa các thẻ
+    final List<Object> dong = [];
+    String? nhomTruoc;
+    for (final n in _ds ?? const []) {
+      final nhom = _nhom(n['created_at']);
+      if (nhom != nhomTruoc) {
+        dong.add(nhom);
+        nhomTruoc = nhom;
+      }
+      dong.add(n);
+    }
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Thông báo'),
-        backgroundColor: Colors.blue,
-        foregroundColor: Colors.white,
-      ),
+      appBar: AppBar(title: const Text('Thông báo')),
       body: _ds == null
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
               onRefresh: _tai,
               child: _ds!.isEmpty
                   ? ListView(
+                      padding: const EdgeInsets.all(32),
                       children: [
-                        const SizedBox(height: 120),
+                        const SizedBox(height: 60),
                         Center(
-                          child: Text(_loi
-                              ? 'Không tải được, kéo xuống để thử lại'
-                              : 'Chưa có thông báo nào'),
+                          child: OBieuTuong(
+                            _loi ? Icons.cloud_off_rounded : Icons.notifications_none_rounded,
+                            _loi ? AppColors.nguy : AppColors.chu2,
+                            size: 64,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          _loi ? 'Không tải được thông báo' : 'Chưa có thông báo nào',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _loi
+                              ? 'Kiểm tra kết nối mạng rồi kéo xuống để thử lại.'
+                              : 'Khi báo cáo được duyệt, sự cố được sửa xong hoặc có nguy hiểm '
+                                    'gần bạn, CityScan sẽ báo ở đây.',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: AppColors.chu2),
                         ),
                       ],
                     )
-                  : ListView.separated(
-                      itemCount: _ds!.length,
-                      separatorBuilder: (_, __) => const Divider(height: 1),
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 20),
+                      itemCount: dong.length,
                       itemBuilder: (_, i) {
-                        final n = _ds![i];
-                        final chuaDoc = n['read'] == false;
-                        return ListTile(
-                          tileColor: chuaDoc ? Colors.blue.shade50 : null,
-                          leading: Icon(
-                            _icon[n['type']] ?? Icons.notifications,
-                            color: _mau[n['type']] ?? Colors.grey,
-                          ),
-                          title: Text(
-                            n['title'] ?? '',
-                            style: TextStyle(
-                                fontWeight: chuaDoc ? FontWeight.bold : FontWeight.normal),
-                          ),
-                          subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(n['body'] ?? ''),
-                              const SizedBox(height: 2),
-                              Text(_thoiGian(n['created_at']),
-                                  style: const TextStyle(fontSize: 11, color: Colors.grey)),
-                            ],
-                          ),
-                        );
+                        final d = dong[i];
+                        if (d is String) {
+                          return Padding(
+                            padding: EdgeInsets.fromLTRB(4, i == 0 ? 4 : 14, 4, 8),
+                            child: Text(
+                              d,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.chu2,
+                              ),
+                            ),
+                          );
+                        }
+                        return _theThongBao(d);
                       },
                     ),
             ),

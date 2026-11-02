@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart'; // [PHIÊN 15]
+
 import '../services/api_service.dart';
 import 'admin_dashboard_screen.dart';
 import 'admin_screen.dart';
@@ -108,34 +110,39 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     };
   }
 
-  BottomNavigationBarItem _nutTab(_Tab t) => switch (t) {
-    _Tab.tongQuan => const BottomNavigationBarItem(
-      icon: Icon(Icons.dashboard_outlined),
-      activeIcon: Icon(Icons.dashboard),
+  // [PHIÊN 15] Thanh dưới kiểu Material 3 (NavigationBar), cùng kiểu với màn người dùng
+  NavigationDestination _nutTab(_Tab t) => switch (t) {
+    _Tab.tongQuan => const NavigationDestination(
+      icon: Icon(Icons.space_dashboard_outlined),
+      selectedIcon: Icon(Icons.space_dashboard_rounded),
       label: 'Tổng quan',
     ),
-    _Tab.dashboard => const BottomNavigationBarItem(
-      icon: Icon(Icons.analytics_outlined),
-      activeIcon: Icon(Icons.analytics),
+    _Tab.dashboard => const NavigationDestination(
+      icon: Icon(Icons.insights_outlined),
+      selectedIcon: Icon(Icons.insights_rounded),
       label: 'Dashboard',
     ),
-    _Tab.duyet => BottomNavigationBarItem(
+    _Tab.duyet => NavigationDestination(
       icon: Badge(
         isLabelVisible: _choDuyet > 0,
         label: Text(_choDuyet > 99 ? '99+' : '$_choDuyet'),
         child: const Icon(Icons.fact_check_outlined),
       ),
-      activeIcon: const Icon(Icons.fact_check),
+      selectedIcon: Badge(
+        isLabelVisible: _choDuyet > 0,
+        label: Text(_choDuyet > 99 ? '99+' : '$_choDuyet'),
+        child: const Icon(Icons.fact_check_rounded),
+      ),
       label: 'Duyệt',
     ),
-    _Tab.banDo => const BottomNavigationBarItem(
+    _Tab.banDo => const NavigationDestination(
       icon: Icon(Icons.map_outlined),
-      activeIcon: Icon(Icons.map),
+      selectedIcon: Icon(Icons.map_rounded),
       label: 'Bản đồ',
     ),
-    _Tab.taiKhoan => const BottomNavigationBarItem(
-      icon: Icon(Icons.person_outline),
-      activeIcon: Icon(Icons.person),
+    _Tab.taiKhoan => const NavigationDestination(
+      icon: Icon(Icons.person_outline_rounded),
+      selectedIcon: Icon(Icons.person_rounded),
       label: 'Tài khoản',
     ),
   };
@@ -152,13 +159,15 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       },
       child: Scaffold(
         body: IndexedStack(index: viTri, children: _cacTab.map(_man).toList()),
-        bottomNavigationBar: BottomNavigationBar(
-          currentIndex: viTri,
-          onTap: (i) => _bamThanhDuoi(_cacTab[i]),
-          type: BottomNavigationBarType.fixed,
-          selectedItemColor: Colors.blue,
-          unselectedItemColor: Colors.grey,
-          items: _cacTab.map(_nutTab).toList(),
+        bottomNavigationBar: DecoratedBox(
+          decoration: const BoxDecoration(
+            border: Border(top: BorderSide(color: AppColors.vien)),
+          ),
+          child: NavigationBar(
+            selectedIndex: viTri,
+            onDestinationSelected: (i) => _bamThanhDuoi(_cacTab[i]),
+            destinations: _cacTab.map(_nutTab).toList(),
+          ),
         ),
       ),
     );

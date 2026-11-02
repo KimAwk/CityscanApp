@@ -111,7 +111,7 @@ class _NotificationBellState extends State<NotificationBell> {
       icon: Badge(
         isLabelVisible: _chuaDoc > 0,
         label: Text(_chuaDoc > 9 ? '9+' : '$_chuaDoc'),
-        child: const Icon(Icons.notifications),
+        child: const Icon(Icons.notifications_none_rounded),
       ),
     );
   }

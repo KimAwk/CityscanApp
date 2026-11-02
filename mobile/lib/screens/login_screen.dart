@@ -1,7 +1,10 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+
 import '../app_navigator.dart';
 import '../services/api_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/auth_layout.dart'; // [PHIÊN 15]
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -87,94 +90,71 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('CityScan - Đăng nhập'),
-        backgroundColor: Colors.blue,
-        foregroundColor: Colors.white,
-      ),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Text(
-                'CityScan',
-                style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.blue),
+    // [PHIÊN 15] Giao diện mới: mảng nhựa đường + tấm trắng chứa biểu mẫu
+    return KhungXacThuc(
+      tieuDe: 'Đăng nhập',
+      moTa: 'Chào bạn quay lại với CityScan',
+      child: AutofillGroup(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _usernameController,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.username],
+              decoration: const InputDecoration(
+                labelText: 'Tên đăng nhập',
+                prefixIcon: Icon(Icons.person_outline_rounded),
               ),
-              const SizedBox(height: 32),
-              TextField(
-                controller: _usernameController,
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
-                  labelText: 'Tên đăng nhập',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _passwordController,
-                obscureText: _anMatKhau,
-                onSubmitted: (_) => _loading ? null : _handleLogin(),
-                decoration: InputDecoration(
-                  labelText: 'Mật khẩu',
-                  border: const OutlineInputBorder(),
-                  suffixIcon: IconButton(
-                    icon: Icon(_anMatKhau ? Icons.visibility : Icons.visibility_off),
-                    onPressed: () => setState(() => _anMatKhau = !_anMatKhau),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _passwordController,
+              obscureText: _anMatKhau,
+              autofillHints: const [AutofillHints.password],
+              onSubmitted: (_) => _loading ? null : _handleLogin(),
+              decoration: InputDecoration(
+                labelText: 'Mật khẩu',
+                prefixIcon: const Icon(Icons.lock_outline_rounded),
+                suffixIcon: IconButton(
+                  tooltip: _anMatKhau ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
+                  icon: Icon(
+                    _anMatKhau ? Icons.visibility_outlined : Icons.visibility_off_outlined,
                   ),
+                  onPressed: () => setState(() => _anMatKhau = !_anMatKhau),
                 ),
               ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: _loading ? null : _handleLogin,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.blue,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
+            ),
+            HopThongBao(_message, thanhCong: _thanhCong),
+            const SizedBox(height: 22),
+            ElevatedButton(
+              onPressed: _loading ? null : _handleLogin,
+              style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+              child: _loading
+                  ? const SizedBox(
+                      height: 22,
+                      width: 22,
+                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+                    )
+                  : const Text('Đăng nhập'),
+            ),
+            const SizedBox(height: 18),
+            // Chỉ chữ "Đăng ký" bấm được
+            Text.rich(
+              textAlign: TextAlign.center,
+              TextSpan(
+                text: 'Chưa có tài khoản? ',
+                style: const TextStyle(color: AppColors.chu2, fontSize: 15),
+                children: [
+                  TextSpan(
+                    text: 'Đăng ký',
+                    style: const TextStyle(color: AppColors.xanh, fontWeight: FontWeight.w700),
+                    recognizer: _moDangKy,
                   ),
-                  child: _loading
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                        )
-                      : const Text('Đăng nhập'),
-                ),
+                ],
               ),
-              const SizedBox(height: 8),
-              const SizedBox(height: 8),
-              // Chỉ chữ "Đăng ký" bấm được
-              Text.rich(
-                TextSpan(
-                  text: 'Chưa có tài khoản? ',
-                  style: const TextStyle(color: Colors.black87, fontSize: 15),
-                  children: [
-                    TextSpan(
-                      text: 'Đăng ký',
-                      style: const TextStyle(
-                        color: Colors.blue,
-                        fontWeight: FontWeight.bold,
-                      ),
-                      recognizer: _moDangKy,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                _message,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: _thanhCong ? Colors.green : Colors.red,
-                  fontSize: 16,
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
