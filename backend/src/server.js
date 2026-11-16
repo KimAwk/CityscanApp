@@ -28,12 +28,26 @@ app.use('/uploads', express.static('uploads'));
 connectDB().then(async () => {
   try {
     const kq = await require('./services/categoryCleanup').donDuLieuLoaiCu({ xacNhan: true });
-    if (kq.da_xoa) {
+    // [PHIÊN 20] Đổi mã cũ (landslide -> land_subsidence, crack -> road_crack): giữ nguyên dữ liệu
+    if (kq.da_xoa && kq.doi_ma) {
+      console.log(`🔁 Đã đổi ${kq.doi_ma} bản ghi sang mã loại mới (sụt lún: land_subsidence, nứt đường: road_crack)`);
+    }
+    if (kq.da_xoa && (kq.su_co_da_xoa || kq.bao_cao || kq.thong_bao)) {
       console.log(`🧹 Đã xóa dữ liệu loại sự cố đã bỏ: ${kq.su_co_da_xoa} sự cố, ${kq.bao_cao} báo cáo, ` +
         `${kq.thong_bao} thông báo, ${kq.anh} ảnh`);
     }
   } catch (loi) {
     console.error('Lỗi dọn dữ liệu loại sự cố đã bỏ:', loi.message);
+  }
+  // [PHIÊN 21] Đổi dữ liệu cũ sang luồng 4 vai trò (user -> citizen, admin -> moderator, ...)
+  try {
+    const kq = await require('./services/roleMigration').chuyenDuLieuPhien21();
+    if (kq.role || kq.chuyen_khoa || kq.vi_pham_cu || kq.moc_duyet) {
+      console.log(`👥 Đổi sang 4 vai trò: ${kq.role} tài khoản đổi tên vai trò, ${kq.chuyen_khoa} tài khoản ` +
+        `chuyển sang khóa quyền gửi báo cáo, ${kq.vi_pham_cu} vi phạm cũ, ${kq.moc_duyet} sự cố có mốc hạn xử lý`);
+    }
+  } catch (loi) {
+    console.error('Lỗi đổi dữ liệu 4 vai trò:', loi.message);
   }
 });
 
@@ -53,7 +67,9 @@ app.use('/api/profile', require('./routes/profileRoutes')); // [PHIÊN 9] hồ s
 app.use('/api/dashboard', require('./routes/dashboardRoutes')); // [PHIÊN 14] Dashboard Ban quản lý
 app.use('/api/report-sessions', require('./routes/reportSessionRoutes')); // [PHIÊN 14B] tiến độ gửi phản ánh
 app.use('/api/assistant', require('./routes/assistantRoutes')); // [PHIÊN 14E] trợ lý điều hành AI (Gemini)
+app.use('/api/tasks', require('./routes/taskRoutes')); // [PHIÊN 21] việc của Nhân viên hiện trường
 require('./services/pushService').khoiDong(); // [PHIÊN 7B] kiểm tra Firebase khi khởi động
+require('./services/overdueService').khoiDong(); // [PHIÊN 21] nhắc Ban quản lý sự cố quá hạn xử lý
 // [PHIÊN 14D] Đã bỏ loại Ngập nước nên không còn hẹn giờ cho sự cố ngập tự hết hạn (expiryService)
 
 // Bắt lỗi chung (vd: ảnh quá 5MB, không phải file ảnh) để trả JSON thay vì trang lỗi HTML

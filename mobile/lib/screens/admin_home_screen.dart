@@ -5,42 +5,42 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart'; // [PHIÊN 15]
 
 import '../services/api_service.dart';
+import '../widgets/notification_bell.dart' show dangKyThongBaoDay; // [PHIÊN 21]
 import 'admin_dashboard_screen.dart';
 import 'admin_screen.dart';
+import 'coordination_screen.dart'; // [PHIÊN 21]
 import 'manager_dashboard_screen.dart'; // [PHIÊN 14]
 import 'map_screen.dart';
 import 'profile_screen.dart';
 import '../services/danger_watcher.dart'; // [PHIÊN 19]
 
 // [PHIÊN 13] MÀN KHUNG CỦA QUẢN TRỊ: các tab ở dưới, đồng bộ kiểu với màn người dùng
-//   Quản trị viên : Tổng quan · Duyệt · Bản đồ · Tài khoản
-// [PHIÊN 14] Ban quản lý: Tổng quan · Dashboard · Duyệt · Bản đồ · Tài khoản
+// [PHIÊN 21] Theo vai trò:
+//   Kiểm duyệt viên : Tổng quan · Duyệt (chờ duyệt + chờ nghiệm thu) · Bản đồ · Tài khoản
+//   Ban quản lý     : Dashboard · Điều phối · Duyệt · Bản đồ · Tài khoản
+//                     (Dashboard mở đầu tiên: đây là màn hội đồng / lãnh đạo xem)
 class AdminHomeScreen extends StatefulWidget {
-  final bool laBanQuanLy; // [PHIÊN 14] true = có thêm tab Dashboard điều hành
+  final bool laBanQuanLy; // true = Ban quản lý
   const AdminHomeScreen({super.key, this.laBanQuanLy = false});
 
   @override
   State<AdminHomeScreen> createState() => _AdminHomeScreenState();
 }
 
-// [PHIÊN 14] Các tab có thể có. Thứ tự hiển thị lấy theo danh sách _cacTab bên dưới
-enum _Tab { tongQuan, dashboard, duyet, banDo, taiKhoan }
+// Các tab có thể có. Thứ tự hiển thị lấy theo danh sách _cacTab bên dưới
+enum _Tab { tongQuan, dashboard, dieuPhoi, duyet, banDo, taiKhoan }
 
 class _AdminHomeScreenState extends State<AdminHomeScreen> {
-  // [PHIÊN 14] Danh sách tab theo quyền: chỉ Ban quản lý có tab Dashboard
-  late final List<_Tab> _cacTab = [
-    _Tab.tongQuan,
-    if (widget.laBanQuanLy) _Tab.dashboard,
-    _Tab.duyet,
-    _Tab.banDo,
-    _Tab.taiKhoan,
-  ];
+  late final List<_Tab> _cacTab = widget.laBanQuanLy
+      ? const [_Tab.dashboard, _Tab.dieuPhoi, _Tab.duyet, _Tab.banDo, _Tab.taiKhoan]
+      : const [_Tab.tongQuan, _Tab.duyet, _Tab.banDo, _Tab.taiKhoan];
 
-  _Tab _tab = _Tab.tongQuan;
-  final Set<_Tab> _daMo = {_Tab.tongQuan}; // tab chưa mở thì chưa tạo
+  late _Tab _tab = _cacTab.first;
+  late final Set<_Tab> _daMo = {_cacTab.first}; // tab chưa mở thì chưa tạo
   // Tăng số -> tab tạo lại -> tải dữ liệu mới
   final Map<_Tab, int> _lanMo = {for (final t in _Tab.values) t: 0};
-  int _choDuyet = 0; // số sự cố chờ duyệt, hiện đỏ trên tab Duyệt
+  int _choDuyet = 0; // chờ duyệt + chờ nghiệm thu: số đỏ trên tab Duyệt
+  int _quaHan = 0; // [PHIÊN 21] số đỏ trên tab Điều phối
   Timer? _hoiDinhKy;
 
   // [PHIÊN 13B] Lọc sẵn khi mở tab Duyệt từ ô số liệu ở Tổng quan
@@ -52,6 +52,8 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     super.initState();
     _demChoDuyet();
     _hoiDinhKy = Timer.periodic(const Duration(seconds: 60), (_) => _demChoDuyet());
+    // [PHIÊN 21] Nhân sự nhận thông báo đẩy: có việc chờ nghiệm thu, sự cố quá hạn...
+    WidgetsBinding.instance.addPostFrameCallback((_) => dangKyThongBaoDay());
     // [PHIÊN 19] Bấm 1 sự cố trong danh sách "quanh bạn" (từ thanh cảnh báo): mở tab Bản đồ
     DangerWatcher.khiMoTrenBanDo = (_) {
       if (mounted) _chonTab(_Tab.banDo);
@@ -68,7 +70,12 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   Future<void> _demChoDuyet() async {
     final tk = await ApiService.getAdminStats();
     if (!mounted || tk == null) return;
-    setState(() => _choDuyet = (tk['incidents']?['pending_review'] as num?)?.toInt() ?? 0);
+    final sc = tk['incidents'] ?? {};
+    int so(dynamic x) => (x as num?)?.toInt() ?? 0;
+    setState(() {
+      _choDuyet = so(sc['pending_review']) + so(sc['pending_verification']);
+      _quaHan = so(sc['overdue']);
+    });
   }
 
   void _chonTab(_Tab t) {
@@ -106,15 +113,23 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         onMoDuyet: _moDuyet,
       ),
       _Tab.dashboard => const ManagerDashboardScreen(), // [PHIÊN 14]
+      _Tab.dieuPhoi => CoordinationScreen(
+        key: ValueKey('dieuphoi_${_lanMo[t]}'),
+        onThayDoi: _demChoDuyet,
+      ),
       _Tab.duyet => AdminScreen(
         key: ValueKey('duyet_${_lanMo[t]}'),
         locMucBanDau: _locMuc,
         tabBanDau: _tabDuyetBanDau,
+        laBanQuanLy: widget.laBanQuanLy,
       ),
       _Tab.banDo => const MapScreen(),
       _Tab.taiKhoan => ProfileScreen(key: ValueKey('taikhoan_${_lanMo[t]}')),
     };
   }
+
+  Widget _so(int so, Widget icon) =>
+      Badge(isLabelVisible: so > 0, label: Text(so > 99 ? '99+' : '$so'), child: icon);
 
   // [PHIÊN 15] Thanh dưới kiểu Material 3 (NavigationBar), cùng kiểu với màn người dùng
   NavigationDestination _nutTab(_Tab t) => switch (t) {
@@ -128,17 +143,14 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       selectedIcon: Icon(Icons.insights_rounded),
       label: 'Dashboard',
     ),
+    _Tab.dieuPhoi => NavigationDestination(
+      icon: _so(_quaHan, const Icon(Icons.hub_outlined)),
+      selectedIcon: _so(_quaHan, const Icon(Icons.hub_rounded)),
+      label: 'Điều phối',
+    ),
     _Tab.duyet => NavigationDestination(
-      icon: Badge(
-        isLabelVisible: _choDuyet > 0,
-        label: Text(_choDuyet > 99 ? '99+' : '$_choDuyet'),
-        child: const Icon(Icons.fact_check_outlined),
-      ),
-      selectedIcon: Badge(
-        isLabelVisible: _choDuyet > 0,
-        label: Text(_choDuyet > 99 ? '99+' : '$_choDuyet'),
-        child: const Icon(Icons.fact_check_rounded),
-      ),
+      icon: _so(_choDuyet, const Icon(Icons.fact_check_outlined)),
+      selectedIcon: _so(_choDuyet, const Icon(Icons.fact_check_rounded)),
       label: 'Duyệt',
     ),
     _Tab.banDo => const NavigationDestination(
@@ -157,11 +169,11 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   Widget build(BuildContext context) {
     final viTri = _cacTab.indexOf(_tab);
 
-    // Nút Back: đang ở tab khác thì về Tổng quan, đang ở Tổng quan thì thoát app
+    // Nút Back: đang ở tab khác thì về tab đầu, đang ở tab đầu thì thoát app
     return PopScope(
-      canPop: _tab == _Tab.tongQuan,
+      canPop: _tab == _cacTab.first,
       onPopInvokedWithResult: (daThoat, _) {
-        if (!daThoat) _chonTab(_Tab.tongQuan);
+        if (!daThoat) _chonTab(_cacTab.first);
       },
       child: Scaffold(
         body: IndexedStack(index: viTri, children: _cacTab.map(_man).toList()),

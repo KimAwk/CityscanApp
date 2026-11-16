@@ -377,10 +377,25 @@ class _MapScreenState extends State<MapScreen> {
                         spacing: 8,
                         runSpacing: 6,
                         children: [
+                          // [PHIÊN 21] Có nhân viên đang sửa / đang nghiệm thu thì nói rõ
                           NhanTrangThai(
-                            daXuLy ? 'Đã xử lý' : 'Đang chờ xử lý',
-                            daXuLy ? AppColors.tot : AppColors.cam,
-                            icon: daXuLy ? Icons.task_alt_rounded : Icons.construction_rounded,
+                            daXuLy
+                                ? 'Đã xử lý'
+                                : s['status'] == 'in_progress'
+                                ? 'Nhân viên đang xử lý'
+                                : s['status'] == 'pending_verification'
+                                ? 'Đã sửa, đang nghiệm thu'
+                                : 'Đang chờ xử lý',
+                            daXuLy
+                                ? AppColors.tot
+                                : s['status'] == 'pending_verification'
+                                ? AppColors.ngoc
+                                : AppColors.cam,
+                            icon: daXuLy
+                                ? Icons.task_alt_rounded
+                                : s['status'] == 'in_progress'
+                                ? Icons.engineering_rounded
+                                : Icons.construction_rounded,
                           ),
                           NhanTrangThai(
                             '${s['report_count'] ?? 0} người báo',

@@ -1,11 +1,14 @@
 // [PHIÊN 14] ĐẶT QUYỀN MẶC ĐỊNH CHO NHÓM
-//   KimAnh    -> Ban quản lý (manager): giao diện quản trị + Dashboard điều hành
-//   QuangDieu -> Quản trị viên (admin): giao diện quản trị như cũ
+// [PHIÊN 21] 4 vai trò:
+//   KimAnh    -> Ban quản lý (manager): Dashboard điều hành, điều phối, tài khoản
+//   QuangDieu -> Kiểm duyệt viên (moderator): duyệt báo cáo, nghiệm thu
+//   nhanvien1, nhanvien2 -> Nhân viên hiện trường (field_officer): nhận việc, sửa, gửi ảnh nghiệm thu
 //
 // Cách chạy (trong thư mục backend):
 //   npm run seed:admin
 //   npm run seed:admin -- <matkhau>
-//     -> Chỉ cần mật khẩu khi CHƯA có tài khoản KimAnh: script tạo mới với mật khẩu này
+//     -> Chỉ cần mật khẩu khi CHƯA có tài khoản KimAnh / nhanvien1 / nhanvien2:
+//        script tạo mới các tài khoản còn thiếu với mật khẩu này
 //
 // Tài khoản QuangDieu phải tự đăng ký trên app trước, script không tạo hộ.
 // Tìm tên đăng nhập không phân biệt hoa thường. Chạy lại nhiều lần không sao.
@@ -17,7 +20,9 @@ const { ROLE_NAMES } = require('./config/roles');
 
 const DANH_SACH = [
   { username: 'KimAnh', full_name: 'Võ Kim Anh', role: 'manager', taoNeuChuaCo: true },
-  { username: 'QuangDieu', full_name: 'Trần Quang Diệu', role: 'admin', taoNeuChuaCo: false }
+  { username: 'QuangDieu', full_name: 'Trần Quang Diệu', role: 'moderator', taoNeuChuaCo: false },
+  { username: 'nhanvien1', full_name: 'Nguyễn Văn Hùng', role: 'field_officer', taoNeuChuaCo: true },
+  { username: 'nhanvien2', full_name: 'Lê Thị Mai', role: 'field_officer', taoNeuChuaCo: true }
 ];
 
 // Tên đăng nhập chỉ có chữ, số, _ và . -> thoát dấu . để regex hiểu là dấu chấm thật
@@ -34,7 +39,8 @@ const datQuyen = async ({ username, full_name, role, taoNeuChuaCo }) => {
     }
     const cu = ROLE_NAMES[user.role] || user.role;
     user.role = role;
-    user.is_locked = false; // nhân sự quản trị không được ở trạng thái khóa
+    user.is_locked = false; // nhân sự không được ở trạng thái khóa
+    user.report_locked = false;
     await user.save();
     console.log(`✅ "${user.username}": ${cu} -> ${ROLE_NAMES[role]}`);
     return;

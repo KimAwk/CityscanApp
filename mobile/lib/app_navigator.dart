@@ -3,6 +3,8 @@ import 'services/auth_storage.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';       // [PHIÊN 10] user vào màn khung có thanh tab
 import 'screens/admin_home_screen.dart'; // [PHIÊN 13] admin vào màn khung có thanh tab
+import 'screens/field_home_screen.dart'; // [PHIÊN 21] nhân viên hiện trường
+import 'app_constants.dart';
 
 // Điều hướng chung cho cả app: vào màn chính theo quyền, đăng xuất
 class AppNavigator {
@@ -12,11 +14,17 @@ class AppNavigator {
   // Mở màn chính theo quyền và xóa các màn trước đó
   // (bấm Back sẽ không quay lại màn đăng nhập/đăng ký)
   // [PHIÊN 14] Quản trị viên và Ban quản lý cùng vào màn quản trị; Ban quản lý có thêm tab Dashboard
+  // [PHIÊN 21] 4 vai trò, mỗi vai trò 1 màn khung riêng:
+  //   Người dân -> HomeScreen (giữ nguyên) · Nhân viên hiện trường -> FieldHomeScreen
+  //   Kiểm duyệt viên -> AdminHomeScreen · Ban quản lý -> AdminHomeScreen(laBanQuanLy)
   static void openHome(Map<String, dynamic> user) {
-    final role = user['role'];
-    final Widget home = (role == 'admin' || role == 'manager')
-        ? AdminHomeScreen(laBanQuanLy: role == 'manager')
-        : const HomeScreen();
+    final role = chuanHoaRole(user['role']?.toString());
+    final Widget home = switch (role) {
+      'field_officer' => const FieldHomeScreen(),
+      'moderator' => const AdminHomeScreen(),
+      'manager' => const AdminHomeScreen(laBanQuanLy: true),
+      _ => const HomeScreen(),
+    };
     navigatorKey.currentState?.pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => home),
       (route) => false,

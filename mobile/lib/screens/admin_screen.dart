@@ -8,16 +8,21 @@ import 'incident_detail_screen.dart';
 import '../theme/app_theme.dart'; // [PHIÊN 15]
 import '../widgets/thong_bao_app.dart'; // [PHIÊN 16]
 import '../theme/app_motion.dart'; // [PHIÊN 16]
+import '../widgets/notification_bell.dart'; // [PHIÊN 21]
+import '../widgets/xu_ly_widgets.dart'; // [PHIÊN 21]
 
 // Tab "Duyệt" của admin: duyệt theo SỰ CỐ
 // Tab 1: sự cố chờ duyệt (backend đã sắp theo ưu tiên)
 // Tab 2: sự cố đã duyệt, đang chờ xử lý
 // [PHIÊN 13B] Tìm theo địa chỉ (gõ không dấu được), lọc loại + mức, sắp xếp,
 //             hiện "đã chờ bao lâu" đổi màu theo độ gấp
+// [PHIÊN 21] 3 tab theo luồng: Chờ duyệt · Chờ nghiệm thu (so ảnh trước / sau) · Đang xử lý
+//            (chờ nhận + nhân viên đang làm, kèm hạn xử lý). Nút Quản lý tài khoản chỉ cho Ban quản lý
 class AdminScreen extends StatefulWidget {
   final String? locMucBanDau; // VD: 'danger' khi bấm ô "Nguy hiểm đang mở" ở Tổng quan
-  final int tabBanDau;        // 0 = Chờ duyệt, 1 = Đang chờ xử lý
-  const AdminScreen({super.key, this.locMucBanDau, this.tabBanDau = 0});
+  final int tabBanDau;        // 0 = Chờ duyệt, 1 = Chờ nghiệm thu, 2 = Đang xử lý
+  final bool laBanQuanLy;
+  const AdminScreen({super.key, this.locMucBanDau, this.tabBanDau = 0, this.laBanQuanLy = false});
 
   @override
   State<AdminScreen> createState() => _AdminScreenState();
@@ -33,6 +38,7 @@ class _AdminScreenState extends State<AdminScreen> {
 
   List<dynamic>? _choDuyet; // null = đang tải
   List<dynamic>? _dangXuLy;
+  List<dynamic>? _choNghiemThu; // [PHIÊN 21]
 
   final _timController = TextEditingController();
   String _tuKhoa = '';
@@ -58,19 +64,22 @@ class _AdminScreenState extends State<AdminScreen> {
     setState(() {
       _choDuyet = null;
       _dangXuLy = null;
+      _choNghiemThu = null;
     });
     final ketQua = await Future.wait([
       ApiService.getAdminIncidents('pending'),
       ApiService.getAdminIncidents('approved'),
+      ApiService.getAdminIncidents('verify'),
     ]);
     if (!mounted) return;
 
-    if (ketQua[0] == null || ketQua[1] == null) {
+    if (ketQua.any((k) => k == null)) {
       hienThongBaoNhanh(context, 'Không tải được danh sách, thử lại sau', loai: LoaiThongBao.loi);
     }
     setState(() {
       _choDuyet = ketQua[0] ?? [];
       _dangXuLy = ketQua[1] ?? [];
+      _choNghiemThu = ketQua[2] ?? [];
     });
   }
 
@@ -117,8 +126,11 @@ class _AdminScreenState extends State<AdminScreen> {
   }
 
   // Mốc tính "đã chờ": tab Chờ duyệt tính từ lúc có sự cố, tab Đang xử lý tính từ lúc được duyệt
+  // [PHIÊN 21] tab Chờ nghiệm thu tính từ lúc nhân viên gửi ảnh
   DateTime? _moc(dynamic s, bool laTabXuLy) {
-    final iso = (laTabXuLy ? s['reviewed_at'] : null) ?? s['created_at'];
+    final iso = s['status'] == 'pending_verification'
+        ? (s['completion']?['submitted_at'] ?? s['created_at'])
+        : (laTabXuLy ? (s['approved_at'] ?? s['reviewed_at']) : null) ?? s['created_at'];
     return DateTime.tryParse(iso?.toString() ?? '')?.toLocal();
   }
 
@@ -290,22 +302,25 @@ class _AdminScreenState extends State<AdminScreen> {
   Widget build(BuildContext context) {
     final choDuyet = _loc(_choDuyet, false);
     final dangXuLy = _loc(_dangXuLy, true);
+    final choNghiemThu = _loc(_choNghiemThu, true);
 
     return DefaultTabController(
-      length: 2,
-      initialIndex: widget.tabBanDau,
+      length: 3,
+      initialIndex: widget.tabBanDau.clamp(0, 2),
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Duyệt sự cố'),
+          title: const Text('Duyệt và nghiệm thu'),
           actions: [
-            IconButton(
-              icon: const Icon(Icons.manage_accounts),
-              tooltip: 'Quản lý tài khoản',
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const AdminUsersScreen()),
+            const NotificationBell(), // [PHIÊN 21]
+            if (widget.laBanQuanLy)
+              IconButton(
+                icon: const Icon(Icons.manage_accounts),
+                tooltip: 'Quản lý tài khoản',
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const AdminUsersScreen()),
+                ),
               ),
-            ),
             IconButton(
               icon: const Icon(Icons.refresh),
               tooltip: 'Tải lại',
@@ -313,9 +328,12 @@ class _AdminScreenState extends State<AdminScreen> {
             ),
           ],
           bottom: TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             tabs: [
               Tab(text: 'Chờ duyệt${_dem(_choDuyet, choDuyet)}'),
-              Tab(text: 'Đang chờ xử lý${_dem(_dangXuLy, dangXuLy)}'),
+              Tab(text: 'Chờ nghiệm thu${_dem(_choNghiemThu, choNghiemThu)}'),
+              Tab(text: 'Đang xử lý${_dem(_dangXuLy, dangXuLy)}'),
             ],
           ),
         ),
@@ -326,6 +344,7 @@ class _AdminScreenState extends State<AdminScreen> {
               child: TabBarView(
                 children: [
                   _danhSach(_choDuyet, choDuyet, false, 'Không có sự cố chờ duyệt'),
+                  _danhSach(_choNghiemThu, choNghiemThu, true, 'Không có việc chờ nghiệm thu'),
                   _danhSach(_dangXuLy, dangXuLy, true, 'Không có sự cố đang chờ xử lý'),
                 ],
               ),
@@ -372,8 +391,12 @@ class _AdminScreenState extends State<AdminScreen> {
               // [PHIÊN 16] Thẻ hiện lần lượt, bấm có nhún
               itemBuilder: (_, i) => XuatHien.thuTu(
                 i,
-                key: ValueKey('${laTabXuLy}_${ds[i]['id']}'),
-                child: NhanNhun(child: _theSuCo(ds[i], laTabXuLy)),
+                key: ValueKey('${laTabXuLy}_${ds[i]['status']}_${ds[i]['id']}'),
+                child: NhanNhun(
+                  child: ds[i]['status'] == 'pending_verification'
+                      ? _theNghiemThu(ds[i])
+                      : _theSuCo(ds[i], laTabXuLy),
+                ),
               ),
             ),
     );
@@ -394,7 +417,7 @@ class _AdminScreenState extends State<AdminScreen> {
   Widget _theSuCo(dynamic s, bool laTabXuLy) {
     final imageUrl = s['image_url'] != null ? AppConfig.imageUrl(s['image_url']) : null;
     final int soMoi = s['pending_count'] ?? 0;
-    final coBaoMoi = s['status'] == 'approved' && soMoi > 0;
+    final coBaoMoi = s['status'] != 'pending_review' && soMoi > 0; // [PHIÊN 21] cả sự cố đang xử lý
     final String diaChi = s['address_text'] ?? '';
     final mauMuc = kSeverityColors[s['severity'] ?? s['ai_severity']] ?? AppColors.chu3;
     final cho = _daCho(_moc(s, laTabXuLy));
@@ -482,15 +505,36 @@ class _AdminScreenState extends State<AdminScreen> {
                               AppColors.chu2),
                           if (cho.key.isNotEmpty)
                             _nhan(Icons.schedule,
-                                laTabXuLy ? 'Chờ xử lý ${cho.key}' : 'Chờ ${cho.key}',
-                                cho.value),
+                                laTabXuLy ? 'Đã duyệt ${cho.key}' : 'Chờ ${cho.key}',
+                                laTabXuLy ? AppColors.chu2 : cho.value),
                           if (coBaoMoi)
                             _nhan(Icons.fiber_new, '$soMoi báo cáo mới', AppColors.xanh),
-                          // [PHIÊN 14B] Sự cố AI tự duyệt (quản trị viên vẫn mở ra kiểm tra lại được)
+                          // [PHIÊN 14B] Sự cố AI tự duyệt (kiểm duyệt viên vẫn mở ra kiểm tra lại được)
                           if (s['auto_approved'] == true)
                             _nhan(Icons.auto_awesome_rounded, 'AI tự duyệt', AppColors.ngoc),
                         ],
                       ),
+                      // [PHIÊN 21] Tab Đang xử lý: ai đang giữ việc + hạn xử lý
+                      if (laTabXuLy) ...[
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            s['assignee'] == null
+                                ? const NhanTrangThai('Chờ nhân viên nhận', AppColors.xanh,
+                                    icon: Icons.assignment_outlined)
+                                : NhanTrangThai('${s['assignee']['name']} đang xử lý',
+                                    const Color(0xFFB86E00),
+                                    icon: Icons.engineering_rounded),
+                            HanXuLyChip(deadlineAt: s['deadline_at'], overdue: s['overdue'] == true),
+                            if (((s['return_count'] as num?) ?? 0) > 0)
+                              NhanTrangThai('Làm lại ${s['return_count']} lần', AppColors.nguy,
+                                  icon: Icons.replay_rounded),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -501,4 +545,122 @@ class _AdminScreenState extends State<AdminScreen> {
       ),
     );
   }
+
+  // [PHIÊN 21] Thẻ chờ nghiệm thu: ảnh trước / sau cạnh nhau, AI kiểm lại, khoảng cách GPS
+  Widget _theNghiemThu(dynamic s) {
+    final c = Map<String, dynamic>.from(s['completion'] ?? {});
+    final cho = _daCho(_moc(s, true));
+    final aiConThay = c['ai_status'] == 'still_detected';
+    final String diaChi = s['address_text'] ?? '';
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTheme.boThe),
+        side: BorderSide(
+          color: aiConThay ? AppColors.cam.withValues(alpha: 0.6) : AppColors.vien,
+          width: aiConThay ? 1.5 : 1,
+        ),
+      ),
+      child: InkWell(
+        onTap: () => _moChiTiet(s['id']),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(kCategoryIcons[s['category_code']] ?? Icons.report, size: 18),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      kCategoryNames[s['category_code']] ?? s['category_code'],
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                    ),
+                  ),
+                  SeverityChip(severity: s['severity'], aiSeverity: s['ai_severity']),
+                ],
+              ),
+              if (diaChi.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(diaChi,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, color: AppColors.chu2)),
+                ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 104,
+                child: Row(
+                  children: [
+                    Expanded(child: _anhNho(s['image_url'], 'TRƯỚC', false)),
+                    const SizedBox(width: 10, child: VachKeDuong(doc: true, day: 3, dai: 9, cach: 6)),
+                    Expanded(child: _anhNho(c['image_url'], 'SAU', true)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  AiKiemLaiNhan(aiStatus: c['ai_status'], confidence: c['ai_confidence']),
+                  if (c['distance_m'] != null)
+                    NhanTrangThai('Cách ${(c['distance_m'] as num).round()} m', AppColors.tot,
+                        icon: Icons.gps_fixed_rounded),
+                  if (s['assignee'] != null)
+                    NhanTrangThai('${s['assignee']['name']}', const Color(0xFFB86E00),
+                        icon: Icons.engineering_rounded),
+                  if (cho.key.isNotEmpty)
+                    NhanTrangThai('Chờ ${cho.key}', cho.value, icon: Icons.schedule),
+                  if (((s['return_count'] as num?) ?? 0) > 0)
+                    NhanTrangThai('Lần ${(s['return_count'] as num) + 1}', AppColors.nguy,
+                        icon: Icons.replay_rounded),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _anhNho(dynamic duongDan, String nhan, bool sau) => Stack(
+    fit: StackFit.expand,
+    children: [
+      ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: duongDan == null
+            ? Container(color: AppColors.vien, child: const Icon(Icons.image_not_supported))
+            : Image.network(
+                AppConfig.imageUrl(duongDan),
+                fit: BoxFit.cover,
+                cacheWidth: 400,
+                errorBuilder: (_, _, _) =>
+                    Container(color: AppColors.vien, child: const Icon(Icons.broken_image)),
+              ),
+      ),
+      Positioned(
+        left: 6,
+        top: 6,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          decoration: BoxDecoration(
+            color: sau ? AppColors.vang : AppColors.nhua.withValues(alpha: 0.82),
+            borderRadius: BorderRadius.circular(7),
+          ),
+          child: Text(
+            nhan,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              color: sau ? AppColors.nhua : Colors.white,
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
 }

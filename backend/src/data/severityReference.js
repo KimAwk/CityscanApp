@@ -6,19 +6,19 @@
 // (trọng số cao hơn mẫu tham chiếu) -> mô hình học dần theo quyết định thực tế.
 //
 // Mỗi mẫu: [câu trả lời của người gửi, số vật thể AI thấy, tỉ lệ diện tích vật thể trong ảnh, mức độ]
-// Tổng 76 mẫu (ổ gà 22 · sụt lở 18 · cây đổ 15 · nứt đường 21)
+// Tổng 76 mẫu (ổ gà 22 · sụt lún 18 · cây đổ 15 · nứt đường 21)
 // Tiêu chí gán nhãn (theo mức ảnh hưởng tới an toàn giao thông, nhất là xe máy):
 //   - Câu trả lời của người gửi cho biết điều ảnh không đo được (có chắn đường không, có vướng dây
 //     điện không, vết nứt có kèm lún không) -> quyết định mức nền
 //   - Số vật thể và diện tích AI đo trên ảnh cho biết quy mô -> quy mô lớn thì nâng mức
-//   - Ổ gà tối đa mức Cao (không gây nguy hiểm tính mạng tức thời như sụt lở chắn đường, cây vướng điện)
+//   - Ổ gà tối đa mức Cao (không gây nguy hiểm tính mạng tức thời như sụt lún chắn đường, cây vướng điện)
 
 // Thứ tự câu trả lời từ nhẹ đến nặng (mã khớp với app: report_screen.dart)
 const THANG_TRA_LOI = {
   pothole: ['le', 'giua_lan'],
-  landslide: ['khong_chan', 'mot_phan', 'chan_het'],
+  land_subsidence: ['khong_chan', 'mot_phan', 'chan_het'],
   fallen_tree: ['khong_chan', 'chan_duong', 'vuong_dien'],
-  crack: ['nut_nho', 'nut_rong', 'nut_lun'] // [PHIÊN 14D]
+  road_crack: ['nut_nho', 'nut_rong', 'nut_lun'] // [PHIÊN 14D]
 };
 
 const TEN_TRA_LOI = {
@@ -47,7 +47,7 @@ const MAU_THAM_CHIEU = {
     ['giua_lan', 2, 0.15, 'high'], ['giua_lan', 3, 0.12, 'high'], ['giua_lan', 2, 0.22, 'high'], ['giua_lan', 3, 0.20, 'high'],
     ['giua_lan', 4, 0.30, 'high'], ['giua_lan', 5, 0.35, 'high'], ['giua_lan', 4, 0.38, 'high']
   ],
-  landslide: [
+  land_subsidence: [
     // Không chắn đường: nhỏ -> Thấp · vừa -> Trung bình · lớn (có thể lan ra đường) -> Cao
     ['khong_chan', 1, 0.05, 'low'], ['khong_chan', 1, 0.08, 'low'], ['khong_chan', 1, 0.12, 'low'],
     ['khong_chan', 1, 0.20, 'medium'], ['khong_chan', 1, 0.30, 'medium'], ['khong_chan', 2, 0.25, 'medium'],
@@ -68,9 +68,9 @@ const MAU_THAM_CHIEU = {
     // Vướng dây điện: luôn Nguy hiểm (nguy cơ điện giật, cháy)
     ['vuong_dien', 1, 0.05, 'danger'], ['vuong_dien', 1, 0.25, 'danger'], ['vuong_dien', 1, 0.50, 'danger']
   ],
-  // [PHIÊN 14D] Nứt đường. Model AI chưa học loại này nên hiện tại số vật thể và diện tích = 0
-  // (3 mẫu đầu): mức chỉ dựa vào câu trả lời. Các mẫu có số đo để dùng khi model được train thêm lớp nứt
-  crack: [
+  // [PHIÊN 14D] Nứt đường. 3 mẫu đầu (số vật thể, diện tích = 0) dùng khi model chưa học lớp nứt:
+  // mức chỉ dựa vào câu trả lời. [PHIÊN 20] Train với nhãn road_crack thì các mẫu có số đo được dùng
+  road_crack: [
     ['nut_nho', 0, 0, 'low'], ['nut_rong', 0, 0, 'medium'], ['nut_lun', 0, 0, 'high'],
     // Nứt nhỏ, chân chim: ngắn -> Thấp · lan rộng -> Trung bình
     ['nut_nho', 1, 0.03, 'low'], ['nut_nho', 1, 0.06, 'low'], ['nut_nho', 2, 0.08, 'low'],
@@ -84,7 +84,7 @@ const MAU_THAM_CHIEU = {
   ]
 };
 
-// Diện tích tối đa dùng để chuẩn hóa theo loại (sụt lở, cây đổ thường lớn trong khung hình, ổ gà thì nhỏ)
-const DIEN_TICH_TOI_DA = { pothole: 0.4, landslide: 0.6, fallen_tree: 0.6, crack: 0.4 };
+// Diện tích tối đa dùng để chuẩn hóa theo loại (sụt lún, cây đổ thường lớn trong khung hình, ổ gà thì nhỏ)
+const DIEN_TICH_TOI_DA = { pothole: 0.4, land_subsidence: 0.6, fallen_tree: 0.6, road_crack: 0.4 };
 
 module.exports = { THANG_TRA_LOI, TEN_TRA_LOI, MAU_THAM_CHIEU, DIEN_TICH_TOI_DA };

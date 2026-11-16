@@ -1,6 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
-const { laNhanSu } = require('../config/roles'); // [PHIÊN 14]
+const { laNhanSu, coQuyenDuyet, laHienTruong, laBanQuanLy, chuanHoaRole } = require('../config/roles'); // [PHIÊN 21]
 
 // Kiểm tra token đăng nhập. Gắn người dùng (lấy mới từ DB) vào req.user
 // Lấy từ DB mỗi lần để khi admin đổi quyền thì có hiệu lực ngay, không phải chờ token hết hạn
@@ -30,6 +30,7 @@ exports.verifyToken = async (req, res, next) => {
       });
     }
 
+    user.role = chuanHoaRole(user.role); // [PHIÊN 21] dữ liệu cũ (user/admin) chưa kịp đổi tên
     req.user = user;
     next();
   } catch (error) {
@@ -37,19 +38,35 @@ exports.verifyToken = async (req, res, next) => {
   }
 };
 
-// Chỉ cho nhân sự quản trị đi tiếp. Luôn đặt SAU verifyToken
-// [PHIÊN 14] Ban quản lý có MỌI quyền của admin nên cũng qua được cửa này
-exports.requireAdmin = (req, res, next) => {
-  if (!req.user || !laNhanSu(req.user.role)) {
-    return res.status(403).json({ message: 'Chỉ quản trị viên mới có quyền thực hiện' });
+// [PHIÊN 21] CỬA THEO VAI TRÒ. Luôn đặt SAU verifyToken
+const chiCho = (dieuKien, thongBao) => (req, res, next) => {
+  if (!req.user || !dieuKien(req.user.role)) {
+    return res.status(403).json({ code: 'FORBIDDEN_ROLE', message: thongBao });
   }
   next();
 };
 
-// [PHIÊN 14] Chỉ cho Ban quản lý đi tiếp (Dashboard điều hành). Luôn đặt SAU verifyToken
-exports.requireManager = (req, res, next) => {
-  if (!req.user || req.user.role !== 'manager') {
-    return res.status(403).json({ message: 'Chỉ Ban quản lý mới có quyền truy cập' });
+// Mọi nhân sự (Kiểm duyệt viên, Nhân viên hiện trường, Ban quản lý): xem chi tiết sự cố
+exports.requireStaff = chiCho(laNhanSu, 'Chỉ nhân sự CityScan mới có quyền truy cập');
+// Kiểm duyệt viên (và Ban quản lý): duyệt, từ chối, nghiệm thu
+exports.requireModerator = chiCho(coQuyenDuyet, 'Chỉ Kiểm duyệt viên mới có quyền thực hiện');
+// Tên cũ, giữ để các route cũ không phải sửa
+exports.requireAdmin = exports.requireModerator;
+// Nhân viên hiện trường: nhận việc, gửi ảnh sau khi sửa
+exports.requireFieldOfficer = chiCho(laHienTruong, 'Chỉ Nhân viên hiện trường mới nhận việc được');
+// Ban quản lý: Dashboard, điều phối, tài khoản, mở khóa
+exports.requireManager = chiCho(laBanQuanLy, 'Chỉ Ban quản lý mới có quyền truy cập');
+
+// [PHIÊN 21] Bị khóa QUYỀN GỬI BÁO CÁO (đủ 3 vi phạm): chặn gửi báo cáo mới / AI xem trước.
+// Các chức năng khác (đăng nhập, bản đồ, cảnh báo nguy hiểm, lịch sử) vẫn dùng bình thường
+exports.chanKhoaBaoCao = (req, res, next) => {
+  if (req.user?.report_locked) {
+    return res.status(403).json({
+      code: 'REPORT_LOCKED',
+      message: 'Tài khoản của bạn đang bị khóa quyền gửi báo cáo do vi phạm nhiều lần. ' +
+        'Bạn vẫn xem bản đồ và nhận cảnh báo bình thường. Liên hệ Ban quản lý để được mở khóa',
+      reason: req.user.report_locked_reason || ''
+    });
   }
   next();
 };

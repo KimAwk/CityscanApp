@@ -7,6 +7,8 @@ from flask_cors import CORS
 from PIL import Image, ImageFilter, ImageOps, ImageStat, UnidentifiedImageError
 from ultralytics import YOLO
 
+from nhan import LOAI, chuan_hoa  # [PHIÊN 20] nhãn model -> mã loại sự cố
+
 # ===== Cấu hình (đổi được bằng biến môi trường, không cần sửa code) =====
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_PATH = os.environ.get('MODEL_PATH', 'cityscan_model.pt')
@@ -40,7 +42,14 @@ CORS(app)
 model = YOLO(MODEL_PATH)
 # Model YOLO không an toàn khi 2 request chạy cùng lúc, nên khóa lại cho chạy lần lượt
 model_lock = threading.Lock()
-print(f'✅ Model đã sẵn sàng: {os.path.basename(MODEL_PATH)} | các lớp: {list(model.names.values())}')
+
+# [PHIÊN 20] Nhãn gốc của model -> mã loại (vd 'Land-Subsidence' -> 'land_subsidence')
+NHAN_GOC = list(model.names.values())
+MA_THEO_LOP = {i: chuan_hoa(n)[0] for i, n in model.names.items()}
+print(f'✅ Model đã sẵn sàng: {os.path.basename(MODEL_PATH)}')
+for i, n in model.names.items():
+    ma, dung = chuan_hoa(n)
+    print(f'   lớp {i}: {n:<20} -> {ma:<16} {LOAI[ma] if dung else "(không thuộc 4 loại, backend bỏ qua)"}')
 
 
 @app.route('/', methods=['GET'])
@@ -48,7 +57,8 @@ def home():
     return jsonify({
         'message': 'AI Service CityScan đang chạy',
         'model': os.path.basename(MODEL_PATH),
-        'classes': list(model.names.values()),
+        'classes': [MA_THEO_LOP[i] for i in model.names],  # [PHIÊN 20] mã loại đã chuẩn hóa
+        'classes_goc': NHAN_GOC,  # nhãn gốc trong file train
         'conf_threshold': CONF_THRESHOLD,
     })
 
@@ -102,8 +112,10 @@ def predict():
     for box in results[0].boxes:
         x1, y1, x2, y2 = [float(v) for v in box.xyxy[0].tolist()]
         box_area = max(0.0, x2 - x1) * max(0.0, y2 - y1)
+        lop = int(box.cls[0])
         detections.append({
-            'label': model.names[int(box.cls[0])],
+            'label': MA_THEO_LOP[lop],  # [PHIÊN 20] mã loại (pothole, road_crack, ...)
+            'label_goc': model.names[lop],  # nhãn gốc trong file train (vd Land-Subsidence)
             'confidence': round(float(box.conf[0]), 3),
             # Khung vật thể theo pixel trên ảnh đã xoay đúng chiều
             'bbox': [round(x1, 1), round(y1, 1), round(x2, 1), round(y2, 1)],

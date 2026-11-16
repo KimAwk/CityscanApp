@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../services/api_service.dart';
 import '../services/address_service.dart';
+import '../services/auth_storage.dart'; // [PHIÊN 21] biết đang bị khóa quyền gửi báo cáo không
 import 'location_picker_screen.dart';
 import '../app_constants.dart';
 import '../widgets/help_button.dart'; // [PHIÊN 11]
@@ -26,7 +27,7 @@ class _CauHoi {
 
 const Map<String, _CauHoi> _cacCauHoi = {
   'pothole': _CauHoi('Ổ gà nằm ở đâu?', {'le': 'Sát lề', 'giua_lan': 'Giữa làn xe chạy'}),
-  'landslide': _CauHoi('Có chắn đường không?', {
+  'land_subsidence': _CauHoi('Có chắn đường không?', {
     'khong_chan': 'Không chắn',
     'mot_phan': 'Chắn một phần',
     'chan_het': 'Chắn hết đường',
@@ -36,8 +37,8 @@ const Map<String, _CauHoi> _cacCauHoi = {
     'chan_duong': 'Chắn đường',
     'vuong_dien': 'Vướng dây điện',
   }),
-  // [PHIÊN 14D] Nứt đường (khớp THANG_TRA_LOI.crack ở backend/src/data/severityReference.js)
-  'crack': _CauHoi('Vết nứt thế nào?', {
+  // [PHIÊN 14D] Nứt đường (khớp THANG_TRA_LOI.road_crack ở backend/src/data/severityReference.js)
+  'road_crack': _CauHoi('Vết nứt thế nào?', {
     'nut_nho': 'Nứt nhỏ, chân chim',
     'nut_rong': 'Nứt dài, rộng',
     'nut_lun': 'Nứt kèm lún, sụp',
@@ -103,10 +104,13 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
   int _lanNhanDien = 0; // chọn ảnh liên tục: chỉ nhận kết quả của ảnh mới nhất
   List<String> _aiLyDo = []; // lý do AI không nhận ra sự cố (để giải thích cho người dùng)
 
-  // [PHIÊN 14B] Cảnh báo vi phạm: báo cáo bị quản trị viên từ chối đủ 3 lần thì khóa tài khoản
+  // [PHIÊN 14B] Cảnh báo vi phạm: báo cáo bị kiểm duyệt viên từ chối đủ 3 lần thì khóa tài khoản
   int? _soLanViPham; // số lần đã bị từ chối (server trả về khi AI xem ảnh)
   int _gioiHanViPham = 3;
   bool _daXacNhanAnh = false; // người dùng xác nhận vẫn gửi ảnh AI không nhận ra
+  // [PHIÊN 21] Đủ 3 vi phạm thì bị khóa QUYỀN GỬI BÁO CÁO (vẫn xem bản đồ, nhận cảnh báo)
+  bool _khoaGui = false;
+  String _lyDoKhoaGui = '';
   String? _daXacNhanLoai; // loại người dùng xác nhận vẫn chọn dù khác loại AI nhận ra
 
   // [PHIÊN 14B] Phiên điền phản ánh: mã ngẫu nhiên, báo tiến độ lên server
@@ -128,6 +132,24 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
     // [PHIÊN 3.5] Mở màn hình là tự lấy GPS luôn
     // [PHIÊN 10] Xin quyền thông báo + bật cảnh báo đi đường đã chuyển sang màn khung (home_screen)
     WidgetsBinding.instance.addPostFrameCallback((_) => _getLocation());
+    _kiemTraKhoaGui();
+  }
+
+  // [PHIÊN 21] Đọc trạng thái khóa quyền gửi: dữ liệu đã lưu trước (hiện ngay), rồi hỏi server
+  Future<void> _kiemTraKhoaGui() async {
+    void dat(Map<String, dynamic>? u) {
+      if (u == null || !mounted) return;
+      setState(() {
+        _khoaGui = u['report_locked'] == true;
+        _lyDoKhoaGui = (u['report_locked_reason'] ?? '').toString();
+        if (u['strikes'] != null) _soLanViPham = (u['strikes'] as num).toInt();
+        if (u['strike_limit'] != null) _gioiHanViPham = (u['strike_limit'] as num).toInt();
+      });
+    }
+
+    dat(await AuthStorage.getUser());
+    final kq = await ApiService.me();
+    if (kq['success'] == true) dat(Map<String, dynamic>.from(kq['user']));
   }
 
   @override
@@ -157,7 +179,7 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
   // Dự kiến AI sẽ tự duyệt sau khi gửi (backend chấm lại đúng ảnh này)
   bool get _seTuDuyet => _dungLoaiAI && (_aiTinCay ?? 0) >= _nguongTuDuyet;
 
-  // Vì sao báo cáo phải chờ quản trị viên duyệt (null: AI sẽ tự duyệt hoặc chưa đủ thông tin)
+  // Vì sao báo cáo phải chờ kiểm duyệt viên duyệt (null: AI sẽ tự duyệt hoặc chưa đủ thông tin)
   String? get _lyDoChoDuyet {
     if (_image == null || !_aiXong || _selectedCategory == null) return null;
     if (_seTuDuyet) return null;
@@ -254,7 +276,12 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
     if (!mounted || lan != _lanNhanDien) return;
     _quet.stop();
 
+    if (kq['code'] == 'REPORT_LOCKED') {
+      // [PHIÊN 21] Vừa bị khóa quyền gửi (vd bị từ chối báo cáo thứ 3 trong lúc đang điền)
+      _kiemTraKhoaGui();
+    }
     final trangThai = (kq['status'] ?? 'error').toString();
+    capNhatLoaiAI(kq['loai_ai']); // [PHIÊN 20] các loại model đang chạy nhận diện được
     final loai = kq['label']?.toString();
     setState(() {
       _aiTrangThai = trangThai;
@@ -282,13 +309,14 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
   String _ten(String? loai) => kCategoryNames[loai] ?? 'sự cố';
 
   // Khung nhắc luật vi phạm, gắn vào các hộp cảnh báo khi gửi
+  // [PHIÊN 21] Chỉ lỗi cố ý mới tính vi phạm; đủ 3 vi phạm thì khóa QUYỀN GỬI BÁO CÁO
   Widget _nhacViPham() => KhungThongBao(
     loai: LoaiThongBao.loi,
     icon: Icons.gpp_maybe_rounded,
-    tieuDe: 'Bị từ chối $_gioiHanViPham lần sẽ khóa tài khoản',
-    noiDung: _soLanViPham == null
-        ? 'Báo cáo sai bị quản trị viên từ chối sẽ tính 1 lần vi phạm.'
-        : 'Bạn đã bị từ chối $_soLanViPham/$_gioiHanViPham lần.',
+    tieuDe: 'Đủ $_gioiHanViPham vi phạm sẽ bị khóa quyền gửi báo cáo',
+    noiDung:
+        'Ảnh giả, spam, sai vị trí hoặc cố chọn sai loại khi AI đã cảnh báo sẽ tính 1 vi phạm.'
+        '${_soLanViPham == null ? '' : ' Bạn đang có $_soLanViPham/$_gioiHanViPham vi phạm.'}',
   );
 
   // Hộp cảnh báo chung: trả về true (bấm nút đồng ý), false (bấm nút còn lại), null (bấm ra ngoài)
@@ -327,14 +355,16 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
       nut: [
         const NutHopThoai('Chụp lại', 'chup', chinh: true, icon: Icons.photo_camera_rounded),
         // [PHIÊN 14D] Ảnh vết nứt: AI chưa học loại này, chọn luôn loại Nứt đường
-        NutHopThoai('Là vết nứt đường', 'nut', icon: kCategoryIcons['crack']),
+        // [PHIÊN 20] Chỉ hiện khi model đang chạy chưa học nứt đường
+        if (!kAiCategories.contains('road_crack'))
+          NutHopThoai('Là vết nứt đường', 'nut', icon: kCategoryIcons['road_crack']),
         const NutHopThoai('Vẫn gửi ảnh này', 'gui'),
       ],
     );
     if (!mounted) return;
     if (chon == 'chup') _showImageSourceMenu();
     if (chon == 'gui') await _xacNhanGuiAnh();
-    if (chon == 'nut') _chonLoai('crack');
+    if (chon == 'nut') _chonLoai('road_crack');
   }
 
   // Hỏi chắc chắn khi vẫn gửi ảnh AI không nhận ra. Trả về true nếu người dùng đồng ý
@@ -342,7 +372,7 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
     final dongY = await _hopCanhBao(
       tieuDe: 'Bạn chắc chắn gửi ảnh này?',
       noiDung:
-          'AI chưa nhận ra sự cố trong ảnh nên báo cáo sẽ chờ quản trị viên duyệt và bạn cần '
+          'AI chưa nhận ra sự cố trong ảnh nên báo cáo sẽ chờ kiểm duyệt viên duyệt và bạn cần '
           'mô tả rõ sự cố. Nếu ảnh gửi sai, báo cáo sẽ bị từ chối.',
       nutDongY: 'Vẫn gửi ảnh này',
       nutKhac: 'Chụp lại',
@@ -364,7 +394,7 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
       tieuDe: 'Có thể bạn chọn sai loại sự cố',
       noiDung:
           'AI nhận ra ảnh là "${_ten(_aiLoai)}"$tinCay nhưng bạn chọn "${_ten(loaiChon)}". '
-          'Báo cáo sẽ chờ quản trị viên duyệt và bạn cần mô tả rõ sự cố.',
+          'Báo cáo sẽ chờ kiểm duyệt viên duyệt và bạn cần mô tả rõ sự cố.',
       nutDongY: 'Vẫn chọn ${_ten(loaiChon)}',
       nutKhac: 'Dùng ${_ten(_aiLoai)}',
       iconNutKhac: kCategoryIcons[_aiLoai] ?? Icons.auto_awesome_rounded,
@@ -656,7 +686,7 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
         tieuDe: 'Đã gửi báo cáo',
         noiDung: tuDuyet
             ? 'AI nhận ra đúng sự cố nên báo cáo sẽ được duyệt trong giây lát.'
-            : 'Báo cáo đang chờ quản trị viên duyệt. Kết quả sẽ có trong mục Thông báo.',
+            : 'Báo cáo đang chờ kiểm duyệt viên duyệt. Kết quả sẽ có trong mục Thông báo.',
       );
       widget.onDaGui?.call();
       return;
@@ -665,6 +695,7 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
       _loading = false;
       _message = '${result['message']}';
     });
+    if (result['code'] == 'REPORT_LOCKED') _kiemTraKhoaGui(); // [PHIÊN 21]
     hienThongBaoNhanh(context, _message, tieuDe: 'Chưa gửi được', loai: LoaiThongBao.loi);
   }
 
@@ -1275,7 +1306,7 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
           children: [
             if (!_loaiAIHoTro)
               // [PHIÊN 14D] Chọn nứt đường: AI chưa học loại này nên không nhận ra là bình thường
-              const Text('Báo cáo sẽ chờ quản trị viên duyệt. Hãy mô tả rõ vết nứt ở bước 5.')
+              const Text('Báo cáo sẽ chờ kiểm duyệt viên duyệt. Hãy mô tả rõ vết nứt ở bước 5.')
             else ...[
               if (_aiThongBao.isNotEmpty) Text(_aiThongBao),
               // [PHIÊN 14B] Lý do vì sao AI không nhận ra
@@ -1323,10 +1354,10 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
               icon: const Icon(Icons.photo_camera_rounded, size: 18),
               label: const Text('Chụp lại'),
             ),
-          if (_selectedCategory == null)
+          if (_selectedCategory == null && !kAiCategories.contains('road_crack'))
             TextButton.icon(
-              onPressed: () => _chonLoai('crack'),
-              icon: Icon(kCategoryIcons['crack'], size: 18),
+              onPressed: () => _chonLoai('road_crack'),
+              icon: Icon(kCategoryIcons['road_crack'], size: 18),
               label: const Text('Là vết nứt'),
             ),
           if (!_daXacNhanAnh && _loaiAIHoTro)
@@ -1809,7 +1840,7 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
               loai: LoaiThongBao.canhBao,
               icon: Icons.edit_note_rounded,
               tieuDe: 'Cần mô tả rõ sự cố',
-              noiDung: 'Báo cáo sẽ chờ quản trị viên duyệt vì $lyDo.',
+              noiDung: 'Báo cáo sẽ chờ kiểm duyệt viên duyệt vì $lyDo.',
               margin: const EdgeInsets.only(bottom: 14),
             ),
           TextField(
@@ -1884,21 +1915,73 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
         title: const Text('Gửi báo cáo'),
         actions: const [HelpButton(manHinh: 'bao_cao')], // [PHIÊN 11]
       ),
-      body: Column(
-        children: [
-          _thanhTienDo(),
-          Expanded(
-            child: SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [_buocAnh(), _buocAI(), _buocLoai(), _buocViTri(), _buocGui()],
-              ),
+      // [PHIÊN 21] Bị khóa quyền gửi báo cáo: hiện màn giải thích thay cho các bước
+      body: _khoaGui
+          ? _manKhoaGui()
+          : Column(
+              children: [
+                _thanhTienDo(),
+                Expanded(
+                  child: SingleChildScrollView(
+                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [_buocAnh(), _buocAI(), _buocLoai(), _buocViTri(), _buocGui()],
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ),
-        ],
-      ),
     );
   }
+
+  // [PHIÊN 21] Màn khi bị khóa quyền gửi báo cáo: nói rõ vì sao, cái gì vẫn dùng được, cách mở khóa
+  Widget _manKhoaGui() => ListView(
+    padding: const EdgeInsets.fromLTRB(18, 24, 18, 28),
+    children: [
+      const XuatHien(
+        child: Center(child: OBieuTuong(Icons.lock_person_rounded, AppColors.nguy, size: 76)),
+      ),
+      const SizedBox(height: 16),
+      const Text(
+        'Tạm khóa quyền gửi báo cáo',
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.4),
+      ),
+      const SizedBox(height: 6),
+      Text(
+        'Tài khoản có $_gioiHanViPham báo cáo bị từ chối vì lỗi cố ý '
+        '(ảnh giả, spam, sai vị trí hoặc sai loại dù AI đã cảnh báo).',
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: AppColors.chu2, fontSize: 14),
+      ),
+      const SizedBox(height: 18),
+      if (_lyDoKhoaGui.isNotEmpty) ...[
+        KhungThongBao(loai: LoaiThongBao.loi, tieuDe: 'Lý do', noiDung: _lyDoKhoaGui),
+        const SizedBox(height: 10),
+      ],
+      const KhungThongBao(
+        loai: LoaiThongBao.thanhCong,
+        icon: Icons.check_rounded,
+        tieuDe: 'Bạn vẫn dùng được',
+        noiDung:
+            'Đăng nhập, xem bản đồ sự cố, nhận cảnh báo nguy hiểm gần bạn và gần nhà, '
+            'xem lịch sử báo cáo, xác nhận "Vẫn còn / Đã hết".',
+      ),
+      const SizedBox(height: 10),
+      const KhungThongBao(
+        loai: LoaiThongBao.thongTin,
+        icon: Icons.support_agent_rounded,
+        tieuDe: 'Muốn mở khóa?',
+        noiDung: 'Liên hệ Ban quản lý để được xem lại. Khi được mở khóa, số vi phạm đếm lại từ 0.',
+      ),
+      const SizedBox(height: 16),
+      OutlinedButton.icon(
+        onPressed: _kiemTraKhoaGui,
+        icon: const Icon(Icons.refresh_rounded),
+        label: const Text('Kiểm tra lại'),
+      ),
+    ],
+  );
 }

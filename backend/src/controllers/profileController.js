@@ -5,6 +5,9 @@ const Report = require('../models/Report');
 const Incident = require('../models/Incident');
 const { khoangCach } = require('../services/notificationService');
 const { LOAI } = require('../config/categories'); // [PHIÊN 16]
+const { TRANG_THAI_BAN_DO } = require('../config/incidentFlow'); // [PHIÊN 21]
+const { chuanHoaRole } = require('../config/roles');
+const { SO_LAN_KHOA } = require('../config/violations');
 
 // [PHIÊN 9] TÀI KHOẢN NGƯỜI DÙNG: thông tin, địa chỉ nhà, cảnh báo quanh chỗ đang đi
 const BAN_KINH_CHO_PHEP = [1000, 2000, 5000]; // mét: người dùng chọn 1, 2 hoặc 5 km cho nhà
@@ -22,7 +25,7 @@ const docToaDo = (body) => {
 // Tìm sự cố đang hiện trên bản đồ, ở các mức cho trước, trong bán kính quanh 1 điểm
 const timSuCoQuanh = async ([lng, lat], banKinh, cacMuc, gioiHan = 10) => {
   const ds = await Incident.find({
-    status: 'approved',
+    status: { $in: TRANG_THAI_BAN_DO }, // [PHIÊN 21] đang xử lý vẫn còn nguy hiểm
     category_code: { $in: LOAI }, // [PHIÊN 16] bỏ loại đã ngừng dùng
     severity: { $in: cacMuc },
     location: { $geoWithin: { $centerSphere: [[lng, lat], banKinh / BAN_KINH_TRAI_DAT] } }
@@ -61,8 +64,14 @@ exports.getMe = async (req, res) => {
       username: u.username,
       full_name: u.full_name || '',
       avatar_url: u.avatar_url || '', // [PHIÊN 12]
-      role: u.role,
+      role: chuanHoaRole(u.role),
       created_at: u.created_at,
+      // [PHIÊN 21] vi phạm + khóa quyền gửi báo cáo (người dân xem ở Tài khoản)
+      strikes: u.reject_strikes || 0,
+      strike_limit: SO_LAN_KHOA,
+      report_locked: u.report_locked === true,
+      report_locked_reason: u.report_locked_reason || '',
+      report_locked_at: u.report_locked_at || null,
       stats: { total_reports: tongBaoCao, confirmed_reports: daDuyet },
       home: coNha
         ? {

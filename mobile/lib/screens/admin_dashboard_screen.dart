@@ -3,6 +3,7 @@ import '../app_constants.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart'; // [PHIÊN 15]
 import '../theme/app_motion.dart'; // [PHIÊN 16]
+import '../widgets/notification_bell.dart'; // [PHIÊN 21]
 
 // [PHIÊN 13] TỔNG QUAN DÀNH CHO ADMIN
 // - 4 ô số liệu chính (bấm để sang tab Duyệt, có lọc sẵn)
@@ -11,7 +12,8 @@ import '../theme/app_motion.dart'; // [PHIÊN 16]
 // - Sự cố đang mở theo loại
 // - Hiệu quả AI, tỉ lệ báo cáo bị từ chối, tốc độ duyệt
 class AdminDashboardScreen extends StatefulWidget {
-  // Bấm ô số liệu -> sang tab Duyệt. locMuc: lọc sẵn mức; tab: 0 = Chờ duyệt, 1 = Đang chờ xử lý
+  // Bấm ô số liệu -> sang tab Duyệt. locMuc: lọc sẵn mức
+  // [PHIÊN 21] tab: 0 = Chờ duyệt, 1 = Chờ nghiệm thu, 2 = Đang xử lý
   final void Function(String? locMuc, int tab)? onMoDuyet;
   const AdminDashboardScreen({super.key, this.onMoDuyet});
 
@@ -177,6 +179,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         ),
       );
 
+  // [PHIÊN 21] 2 việc chính của Kiểm duyệt viên ở hàng đầu: Chờ duyệt + Chờ nghiệm thu
   Widget _cacOChiSo() {
     final sc = Map<String, dynamic>.from(_tk!['incidents'] ?? {});
     return Column(
@@ -185,14 +188,22 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           children: [
             _oChiSo(Icons.pending_actions_rounded, AppColors.cam, 'Chờ duyệt',
                 _so(sc['pending_review']), onTap: _moDuyet(null, 0), noiBat: true),
-            _oChiSo(Icons.warning_amber_rounded, AppColors.nguy, 'Nguy hiểm đang mở',
-                _so(sc['danger_open']), onTap: _moDuyet('danger', 1)),
+            _oChiSo(Icons.fact_check_rounded, AppColors.ngoc, 'Chờ nghiệm thu',
+                _so(sc['pending_verification']), onTap: _moDuyet(null, 1), noiBat: true),
           ],
         ),
         Row(
           children: [
-            _oChiSo(Icons.engineering, AppColors.xanh, 'Đang chờ xử lý',
-                _so(sc['approved']), onTap: _moDuyet(null, 1)),
+            _oChiSo(Icons.engineering, AppColors.xanh, 'Chờ nhận / đang xử lý',
+                _so(sc['approved']) + _so(sc['in_progress']), onTap: _moDuyet(null, 2)),
+            _oChiSo(Icons.warning_amber_rounded, AppColors.nguy, 'Nguy hiểm đang mở',
+                _so(sc['danger_open']), onTap: _moDuyet('danger', 2)),
+          ],
+        ),
+        Row(
+          children: [
+            _oChiSo(Icons.alarm_rounded, AppColors.nguy, 'Quá hạn xử lý', _so(sc['overdue']),
+                onTap: _moDuyet(null, 2)),
             _oChiSo(Icons.task_alt, AppColors.tot, 'Đã xử lý', _so(sc['resolved'])),
           ],
         ),
@@ -220,7 +231,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           );
         }).toList(),
       ),
-      phu: 'Mức admin đã chốt; sự cố chưa duyệt tính theo mức AI gợi ý',
+      phu: 'Mức kiểm duyệt viên đã chốt; sự cố chưa duyệt tính theo mức AI gợi ý',
     );
   }
 
@@ -306,7 +317,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ))
             .toList(),
       ),
-      phu: 'Gồm sự cố chờ duyệt và đang chờ xử lý',
+      phu: 'Gồm sự cố chờ duyệt, chờ nhận, đang xử lý và chờ nghiệm thu',
     );
   }
 
@@ -345,7 +356,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               _phanTram(ai['category_accuracy']),
               'Trên ${_so(ai['category_samples'])} báo cáo đã duyệt'),
           const Divider(),
-          _dongChiSo(Icons.speed, 'Mức AI gợi ý khớp admin',
+          _dongChiSo(Icons.speed, 'Mức AI gợi ý khớp kiểm duyệt viên',
               _phanTram(ai['severity_agreement']),
               'Trên ${_so(ai['severity_samples'])} sự cố đã chốt mức'),
           const Divider(),
@@ -354,7 +365,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           const Divider(),
           _dongChiSo(Icons.timer_outlined, 'Thời gian duyệt (trung vị)',
               _thoiGian(_tk!['median_review_hours']),
-              'Từ lúc có báo cáo đến khi admin duyệt'),
+              'Từ lúc có báo cáo đến khi kiểm duyệt viên duyệt'),
         ],
       ),
     );
@@ -390,6 +401,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       appBar: AppBar(
         title: const Text('Tổng quan'),
         actions: [
+          const NotificationBell(), // [PHIÊN 21]
           IconButton(icon: const Icon(Icons.refresh), tooltip: 'Tải lại', onPressed: _tai),
         ],
       ),

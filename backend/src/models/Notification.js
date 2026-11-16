@@ -5,7 +5,10 @@ const notificationSchema = new mongoose.Schema({
   user_id: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   type: {
     type: String,
-    enum: ['report_approved', 'report_rejected', 'incident_resolved', 'danger_nearby', 'danger_near_home'],
+    enum: ['report_approved', 'report_rejected', 'incident_resolved', 'danger_nearby', 'danger_near_home',
+      // [PHIÊN 21] luồng xử lý + nghiệm thu + vi phạm
+      'task_assigned', 'task_returned', 'task_revoked', 'task_verified', 'task_overdue',
+      'verification_needed', 'report_locked', 'report_unlocked', 'violation_revoked'],
     required: true
   },
   title: { type: String, required: true },

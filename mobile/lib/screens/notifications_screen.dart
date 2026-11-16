@@ -23,6 +23,16 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     'incident_resolved': Icons.construction_rounded,
     'danger_nearby': Icons.warning_amber_rounded,
     'danger_near_home': Icons.home_rounded, // [PHIÊN 9]
+    // [PHIÊN 21] luồng xử lý + nghiệm thu + vi phạm
+    'task_assigned': Icons.assignment_ind_rounded,
+    'task_returned': Icons.replay_rounded,
+    'task_revoked': Icons.undo_rounded,
+    'task_verified': Icons.task_alt_rounded,
+    'task_overdue': Icons.alarm_rounded,
+    'verification_needed': Icons.fact_check_rounded,
+    'report_locked': Icons.lock_person_rounded,
+    'report_unlocked': Icons.lock_open_rounded,
+    'violation_revoked': Icons.gpp_good_rounded,
   };
   static const Map<String, Color> _mau = {
     'report_approved': AppColors.tot,
@@ -30,6 +40,15 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     'incident_resolved': AppColors.xanh,
     'danger_nearby': AppColors.cam,
     'danger_near_home': Color(0xFFD9541E), // [PHIÊN 9]
+    'task_assigned': Color(0xFFEE8A1E),
+    'task_returned': AppColors.nguy,
+    'task_revoked': AppColors.chu2,
+    'task_verified': AppColors.tot,
+    'task_overdue': AppColors.nguy,
+    'verification_needed': AppColors.ngoc,
+    'report_locked': AppColors.nguy,
+    'report_unlocked': AppColors.tot,
+    'violation_revoked': AppColors.tot,
   };
 
   @override

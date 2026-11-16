@@ -8,9 +8,16 @@ import '../widgets/severity_chip.dart';
 import '../theme/app_theme.dart'; // [PHIÊN 15]
 import '../widgets/thong_bao_app.dart'; // [PHIÊN 16]
 import '../theme/app_motion.dart'; // [PHIÊN 16]
+import '../services/auth_storage.dart'; // [PHIÊN 21]
+import '../widgets/xu_ly_widgets.dart'; // [PHIÊN 21]
 
 // Chi tiết 1 sự cố cho admin: xem tất cả báo cáo, chốt loại + mức, từ chối, đã xử lý
 // [PHIÊN 13C] Thêm: địa chỉ, bản đồ nhỏ, so sánh Người gửi / AI / Admin, dòng thời gian
+// [PHIÊN 21] Luồng 4 vai trò:
+//   - Kiểm duyệt viên: duyệt / từ chối bằng lý do chuẩn (thấy rõ lý do nào tính vi phạm),
+//     NGHIỆM THU: so ảnh trước / sau, xem AI kiểm lại ảnh sau sửa, Đạt / Chưa đạt (kèm lý do)
+//   - Ban quản lý: thêm Giao việc / Giao lại / Thu hồi việc của nhân viên hiện trường
+//   - Báo cáo của người đang bị khóa quyền gửi vẫn duyệt bình thường, có nhãn để biết
 class IncidentDetailScreen extends StatefulWidget {
   final String incidentId;
 
@@ -28,22 +35,15 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
 
   String? _mucChon; // mức admin chọn
   String? _loaiChon; // loại admin chọn
+  String _role = 'moderator'; // [PHIÊN 21] vai trò người đang xem
 
-  static const Map<String, String> _trangThaiSuCo = {
-    'pending_review': 'Chờ duyệt',
-    'approved': 'Đang chờ xử lý',
-    'resolved': 'Đã xử lý',
-    'rejected': 'Đã từ chối',
-    'expired': 'Hết hạn',
-  };
+  // [PHIÊN 21] Trạng thái theo luồng Tiếp nhận -> Xử lý -> Nghiệm thu (app_constants.dart)
+  static const Map<String, String> _trangThaiSuCo = kIncidentStatusNames;
+  static const Map<String, Color> _mauTrangThai = kIncidentStatusColors;
+  static const List<String> _dangXuLy = ['in_progress', 'pending_verification'];
 
-  static const Map<String, Color> _mauTrangThai = {
-    'pending_review': AppColors.cam,
-    'approved': AppColors.xanh,
-    'resolved': AppColors.tot,
-    'rejected': AppColors.nguy,
-    'expired': AppColors.chu3,
-  };
+  bool get _laBQL => _role == 'manager';
+  bool get _duocDuyet => coQuyenDuyet(_role);
 
   static const Map<String, String> _trangThaiReport = {
     'pending_ai': 'AI đang chấm',
@@ -61,13 +61,16 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     'ai_error': 'AI lỗi, chưa xem được ảnh',
   };
 
-  // [PHIÊN 14B] Sự cố do AI tự duyệt và quản trị viên chưa xem lại
+  // [PHIÊN 14B] Sự cố do AI tự duyệt và kiểm duyệt viên chưa xem lại
   bool get _laAIDuyet => _suCo?['auto_approved'] == true;
 
   @override
   void initState() {
     super.initState();
     _tai();
+    AuthStorage.getUser().then((u) {
+      if (mounted && u != null) setState(() => _role = chuanHoaRole(u['role']?.toString()));
+    });
   }
 
   Future<void> _tai() async {
@@ -126,79 +129,119 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     _thucHien(() => ApiService.approveIncident(widget.incidentId, _mucChon!, _loaiChon));
   }
 
+  // [PHIÊN 21] Từ chối bằng lý do chuẩn: thấy trước lý do nào tính vi phạm cho người gửi
   Future<void> _tuChoiSuCo() async {
-    final lyDo = await _hoiLyDo('Từ chối cả sự cố');
-    if (lyDo == null) return;
-    _thucHien(() => ApiService.rejectIncident(widget.incidentId, lyDo));
-  }
-
-  Future<void> _loaiReport(String reportId) async {
-    final lyDo = await _hoiLyDo('Loại báo cáo này');
-    if (lyDo == null) return;
-    _thucHien(() => ApiService.rejectReport(reportId, lyDo), dongMan: false);
-  }
-
-  Future<void> _daXuLy() async {
-    final dongY = await hienHopThoai<bool>(
+    final conHieuLuc = _reports.where((r) => r['status'] != 'rejected').toList();
+    final mot = conHieuLuc.length == 1 ? conHieuLuc.first : null;
+    final chon = await hienChonLyDoTuChoi(
       context,
+      tieuDe: 'Từ chối cả sự cố',
+      soBaoCao: conHieuLuc.length,
+      aiDaCanhBao: mot == null ? null : mot['auto_decision'] == 'category_mismatch',
+      aiDaTuDuyet: conHieuLuc.isNotEmpty && conHieuLuc.every((r) => r['auto_approved'] == true),
+    );
+    if (chon == null) return;
+    _thucHien(() => ApiService.rejectIncident(widget.incidentId, chon.$1, chon.$2));
+  }
+
+  Future<void> _loaiReport(dynamic r) async {
+    final chon = await hienChonLyDoTuChoi(
+      context,
+      tieuDe: 'Loại báo cáo của ${r['user'] ?? 'người gửi'}',
+      aiDaCanhBao: r['auto_decision'] == 'category_mismatch',
+      aiDaTuDuyet: r['auto_approved'] == true,
+    );
+    if (chon == null) return;
+    _thucHien(() => ApiService.rejectReport(r['id'], chon.$1, chon.$2), dongMan: false);
+  }
+
+  // [PHIÊN 21] Đóng sự cố KHÔNG cần ra hiện trường (chỉ khi chưa có nhân viên nhận)
+  Future<void> _daXuLy() async {
+    final ghiChu = await hienNhapLyDo(
+      context,
+      tieuDe: 'Đóng sự cố không cần xử lý?',
+      moTa: 'Dùng khi sự cố đã hết mà không cần nhân viên ra hiện trường. '
+          'Tất cả ${_reports.where((r) => r['status'] != 'rejected').length} báo cáo cùng chuyển '
+          'sang "Đã xử lý" và người gửi nhận được thông báo.',
+      nutChinh: 'Đóng sự cố',
       loai: LoaiThongBao.thanhCong,
       icon: Icons.task_alt_rounded,
-      tieuDe: 'Đánh dấu đã xử lý?',
-      noiDung: 'Tất cả ${_reports.where((r) => r['status'] != 'rejected').length} báo cáo '
-          'trong sự cố này sẽ cùng chuyển sang "Đã xử lý" và người gửi nhận được thông báo.',
-      chiTiet: const ['Pin trên bản đồ chuyển sang "Đã xử lý" và tự ẩn sau 24 giờ.'],
-      nut: const [
-        NutHopThoai('Đã xử lý xong', true, chinh: true, icon: Icons.task_alt_rounded),
-        NutHopThoai('Hủy', false),
-      ],
+      hint: 'Vì sao đóng (ghi vào nhật ký)',
+      goiY: const ['Người dân đã tự xử lý', 'Sự cố đã tự hết', 'Đơn vị khác đã xử lý xong'],
     );
-    if (dongY != true) return;
-    _thucHien(() => ApiService.resolveIncident(widget.incidentId));
+    if (ghiChu == null) return;
+    _thucHien(() => ApiService.resolveIncident(widget.incidentId, note: ghiChu));
   }
 
-  // Hộp thoại nhập lý do (bắt buộc ít nhất 5 ký tự)
-  Future<String?> _hoiLyDo(String tieuDe) {
-    final controller = TextEditingController();
-    String? loi;
-
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: Text(tieuDe),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            maxLines: 3,
-            decoration: InputDecoration(
-              hintText: 'Lý do (người gửi sẽ thấy)',
-              // [PHIÊN 14B] Nhắc quản trị viên hệ quả của việc từ chối
-              helperText: 'Mỗi báo cáo bị từ chối tính 1 lần vi phạm cho người gửi; '
-                  'đủ 3 lần tài khoản tự bị khóa',
-              helperMaxLines: 3,
-              errorText: loi,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Hủy'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                final lyDo = controller.text.trim();
-                if (lyDo.length < 5) {
-                  setDialogState(() => loi = 'Ít nhất 5 ký tự');
-                  return;
-                }
-                Navigator.pop(ctx, lyDo);
-              },
-              child: const Text('Xác nhận'),
-            ),
-          ],
-        ),
-      ),
+  // [PHIÊN 21] NGHIỆM THU: đạt -> đóng sự cố, báo người dân; chưa đạt -> trả đúng nhân viên kèm lý do
+  Future<void> _nghiemThu(bool dat) async {
+    final c = _suCo!['completion'] ?? {};
+    if (dat) {
+      final aiConThay = c['ai_status'] == 'still_detected';
+      final dongY = await hienHopThoai<bool>(
+        context,
+        loai: aiConThay ? LoaiThongBao.canhBao : LoaiThongBao.thanhCong,
+        icon: Icons.task_alt_rounded,
+        tieuDe: 'Nghiệm thu đạt?',
+        noiDung: 'Sự cố sẽ đóng, ${_suCo!['report_count']} người đã báo nhận thông báo đã xử lý xong.',
+        chiTiet: [
+          if (aiConThay) 'AI vẫn thấy sự cố trong ảnh sau sửa. Hãy xem kỹ trước khi đồng ý.',
+          'Nhân viên ${_suCo!['assignee']?['name'] ?? ''} nhận thông báo nghiệm thu đạt.',
+        ],
+        nut: const [
+          NutHopThoai('Đạt, đóng sự cố', true, chinh: true, icon: Icons.task_alt_rounded),
+          NutHopThoai('Xem lại', false),
+        ],
+      );
+      if (dongY != true) return;
+      _thucHien(() => ApiService.verifyIncident(widget.incidentId, 'pass'));
+      return;
+    }
+    final lyDo = await hienNhapLyDo(
+      context,
+      tieuDe: 'Nghiệm thu chưa đạt',
+      moTa: 'Việc quay lại cho nhân viên ${_suCo!['assignee']?['name'] ?? ''} kèm lý do này để sửa lại.',
+      nutChinh: 'Trả lại việc',
+      loai: LoaiThongBao.loi,
+      icon: Icons.replay_rounded,
+      hint: 'Cần sửa gì thêm',
+      goiY: const [
+        'Sự cố vẫn còn, chưa sửa xong',
+        'Ảnh không rõ, chụp lại toàn cảnh',
+        'Chưa dọn sạch vật liệu tại chỗ',
+        'Ảnh không đúng vị trí sự cố',
+      ],
     );
+    if (lyDo == null) return;
+    _thucHien(() => ApiService.verifyIncident(widget.incidentId, 'fail', reason: lyDo));
+  }
+
+  // [PHIÊN 21] Ban quản lý giao việc / giao lại cho nhân viên hiện trường
+  Future<void> _giaoViec() async {
+    final ds = await ApiService.getFieldOfficers();
+    if (!mounted) return;
+    if (ds == null) {
+      _bao('Không tải được danh sách nhân viên', loai: LoaiThongBao.loi);
+      return;
+    }
+    final id = await hienChonNhanVien(context, ds: ds, dangGiu: _suCo!['assignee']?['id']?.toString());
+    if (id == null) return;
+    _thucHien(() => ApiService.assignIncident(widget.incidentId, id), dongMan: false);
+  }
+
+  Future<void> _thuHoi() async {
+    final lyDo = await hienNhapLyDo(
+      context,
+      tieuDe: 'Thu hồi việc?',
+      moTa: 'Sự cố về lại "Chờ nhận việc" để nhân viên khác nhận, hoặc bạn giao thẳng cho người khác. '
+          '${_suCo!['assignee']?['name'] ?? 'Nhân viên'} nhận thông báo kèm lý do.',
+      nutChinh: 'Thu hồi',
+      icon: Icons.undo_rounded,
+      hint: 'Lý do thu hồi',
+      goiY: const ['Quá hạn mà chưa xử lý', 'Nhân viên bận việc khác', 'Cần đội chuyên trách xử lý'],
+    );
+    if (lyDo == null) return;
+    _thucHien(() => ApiService.revokeIncident(widget.incidentId, lyDo), dongMan: false);
   }
 
   DateTime? _docGio(dynamic iso) =>
@@ -241,8 +284,14 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
         ),
       );
 
+  // [PHIÊN 21] Sự cố đang xử lý / chờ nghiệm thu: chỉ hiện khung duyệt khi có báo cáo trùng mới chờ duyệt
+  bool get _coBaoCaoCho =>
+      _reports.any((r) => r['status'] == 'pending_ai' || r['status'] == 'pending_review');
   bool get _coTheDuyet =>
-      _suCo != null && ['pending_review', 'approved'].contains(_suCo!['status']);
+      _suCo != null &&
+      _duocDuyet &&
+      (['pending_review', 'approved'].contains(_suCo!['status']) ||
+          (_dangXuLy.contains(_suCo!['status']) && _coBaoCaoCho));
 
   // Báo cáo gốc: báo cáo đầu tiên chưa bị loại (dùng để so sánh Người gửi / AI)
   dynamic get _baoCaoGoc {
@@ -266,21 +315,28 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                   padding: const EdgeInsets.fromLTRB(14, 4, 14, 28),
                   children: [
                     XuatHien.thuTu(0, child: _phanTongQuan()),
-                    XuatHien.thuTu(1, child: _banDoNho()),
+                    // [PHIÊN 21] Việc chính khi chờ nghiệm thu: so ảnh trước / sau
+                    if (_suCo!['completion'] != null &&
+                        ['pending_verification', 'resolved', 'in_progress'].contains(_suCo!['status']))
+                      XuatHien.thuTu(1, child: _phanNghiemThu()),
+                    if (['approved', 'in_progress', 'pending_verification'].contains(_suCo!['status']))
+                      XuatHien.thuTu(1, child: _phanXuLy()),
+                    XuatHien.thuTu(2, child: _banDoNho()),
                     XuatHien.thuTu(2, child: _soSanh()),
                     if (_coTheDuyet) XuatHien.thuTu(3, child: _phanDuyet()),
-                    if (_suCo!['status'] == 'approved') ...[
+                    if (_suCo!['status'] == 'approved' && _duocDuyet) ...[
                       const SizedBox(height: 4),
                       SizedBox(
                         width: double.infinity,
-                        child: ElevatedButton.icon(
+                        child: OutlinedButton.icon(
                           onPressed: _dangGui ? null : _daXuLy,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.tot,
-                            minimumSize: const Size.fromHeight(52),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.tot,
+                            side: const BorderSide(color: AppColors.tot, width: 1.4),
+                            minimumSize: const Size.fromHeight(50),
                           ),
                           icon: const Icon(Icons.task_alt_rounded),
-                          label: const Text('Đánh dấu đã xử lý'),
+                          label: const Text('Đóng sự cố (không cần ra hiện trường)'),
                         ),
                       ),
                     ],
@@ -357,6 +413,180 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                 child: Text('Lý do từ chối: ${s['reject_reason']}',
                     style: const TextStyle(color: AppColors.nguy)),
               ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------- [PHIÊN 21] Xử lý tại hiện trường: ai giữ việc, hạn, giao / thu hồi ----------
+  Widget _phanXuLy() {
+    final s = _suCo!;
+    final tt = s['status'];
+    final nguoi = s['assignee'];
+    final soLanLai = (s['return_count'] as num?)?.toInt() ?? 0;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const OBieuTuong(Icons.engineering_rounded, Color(0xFFEE8A1E), size: 36),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text('Xử lý tại hiện trường',
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                ),
+                if (tt != 'pending_verification')
+                  HanXuLyChip(deadlineAt: s['deadline_at'], overdue: s['overdue'] == true),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (nguoi == null)
+              Text(
+                'Chưa có nhân viên nhận. Sự cố đang nằm trong "Việc cần làm" của nhân viên hiện trường'
+                '${s['deadline_at'] != null ? ', hạn ${gioNgan(docGio(s['deadline_at']))}' : ''}.',
+                style: const TextStyle(color: AppColors.chu2, fontSize: 13),
+              )
+            else
+              NguoiNhanViec(
+                nguoi: nguoi,
+                phu: 'Nhận lúc ${gioNgan(docGio(s['assigned_at']))}'
+                    '${soLanLai > 0 ? ' · làm lại $soLanLai lần' : ''}',
+              ),
+            if (_laBQL && tt != 'pending_verification') ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  if (tt == 'in_progress') ...[
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _dangGui ? null : _thuHoi,
+                        style: OutlinedButton.styleFrom(foregroundColor: AppColors.nguy),
+                        icon: const Icon(Icons.undo_rounded, size: 18),
+                        label: const Text('Thu hồi'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: _dangGui ? null : _giaoViec,
+                      icon: const Icon(Icons.assignment_ind_rounded, size: 18),
+                      label: Text(nguoi == null ? 'Giao việc' : 'Giao người khác'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------- [PHIÊN 21] Nghiệm thu: so ảnh trước / sau ----------
+  Widget _phanNghiemThu() {
+    final s = _suCo!;
+    final c = Map<String, dynamic>.from(s['completion']);
+    final choNghiemThu = s['status'] == 'pending_verification';
+    final goc = _baoCaoGoc;
+    final anhTruoc = (goc?['images'] as List?)?.firstOrNull?.toString();
+    final ver = s['verification'];
+    return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTheme.boThe),
+        side: BorderSide(
+          color: choNghiemThu ? AppColors.ngoc : AppColors.vien,
+          width: choNghiemThu ? 1.6 : 1,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              choNghiemThu
+                  ? 'Nghiệm thu: so ảnh trước / sau'
+                  : s['status'] == 'resolved'
+                      ? 'Kết quả xử lý: trước / sau'
+                      : 'Lần gửi nghiệm thu trước',
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+            ),
+            if (s['assignee'] != null || choNghiemThu)
+              Padding(
+                padding: const EdgeInsets.only(top: 2, bottom: 10),
+                child: Text(
+                  '${s['assignee']?['name'] ?? 'Nhân viên'} báo đã sửa xong'
+                  '${((s['return_count'] as num?) ?? 0) > 0 ? ' (lần ${(s['return_count'] as num) + 1})' : ''}',
+                  style: const TextStyle(fontSize: 12.5, color: AppColors.chu2),
+                ),
+              )
+            else
+              const SizedBox(height: 10),
+            TheTruocSau(
+              anhTruoc: anhTruoc,
+              anhSau: (c['images'] as List?) ?? [],
+              aiStatus: c['ai_status'],
+              aiConfidence: c['ai_confidence'],
+              distanceM: c['distance_m'],
+              note: (c['note'] ?? '').toString(),
+              submittedAt: c['submitted_at'],
+            ),
+            if (!choNghiemThu && ver != null) ...[
+              const SizedBox(height: 10),
+              KhungThongBao(
+                loai: ver['result'] == 'pass' ? LoaiThongBao.thanhCong : LoaiThongBao.loi,
+                tieuDe: ver['result'] == 'pass' ? 'Nghiệm thu đạt' : 'Nghiệm thu chưa đạt',
+                noiDung: '${ver['by_name'] ?? ''} · ${gioNgan(docGio(ver['at']))}'
+                    '${(ver['reason'] ?? '').toString().isNotEmpty ? '\n${ver['reason']}' : ''}',
+              ),
+            ],
+            if (choNghiemThu && _duocDuyet) ...[
+              if (c['ai_status'] == 'still_detected') ...[
+                const SizedBox(height: 10),
+                const KhungThongBao(
+                  loai: LoaiThongBao.canhBao,
+                  icon: Icons.report_rounded,
+                  tieuDe: 'AI vẫn thấy sự cố trong ảnh sau sửa',
+                  noiDung: 'Có thể chưa sửa xong, hoặc ảnh chụp cả phần chưa sửa. Hãy so kỹ 2 ảnh.',
+                ),
+              ],
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _dangGui ? null : () => _nghiemThu(false),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.nguy,
+                        side: const BorderSide(color: Color(0xFFF2B8B8), width: 1.4),
+                        minimumSize: const Size.fromHeight(50),
+                      ),
+                      icon: const Icon(Icons.replay_rounded),
+                      label: const Text('Chưa đạt'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 2,
+                    child: ElevatedButton.icon(
+                      onPressed: _dangGui ? null : () => _nghiemThu(true),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.tot,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size.fromHeight(50),
+                      ),
+                      icon: const Icon(Icons.task_alt_rounded),
+                      label: const Text('Nghiệm thu đạt'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -508,7 +738,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                     SeverityChip(aiSeverity: s['ai_severity']),
                   ]),
                   const SizedBox(width: 6),
-                  _cot(aiDuyet ? 'AI tự duyệt' : 'Admin',
+                  _cot(aiDuyet ? 'AI tự duyệt' : 'Kiểm duyệt',
                       aiDuyet ? Icons.smart_toy : Icons.verified_user_outlined, [
                     _chuNho('Chốt loại',
                         daDuyet ? (kCategoryNames[s['category_code']] ?? '—') : 'Chưa duyệt'),
@@ -551,9 +781,9 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
 
   // ---------- 4. Khung chốt loại + mức và 2 nút Từ chối / Duyệt ----------
   Widget _phanDuyet() {
-    final daDuyet = _suCo!['status'] == 'approved';
+    final daDuyet = _suCo!['status'] != 'pending_review'; // [PHIÊN 21] gồm cả đang xử lý
     final aiGoiY = kSeverityNames[_suCo!['ai_severity']];
-    // [PHIÊN 14B] Sự cố AI tự duyệt: quản trị viên vẫn kiểm tra lại được (xác nhận hoặc từ chối)
+    // [PHIÊN 14B] Sự cố AI tự duyệt: kiểm duyệt viên vẫn kiểm tra lại được (xác nhận hoặc từ chối)
     final aiDuyet = daDuyet && _laAIDuyet;
 
     // [PHIÊN 15] Khung duyệt: viền xanh cho nổi bật, đây là việc chính của màn hình
@@ -580,7 +810,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                 padding: EdgeInsets.only(top: 4),
                 child: Text(
                   'AI nhận diện đúng loại người gửi chọn nên đã tự duyệt và chốt mức theo KNN. '
-                  'Bấm "Xác nhận" để quản trị viên chốt lại, hoặc "Từ chối" nếu AI duyệt sai '
+                  'Bấm "Xác nhận" để kiểm duyệt viên chốt lại, hoặc "Từ chối" nếu AI duyệt sai '
                   '(người gửi không bị tính vi phạm).',
                   style: TextStyle(fontSize: 12, color: AppColors.chu2),
                 ),
@@ -593,7 +823,10 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
               items: kCategoryNames.entries
                   .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
                   .toList(),
-              onChanged: _dangGui ? null : (v) => setState(() => _loaiChon = v),
+              // [PHIÊN 21] Đã có nhân viên nhận việc thì không đổi loại nữa
+              onChanged: _dangGui || _dangXuLy.contains(_suCo!['status'])
+                  ? null
+                  : (v) => setState(() => _loaiChon = v),
             ),
             const SizedBox(height: 8),
             Text(aiGoiY != null
@@ -617,7 +850,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
               children: [
                 // [PHIÊN 13E] Sự cố đã duyệt (đang chờ xử lý) thì không từ chối nữa,
                 // chỉ cập nhật mức/loại hoặc đánh dấu đã xử lý
-                if (!daDuyet || aiDuyet) ...[
+                if ((!daDuyet || aiDuyet) && !_dangXuLy.contains(_suCo!['status'])) ...[
                   Expanded(
                     child: OutlinedButton(
                       onPressed: _dangGui ? null : _tuChoiSuCo,
@@ -672,7 +905,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
       ));
     }
 
-    // [PHIÊN 14B] AI tự duyệt (giữ mốc này kể cả khi quản trị viên xem lại sau)
+    // [PHIÊN 14B] AI tự duyệt (giữ mốc này kể cả khi kiểm duyệt viên xem lại sau)
     final tAIDuyet = _docGio(s['auto_approved_at']);
     if (tAIDuyet != null) {
       suKien.add(_SuKien(tAIDuyet, Icons.auto_awesome_rounded, AppColors.ngoc, 'AI tự duyệt',
@@ -682,14 +915,36 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     // Admin duyệt hoặc từ chối (AI tự duyệt thì không có người duyệt: mốc đã thêm ở trên)
     final tDuyet = _docGio(s['reviewed_at']);
     if (tDuyet != null && !(tAIDuyet != null && s['reviewed_by_name'] == null)) {
-      final nguoi = s['reviewed_by_name'] ?? 'admin';
+      final nguoi = s['reviewed_by_name'] ?? 'kiểm duyệt viên';
       if (s['status'] == 'rejected') {
         suKien.add(_SuKien(tDuyet, Icons.cancel, AppColors.nguy, 'Bị từ chối',
             'bởi $nguoi · ${s['reject_reason'] ?? ''}'));
       } else {
-        suKien.add(_SuKien(tDuyet, Icons.verified, AppColors.tot, 'Admin duyệt',
+        suKien.add(_SuKien(tDuyet, Icons.verified, AppColors.tot, 'Kiểm duyệt viên duyệt',
             'bởi $nguoi · mức ${kSeverityNames[s['severity']] ?? '—'}'));
       }
+    }
+
+    // [PHIÊN 21] Các bước xử lý + nghiệm thu (nhận việc, giao, gửi ảnh, đạt / chưa đạt, thu hồi, quá hạn)
+    const buoc = {
+      'claimed': ('Nhân viên nhận việc', Icons.pan_tool_alt_rounded, Color(0xFFEE8A1E)),
+      'assigned': ('Ban quản lý giao việc', Icons.assignment_ind_rounded, Color(0xFFEE8A1E)),
+      'submitted': ('Gửi ảnh nghiệm thu', Icons.photo_camera_rounded, AppColors.ngoc),
+      'verified_pass': ('Nghiệm thu đạt', Icons.task_alt_rounded, AppColors.tot),
+      'verified_fail': ('Nghiệm thu chưa đạt', Icons.replay_rounded, AppColors.nguy),
+      'revoked': ('Thu hồi việc', Icons.undo_rounded, AppColors.chu2),
+      'overdue': ('Quá hạn xử lý', Icons.alarm_rounded, AppColors.nguy),
+    };
+    for (final h in (s['history'] as List?) ?? []) {
+      final b = buoc[h['action']];
+      final t = _docGio(h['at']);
+      if (b == null || t == null) continue;
+      final chiTiet = [
+        if (h['by_name'] != null) 'bởi ${h['by_name']}',
+        if (h['to_name'] != null && h['action'] != 'claimed') 'cho ${h['to_name']}',
+        if ((h['note'] ?? '').toString().isNotEmpty) h['note'],
+      ].join(' · ');
+      suKien.add(_SuKien(t, b.$2, b.$3, b.$1, chiTiet));
     }
 
     // Người dân xác nhận "Vẫn còn" gần nhất
@@ -703,9 +958,11 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     final tXuLy = _docGio(s['resolved_at']);
     if (tXuLy != null) {
       suKien.add(_SuKien(tXuLy, Icons.task_alt, AppColors.tot, 'Đã xử lý',
-          s['resolved_by_name'] != null
-              ? 'bởi ${s['resolved_by_name']}'
-              : 'Tự đóng: nhiều người dân xác nhận "Đã hết"'));
+          s['resolved_via'] == 'verification'
+              ? 'Đóng qua nghiệm thu${s['resolved_by_name'] != null ? ' · ${s['resolved_by_name']}' : ''}'
+              : s['resolved_by_name'] != null
+                  ? 'bởi ${s['resolved_by_name']}'
+                  : 'Tự đóng: nhiều người dân xác nhận "Đã hết"'));
     }
 
     suKien.sort((a, b) => a.thoiDiem.compareTo(b.thoiDiem));
@@ -808,6 +1065,22 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
             ),
             Text(_thoiGian(r['created_at']),
                 style: const TextStyle(color: AppColors.chu3, fontSize: 12)),
+            // [PHIÊN 21] Người gửi đang bị khóa quyền gửi: báo cáo cũ vẫn duyệt bình thường
+            if (r['user_report_locked'] == true || r['violation_counted'] == true)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    if (r['user_report_locked'] == true)
+                      const NhanTrangThai('Người gửi đang bị khóa quyền gửi', AppColors.nguy,
+                          icon: Icons.lock_person_rounded),
+                    if (r['violation_counted'] == true)
+                      const NhanTrangThai('Đã tính vi phạm', AppColors.cam, icon: Icons.gpp_maybe_rounded),
+                  ],
+                ),
+              ),
 
             // Ảnh: vuốt ngang nếu có nhiều ảnh
             if (anh.isNotEmpty) ...[
@@ -879,7 +1152,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                     style: const TextStyle(fontStyle: FontStyle.italic, fontSize: 12)),
             ],
 
-            // [PHIÊN 14B] Báo cáo được AI tự duyệt hay chuyển quản trị viên, vì sao
+            // [PHIÊN 14B] Báo cáo được AI tự duyệt hay chuyển kiểm duyệt viên, vì sao
             if (r['auto_decision'] != null)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
@@ -893,7 +1166,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                       child: Text(
                         r['auto_approved'] == true
                             ? 'AI tự duyệt: nhận diện đúng loại người gửi chọn'
-                            : 'Chuyển quản trị viên duyệt: '
+                            : 'Chuyển kiểm duyệt viên duyệt: '
                                 '${_lyDoChuyenAdmin[r['auto_decision']] ?? r['auto_decision']}',
                         style: TextStyle(
                           fontSize: 12,
@@ -916,7 +1189,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton.icon(
-                  onPressed: _dangGui ? null : () => _loaiReport(r['id']),
+                  onPressed: _dangGui ? null : () => _loaiReport(r),
                   icon: const Icon(Icons.block, size: 18),
                   label: const Text('Loại báo cáo này'),
                   style: TextButton.styleFrom(foregroundColor: AppColors.nguy),

@@ -7,7 +7,8 @@ const { ganHoacTaoMoi, goNguoiBao, tinhLaiMucAI, tuDuyetSuCo } = require('../ser
 const { coCauHoi, cauTraLoiHopLe, danhGiaMucDo } = require('../services/severityService');
 const { baoBiTuChoi } = require('../services/notificationService');
 const { danhDauDaGui } = require('./reportSessionController'); // [PHIÊN 14B]
-const { SO_LAN_KHOA, ghiViPham } = require('../services/strikeService'); // [PHIÊN 14B]
+const { SO_LAN_KHOA, ghiViPham, tomTatViPham } = require('../services/strikeService'); // [PHIÊN 14B]
+const { maViPham } = require('../config/violations'); // [PHIÊN 21]
 
 // [PHIÊN 14B] Lý do (dễ hiểu) khi AI không nhận ra sự cố, theo kết quả đo chất lượng ảnh của ai-service
 const LY_DO_ANH = {
@@ -19,7 +20,7 @@ const LY_DO_ANH = {
 
 // [PHIÊN 14B] Các loại model AI nhận diện được, và tên tiếng Việt để báo cho người dùng
 // [PHIÊN 14D] Lấy từ danh mục dùng chung (đã bỏ Ngập nước và Khác, thêm Nứt đường)
-const { LOAI, LOAI_AI, TEN_LOAI, laLoaiHopLe } = require('../config/categories');
+const { LOAI, LOAI_AI, TEN_LOAI, TEN_LOAI_THUONG, laLoaiHopLe } = require('../config/categories');
 
 // [PHIÊN 14B] ĐIỀU KIỆN AI TỰ DUYỆT: loại AI tin nhất (detections[0]) TRÙNG loại người gửi chọn
 // và độ tin cậy >= ngưỡng. Còn lại để quản trị viên duyệt, kèm lý do
@@ -53,6 +54,8 @@ const khungAI = (aiResult) => {
     }));
 };
 
+exports.khungAI = khungAI; // [PHIÊN 21] dùng lại cho ảnh nghiệm thu
+
 // [PHIÊN 8] Chống spam: tối đa 5 báo cáo trong 10 phút cho mỗi tài khoản
 const GIOI_HAN_SO_BAO = 5;
 const GIOI_HAN_PHUT = 10;
@@ -65,6 +68,7 @@ const bamAnh = (duongDan) => new Promise((xong, loi) => {
     .on('end', () => xong(hash.digest('hex')))
     .on('error', loi);
 });
+exports.bamAnh = bamAnh; // [PHIÊN 21] chống dùng lại ảnh báo cáo làm ảnh nghiệm thu
 // Xóa ảnh vừa upload khi không lưu report (báo trùng, thiếu dữ liệu, lỗi)
 const xoaAnhDaUpload = (files) => {
   (files || []).forEach(file => fs.unlink(file.path, () => {}));
@@ -85,7 +89,7 @@ exports.createReport = async (req, res) => {
       xoaAnhDaUpload(req.files);
       return res.status(400).json({ message: 'Thiếu loại vấn đề hoặc tọa độ' });
     }
-    // [PHIÊN 14D] Chỉ nhận 4 loại: ổ gà, sụt lở, cây đổ, nứt đường
+    // [PHIÊN 14D] Chỉ nhận 4 loại: ổ gà, sụt lún, cây đổ, nứt đường
     if (!laLoaiHopLe(category_code)) {
       xoaAnhDaUpload(req.files);
       return res.status(400).json({ message: 'Loại sự cố không hợp lệ. Vui lòng cập nhật ứng dụng' });
@@ -252,6 +256,7 @@ exports.previewAI = async (req, res) => {
     if (!kq || !Array.isArray(kq.detections)) {
       return res.json({
         status: 'error',
+        loai_ai: LOAI_AI, // [PHIÊN 20] các loại model đang chạy nhận diện được (app dùng để báo đúng)
         message: 'AI đang bận nên chưa nhận diện được. Bạn vẫn gửi phản ánh bình thường'
       });
     }
@@ -261,15 +266,19 @@ exports.previewAI = async (req, res) => {
     if (hopLe.length === 0) {
       // Giải thích vì sao: lỗi chất lượng ảnh (nếu đo được) + các nguyên nhân thường gặp
       const loiAnh = (kq.quality?.issues || []).filter(v => LY_DO_ANH[v]).map(v => LY_DO_ANH[v]);
+      // [PHIÊN 20] Câu giải thích theo đúng các loại model đang chạy nhận diện được
+      const tenAI = LOAI_AI.map(l => TEN_LOAI_THUONG[l]);
+      const chuaHoc = LOAI.filter(l => !LOAI_AI.includes(l));
       const reasons = [
         ...loiAnh,
-        'Không thấy ổ gà, sụt lở hay cây đổ trong ảnh: có thể chụp quá xa, '
-          + 'sự cố bị che khuất, hoặc ảnh không phải hiện trường',
-        'Nếu là vết NỨT ĐƯỜNG: AI chưa được huấn luyện nhận diện loại này, '
-          + 'bạn chọn loại "Nứt đường" và gửi bình thường, quản trị viên sẽ duyệt'
+        `Không thấy ${tenAI.length > 1 ? `${tenAI.slice(0, -1).join(', ')} hay ${tenAI.at(-1)}` : tenAI[0]} `
+          + 'trong ảnh: có thể chụp quá xa, sự cố bị che khuất, hoặc ảnh không phải hiện trường',
+        ...chuaHoc.map(l => `Nếu là ${TEN_LOAI_THUONG[l]}: AI chưa được huấn luyện nhận diện loại này, `
+          + `bạn chọn loại "${TEN_LOAI[l]}" và gửi bình thường, kiểm duyệt viên sẽ duyệt`)
       ];
       return res.json({
         status: 'no_detection',
+        loai_ai: LOAI_AI,
         count: 0,
         reasons,
         quality: kq.quality || null,
@@ -286,6 +295,7 @@ exports.previewAI = async (req, res) => {
     const soVatThe = hopLe.filter(d => String(d.label).toLowerCase() === label).length;
     res.json({
       status: 'detected',
+      loai_ai: LOAI_AI,
       label,
       confidence: dau.confidence,
       count: soVatThe,
@@ -309,7 +319,8 @@ exports.getMapReports = async (req, res) => {
     const incidents = await Incident.find({
       category_code: { $in: LOAI }, // [PHIÊN 16] loại đã bỏ (Ngập nước...) không lên bản đồ
       $or: [
-        { status: 'approved' },
+        // [PHIÊN 21] Đang xử lý / chờ nghiệm thu vẫn hiện để người dân biết nguy hiểm còn đó
+        { status: { $in: ['approved', 'in_progress', 'pending_verification'] } },
         { status: 'resolved', resolved_at: { $gte: new Date(Date.now() - BA_NGAY) } }
       ]
     }).lean();
@@ -390,9 +401,10 @@ exports.confirmReport = async (req, res) => {
 
     // [PHIÊN 3] Report đầu tiên được duyệt thì sự cố được duyệt, hiện lên bản đồ
     if (report.incident_id) {
+      const luc = new Date();
       await Incident.updateOne(
         { _id: report.incident_id, status: 'pending_review' },
-        { status: 'approved' }
+        { status: 'approved', approved_at: luc, $push: { history: { action: 'approved', by: req.user._id, at: luc } } }
       );
     }
 
@@ -403,17 +415,19 @@ exports.confirmReport = async (req, res) => {
 };
 
 // [PHIÊN 5] LOẠI 1 BÁO CÁO trong sự cố (bắt buộc lý do). Body: { "reason": "..." }
+// [PHIÊN 21] Body: { "reason_code": "false_location", "note": "..." } (lý do chuẩn, config/violations.js)
 exports.rejectReport = async (req, res) => {
   try {
-    const reason = (req.body?.reason || '').trim();
-    if (reason.length < 5) {
-      return res.status(400).json({ message: 'Vui lòng nhập lý do (ít nhất 5 ký tự)' });
-    }
+    const lyDo = require('./incidentController').docLyDo(req.body);
+    if (lyDo.loi) return res.status(400).json({ message: lyDo.loi });
 
     // [PHIÊN 14B] Chỉ từ chối báo cáo chưa bị từ chối (tránh tính vi phạm 2 lần)
     const report = await Report.findOneAndUpdate(
       { _id: req.params.id, status: { $ne: 'rejected' } },
-      { status: 'rejected', reject_reason: reason, reviewed_by: req.user._id, reviewed_at: new Date() },
+      {
+        status: 'rejected', reject_reason: lyDo.cau, reject_code: lyDo.code,
+        reviewed_by: req.user._id, reviewed_at: new Date()
+      },
       { returnDocument: 'after' }
     );
 
@@ -429,26 +443,39 @@ exports.rejectReport = async (req, res) => {
       await goNguoiBao(report.incident_id, report.user_id);
       await tinhLaiMucAI(report.incident_id); // bỏ report này ra khi tính mức
     }
-    
-    // [PHIÊN 14B] Tính 1 lần vi phạm cho người gửi, đủ 3 lần thì tự khóa tài khoản.
-    // Báo cáo AI đã tự duyệt thì không tính: người dân làm đúng theo AI, lỗi nằm ở AI
-    const viPham = report.auto_approved ? new Map() : await ghiViPham([report.user_id]);
+
+    // [PHIÊN 21] Vi phạm theo luật mới: chỉ lỗi cố ý mới tính (báo cáo AI đã tự duyệt không tính)
+    const maVP = lyDo.code ? maViPham(lyDo.code, report) : null;
+    if (maVP) await Report.updateOne({ _id: report._id }, { violation_counted: true });
+    const viPham = await ghiViPham([{
+      user_id: report.user_id,
+      report_id: report._id,
+      incident_id: report.incident_id,
+      category_code: report.category_code,
+      note: lyDo.note,
+      reason_code: maVP
+    }], req.user._id);
     const v = viPham.get(String(report.user_id));
 
     // [PHIÊN 7] Báo cho người gửi kèm lý do (+ số lần vi phạm)
-    await baoBiTuChoi([report.user_id], report.category_code, reason, report.incident_id, viPham);
+    await baoBiTuChoi([report.user_id], report.category_code, lyDo.cau, report.incident_id, viPham);
     res.json({
       message: 'Đã loại báo cáo' +
-        (report.auto_approved ? ' (AI đã tự duyệt báo cáo này nên không tính vi phạm)' : '') + (v
-        ? (v.locked && v.strikes >= SO_LAN_KHOA
-          ? `. Người gửi đủ ${SO_LAN_KHOA} lần bị từ chối nên tài khoản đã bị khóa tự động`
-          : ` (người gửi: ${v.strikes}/${SO_LAN_KHOA} lần vi phạm)`)
-        : ''),
+        (report.auto_approved ? ' (AI đã tự duyệt báo cáo này nên không tính vi phạm)'
+          : v?.just_locked ? `. Người gửi đủ ${SO_LAN_KHOA} vi phạm nên bị khóa quyền gửi báo cáo`
+            : v?.counted ? ` (người gửi: ${v.strikes}/${SO_LAN_KHOA} vi phạm)`
+              : tomTatViPham(viPham)),
       report
     });
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }
+};
+
+// [PHIÊN 21] LÝ DO TỪ CHỐI CHUẨN + luật tính vi phạm (cho màn từ chối của Kiểm duyệt viên)
+exports.getRejectReasons = (req, res) => {
+  const { danhSachLyDo, SO_LAN_KHOA: GIOI_HAN } = require('../config/violations');
+  res.json({ reasons: danhSachLyDo(), strike_limit: GIOI_HAN });
 };
 
 // [PHIÊN 6] BÁO CÁO CỦA TÔI: các report mình đã gửi + trạng thái sự cố chứa nó
@@ -463,7 +490,8 @@ exports.getMyReports = async (req, res) => {
       .sort({ created_at: -1 })
       .limit(100)
       .populate('incident_id', 'status severity ai_severity category_code report_count reviewed_at ' +
-        'resolved_at resolved_by auto_approved auto_approved_at still_count gone_count votes')
+        'resolved_at resolved_by auto_approved auto_approved_at still_count gone_count votes ' +
+        'assigned_at completion resolved_via')
       .lean();
 
     res.json(reports.map(r => {
@@ -480,6 +508,8 @@ exports.getMyReports = async (req, res) => {
         category_code: r.category_code,
         status: r.status,
         reject_reason: r.reject_reason,
+        reject_code: r.reject_code || null, // [PHIÊN 21]
+        violation_counted: r.violation_counted === true,
         image_url: r.images?.[0] || null,
         images: r.images || [],
         address_text: r.address_text,
@@ -517,7 +547,13 @@ exports.getMyReports = async (req, res) => {
           auto_approved_at: sc.auto_approved_at || null,
           still_count: sc.still_count || 0,
           gone_count: sc.gone_count || 0,
-          my_vote: phieuCuaToi ? phieuCuaToi.value : null
+          my_vote: phieuCuaToi ? phieuCuaToi.value : null,
+          // [PHIÊN 21] tiến độ xử lý (người dân chỉ thấy mốc thời gian, không thấy tên nhân viên)
+          assigned_at: sc.assigned_at || null,
+          completion_submitted_at: sc.completion?.submitted_at || null,
+          completion_image_url: sc.status === 'resolved' && sc.resolved_via === 'verification'
+            ? (sc.completion?.images?.[0] || null) : null,
+          resolved_via: sc.resolved_via || null
         } : null
       };
     }));

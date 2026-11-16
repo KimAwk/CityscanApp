@@ -45,12 +45,20 @@ class _NotificationBellState extends State<NotificationBell> {
   Timer? _henGio;
   final List<StreamSubscription> _cacLangNghe = [];
 
+  // [PHIÊN 21] Màn nhân sự có nhiều tab, mỗi tab 1 chuông (IndexedStack giữ cả tab đang ẩn):
+  // chỉ 1 chuông (chuông tạo đầu tiên còn sống) nghe thông báo đẩy, tránh hiện 2 thanh báo / mở 2 lần
+  static _NotificationBellState? _chuongNghe;
+  static bool _daXuLyTinMoApp = false;
+
   @override
   void initState() {
     super.initState();
     _kiemTra();
     _henGio = Timer.periodic(const Duration(seconds: 30), (_) => _kiemTra());
-    _ngheThongBaoDay();
+    if (_chuongNghe == null) {
+      _chuongNghe = this;
+      _ngheThongBaoDay();
+    }
   }
 
   @override
@@ -59,6 +67,7 @@ class _NotificationBellState extends State<NotificationBell> {
     for (final l in _cacLangNghe) {
       l.cancel();
     }
+    if (_chuongNghe == this) _chuongNghe = null;
     super.dispose();
   }
 
@@ -99,7 +108,10 @@ class _NotificationBellState extends State<NotificationBell> {
 
       // App ĐÃ TẮT, được mở lên do bấm vào thông báo: cũng mở màn thông báo
       final tinMoApp = await FirebaseMessaging.instance.getInitialMessage();
-      if (tinMoApp != null && mounted) _mo();
+      if (tinMoApp != null && mounted && !_daXuLyTinMoApp) {
+        _daXuLyTinMoApp = true;
+        _mo();
+      }
     } catch (e) {
       debugPrint('Không nghe được thông báo đẩy: $e');
     }

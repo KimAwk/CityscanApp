@@ -1,10 +1,10 @@
 // ĐÁNH GIÁ MỨC ĐỘ NGUY HIỂM cho 1 report
 // [PHIÊN 14B] Dùng thuật toán K-láng giềng gần nhất (KNN) thay cho luật cố định:
 //   1. Mỗi báo cáo được mô tả bằng 3 đặc trưng (đã chuẩn hóa về 0..1):
-//        x1 = mức câu trả lời của người gửi (vd sụt lở: không chắn 0 · chắn một phần 0,5 · chắn hết 1)
+//        x1 = mức câu trả lời của người gửi (vd sụt lún: không chắn 0 · chắn một phần 0,5 · chắn hết 1)
 //        x2 = số vật thể AI phát hiện (tối đa 5)   -> min(số, 5) / 5
 //        x3 = tỉ lệ diện tích vật thể trong ảnh    -> min(tỉ lệ, Amax) / Amax
-//             (Amax theo loại: ổ gà 40% · sụt lở 60% · cây đổ 60% · nứt đường 40%)
+//             (Amax theo loại: ổ gà 40% · sụt lún 60% · cây đổ 60% · nứt đường 40%)
 //   2. Khoảng cách Euclid có trọng số: d = √(2·Δx1² + Δx2² + Δx3²)
 //      (câu trả lời nặng gấp đôi vì chứa thông tin ảnh không đo được: chắn đường, dây điện, lún)
 //   3. Lấy k mẫu gần nhất CÙNG LOẠI sự cố, mỗi mẫu bỏ phiếu cho mức của nó với sức nặng
@@ -23,7 +23,7 @@ const { THANG_TRA_LOI, TEN_TRA_LOI, MAU_THAM_CHIEU, DIEN_TICH_TOI_DA } = require
 // Thứ tự 4 mức từ nhẹ đến nặng
 const MUC = ['low', 'medium', 'high', 'danger'];
 const TEN_MUC = { low: 'Thấp', medium: 'Trung bình', high: 'Cao', danger: 'Nguy hiểm' };
-const TEN_LOAI = { pothole: 'ổ gà', landslide: 'vùng sụt lở', fallen_tree: 'cây đổ', crack: 'vết nứt' };
+const TEN_LOAI = { pothole: 'ổ gà', land_subsidence: 'vùng sụt lún', fallen_tree: 'cây đổ', road_crack: 'vết nứt' };
 const { LOAI_AI } = require('../config/categories'); // [PHIÊN 14D] loại AI chưa học thì chỉ dựa câu trả lời
 
 const K_UNG_VIEN = [3, 5, 7];
@@ -213,7 +213,7 @@ exports.danhGiaMucDo = async (category_code, answer, aiResult) => {
       severity: MUC_MAC_DINH,
       confidence: null,
       features: f,
-      reason: `Loại này chưa có tập mẫu: mặc định ${TEN_MUC[MUC_MAC_DINH]}, chờ quản trị viên đánh giá`
+      reason: `Loại này chưa có tập mẫu: mặc định ${TEN_MUC[MUC_MAC_DINH]}, chờ kiểm duyệt viên đánh giá`
     };
   }
 
@@ -223,7 +223,7 @@ exports.danhGiaMucDo = async (category_code, answer, aiResult) => {
   const reason =
     `KNN (k=${k}, ${tapMau.length} mẫu): ${cungMuc.length}/${kq.neighbors.length} ca gần nhất ở mức ` +
     `${TEN_MUC[kq.severity]}, độ tin cậy ${Math.round(kq.confidence * 100)}%` +
-    `${tuAdmin ? `, ${tuAdmin} ca do quản trị viên chốt` : ''}. Căn cứ: ${moTaDacTrung(category_code, f)}`;
+    `${tuAdmin ? `, ${tuAdmin} ca do kiểm duyệt viên chốt` : ''}. Căn cứ: ${moTaDacTrung(category_code, f)}`;
 
   return { severity: kq.severity, confidence: kq.confidence, features: f, reason };
 };

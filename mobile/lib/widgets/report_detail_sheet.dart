@@ -86,15 +86,15 @@ String _truoc(DateTime t) {
   return d.inSeconds < 60 ? 'vừa xong' : '${_khoang(d)} trước';
 }
 
-// Đơn vị đếm theo loại: "3 ổ gà", "1 vùng sụt lở"
+// Đơn vị đếm theo loại: "3 ổ gà", "1 vùng sụt lún"
 const Map<String, String> _donVi = {
   'pothole': 'ổ gà',
-  'landslide': 'vùng sụt lở',
+  'land_subsidence': 'vùng sụt lún',
   'fallen_tree': 'cây đổ',
-  'crack': 'vết nứt',
+  'road_crack': 'vết nứt',
 };
 
-// Vì sao báo cáo phải chờ quản trị viên duyệt (report.auto_decision)
+// Vì sao báo cáo phải chờ kiểm duyệt viên duyệt (report.auto_decision)
 const Map<String, String> _lyDoChoDuyet = {
   'no_detection': 'AI chưa nhận ra sự cố trong ảnh',
   'category_mismatch': 'loại bạn chọn khác loại AI nhận ra',
@@ -111,6 +111,11 @@ const Map<String, String> _lyDoChoDuyet = {
   switch (r['incident_status']) {
     case 'resolved':
       return ('Đã xử lý', AppColors.tot);
+    // [PHIÊN 21] Nhân viên hiện trường đang sửa / đã sửa xong chờ kiểm tra
+    case 'in_progress':
+      return ('Đang xử lý', const Color(0xFFB86E00));
+    case 'pending_verification':
+      return ('Đang nghiệm thu', AppColors.ngoc);
     case 'expired':
       return ('Đã hết hạn', AppColors.chu3);
     default:
@@ -177,7 +182,7 @@ class _KetQuaAI {
     if (r['status'] == 'pending_ai') return 'AI đang kiểm tra ảnh...';
     if (r['auto_decision'] == 'unsupported' || !kAiCategories.contains(loai)) {
       return '${kCategoryNames[loai] ?? 'Loại này'}: AI chưa được huấn luyện nhận diện, '
-          'quản trị viên sẽ xem ảnh';
+          'kiểm duyệt viên sẽ xem ảnh';
     }
     if (r['auto_decision'] == 'ai_error') return 'AI đang bận nên chưa xem được ảnh';
     if (!coKetQua) return 'Chưa có kết quả AI cho báo cáo này';
@@ -278,7 +283,9 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
             AppColors.nguy,
             Icons.cancel_outlined,
             'Lý do từ chối: ${r['reject_reason'] ?? 'không ghi lý do'}'
-            '${r['auto_approved'] == true ? '\nAI đã tự duyệt báo cáo này trước đó nên bạn không bị tính vi phạm.' : ''}',
+            '${r['auto_approved'] == true ? '\nAI đã tự duyệt báo cáo này trước đó nên bạn không bị tính vi phạm.' : ''}'
+            // [PHIÊN 21] Chỉ lỗi cố ý mới tính vi phạm
+            '${r['auto_approved'] != true && r['reject_code'] != null ? (r['violation_counted'] == true ? '\nBáo cáo này bị tính 1 vi phạm.' : '\nLỗi này không tính vi phạm.') : ''}',
           ),
         ],
 
@@ -438,11 +445,11 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
         _Moc(
           _TT.dangLam,
           Icons.hourglass_top,
-          'Chờ quản trị viên duyệt',
+          'Chờ kiểm duyệt viên duyệt',
           null,
           lyDo != null
-              ? 'Chuyển quản trị viên vì $lyDo'
-              : 'Quản trị viên sẽ xem ảnh và mô tả của bạn',
+              ? 'Chuyển kiểm duyệt viên vì $lyDo'
+              : 'Kiểm duyệt viên sẽ xem ảnh và mô tả của bạn',
         ),
       );
     } else if (r['auto_approved'] == true) {
@@ -461,7 +468,7 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
         _Moc(
           _TT.xong,
           Icons.verified_user,
-          'Quản trị viên duyệt',
+          'Kiểm duyệt viên duyệt',
           duyet == null ? null : _gioNgan(duyet),
           '${muc != null ? 'Chốt mức $muc' : 'Đã xác nhận sự cố'}$sauKhiGui',
         ),
@@ -469,16 +476,45 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
     }
 
     // 4. Xử lý
+    // [PHIÊN 21] Thêm 2 bước của nhân viên hiện trường: đang sửa, đã sửa xong chờ nghiệm thu
+    final nhanViec = _docGio(_sc['assigned_at']);
+    final guiNghiemThu = _docGio(_sc['completion_submitted_at']);
     switch (r['incident_status']) {
       case 'resolved':
+        final quaNghiemThu = _sc['resolved_via'] == 'verification';
         cacMoc.add(
           _Moc(
             _TT.xong,
             Icons.task_alt,
             'Đã xử lý',
             xuLy == null ? null : _gioNgan(xuLy),
-            '${_sc['resolved_by_people'] == true ? 'Nhiều người dân xác nhận sự cố đã hết' : 'Quản trị viên xác nhận đã khắc phục'}'
+            '${_sc['resolved_by_people'] == true
+                    ? 'Nhiều người dân xác nhận sự cố đã hết'
+                    : quaNghiemThu
+                    ? 'Nhân viên hiện trường đã sửa, ảnh sau khi sửa được kiểm tra đạt'
+                    : 'Kiểm duyệt viên xác nhận đã khắc phục'}'
                 '${gui != null && xuLy != null ? ' · ${_khoang(xuLy.difference(gui))} kể từ lúc bạn gửi' : ''}',
+          ),
+        );
+      case 'in_progress':
+        cacMoc.add(
+          _Moc(
+            _TT.dangLam,
+            Icons.engineering,
+            'Nhân viên đang xử lý',
+            nhanViec == null ? null : _gioNgan(nhanViec),
+            'Đã có nhân viên hiện trường nhận việc và đang khắc phục'
+                '${nhanViec != null ? ' · đã ${_khoang(DateTime.now().difference(nhanViec))}' : ''}',
+          ),
+        );
+      case 'pending_verification':
+        cacMoc.add(
+          _Moc(
+            _TT.dangLam,
+            Icons.fact_check,
+            'Đã sửa xong, đang nghiệm thu',
+            guiNghiemThu == null ? null : _gioNgan(guiNghiemThu),
+            'Nhân viên đã gửi ảnh sau khi sửa, đang chờ kiểm tra lại',
           ),
         );
       case 'expired':
@@ -567,10 +603,10 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
               const SizedBox(height: 6),
               Text(
                 r['severity'] != null && r['auto_approved'] != true
-                    ? 'Mức chính thức do quản trị viên chốt: ${kSeverityNames[r['severity']]}'
+                    ? 'Mức chính thức do kiểm duyệt viên chốt: ${kSeverityNames[r['severity']]}'
                     : r['severity'] != null
                     ? 'AI tự chốt mức theo thuật toán KNN (so với các ca tương tự đã biết mức)'
-                    : 'Mức AI gợi ý, chờ quản trị viên chốt',
+                    : 'Mức AI gợi ý, chờ kiểm duyệt viên chốt',
                 style: const TextStyle(fontSize: 12, color: AppColors.chu2),
               ),
               if (canCu.isNotEmpty)
@@ -587,7 +623,7 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
               _hop(
                 AppColors.cam,
                 Icons.admin_panel_settings,
-                'Báo cáo chờ quản trị viên duyệt vì ${_lyDoChoDuyet[r['auto_decision']]}',
+                'Báo cáo chờ kiểm duyệt viên duyệt vì ${_lyDoChoDuyet[r['auto_decision']]}',
               ),
             ],
           ],
@@ -654,7 +690,7 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
             if (loaiChot != null && loaiChot != loaiGui)
               _dong(
                 Icons.swap_horiz,
-                'Quản trị viên đổi thành',
+                'Kiểm duyệt viên đổi thành',
                 kCategoryNames[loaiChot] ?? '$loaiChot',
                 mau: AppColors.cam,
               ),

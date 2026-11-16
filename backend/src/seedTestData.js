@@ -4,20 +4,21 @@ const path = require('path');
 
 // GỬI HÀNG LOẠT ẢNH THỬ NGHIỆM QUA API: node src/seedTestData.js [thư mục ảnh]
 // Cấu trúc thư mục (mặc định backend/test-images):
-//   test-images/pothole/*.jpg      test-images/crack/*.jpg
-//   test-images/landslide/*.jpg    test-images/fallen_tree/*.jpg
+//   test-images/pothole/*.jpg           test-images/road_crack/*.jpg
+//   test-images/land_subsidence/*.jpg   test-images/fallen_tree/*.jpg
+// [PHIÊN 20] Tên thư mục cũ (landslide, crack, Land-Subsidence...) cũng được: tự đổi về mã loại
 // Tên thư mục con = loại NGƯỜI GỬI KHAI BÁO. Muốn thử AI phát hiện khai sai,
 // cố ý bỏ ảnh cây đổ vào thư mục pothole...
 
 const API = `http://localhost:${process.env.PORT || 3000}/api`;
 const AI_URL = process.env.AI_SERVICE_URL || 'http://localhost:5000';
 const MAT_KHAU = 'demo123';
-const { LOAI: LOAI_HOP_LE } = require('./config/categories'); // [PHIÊN 14D]
+const { LOAI: LOAI_HOP_LE, chuanHoaNhan } = require('./config/categories'); // [PHIÊN 14D]
 const CAU_TRA_LOI = {
   pothole: ['le', 'giua_lan'],
-  landslide: ['khong_chan', 'mot_phan', 'chan_het'],
+  land_subsidence: ['khong_chan', 'mot_phan', 'chan_het'],
   fallen_tree: ['khong_chan', 'chan_duong', 'vuong_dien'],
-  crack: ['nut_nho', 'nut_rong', 'nut_lun']
+  road_crack: ['nut_nho', 'nut_rong', 'nut_lun']
 };
 const TAM = { lat: 10.7769, lng: 106.7009 }; // trung tâm TP.HCM
 const BAN_KINH_DO = 0.04;      // rải ngẫu nhiên trong khoảng ±4,4 km
@@ -76,7 +77,7 @@ const chay = async () => {
   const thuMuc = path.resolve(process.argv[2] || path.join(__dirname, '..', 'test-images'));
   if (!fs.existsSync(thuMuc)) {
     console.error(`❌ Không thấy thư mục ảnh: ${thuMuc}`);
-    console.error('   Tạo các thư mục con pothole, landslide, fallen_tree, crack rồi bỏ ảnh vào');
+    console.error('   Tạo các thư mục con pothole, land_subsidence, fallen_tree, road_crack rồi bỏ ảnh vào');
     process.exit(1);
   }
 
@@ -91,10 +92,12 @@ const chay = async () => {
   }
 
   // Liệt kê ảnh theo thư mục loại
+  // [PHIÊN 20] Tên thư mục đổi về mã loại như nhãn model (Land-Subsidence -> land_subsidence...)
   const danhSach = [];
-  for (const loai of LOAI_HOP_LE) {
-    const d = path.join(thuMuc, loai);
-    if (!fs.existsSync(d)) continue;
+  for (const ten of fs.readdirSync(thuMuc)) {
+    const loai = chuanHoaNhan(ten);
+    const d = path.join(thuMuc, ten);
+    if (!loai || !LOAI_HOP_LE.includes(loai) || !fs.statSync(d).isDirectory()) continue;
     for (const f of fs.readdirSync(d)) {
       if (/\.(jpe?g|png)$/i.test(f)) danhSach.push({ loai, file: path.join(d, f) });
     }

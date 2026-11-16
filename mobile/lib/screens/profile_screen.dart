@@ -359,11 +359,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final ten = (_hoSo!['full_name'] ?? '').toString();
     final username = (_hoSo!['username'] ?? '').toString();
     final hienThi = ten.isNotEmpty ? ten : username;
-    // [PHIÊN 14] 3 quyền: Ban quản lý, Quản trị viên, Người dùng
-    final role = (_hoSo!['role'] ?? 'user').toString();
-    final iconQuyen = role == 'manager'
-        ? kRoleIcons['manager']!
-        : (role == 'admin' ? Icons.verified_user_rounded : Icons.person_rounded);
+    // [PHIÊN 21] 4 vai trò: Người dân, Kiểm duyệt viên, Nhân viên hiện trường, Ban quản lý
+    final role = chuanHoaRole(_hoSo!['role']?.toString());
+    final iconQuyen = role == 'citizen' ? Icons.person_rounded : (kRoleIcons[role] ?? Icons.person_rounded);
     final ngayThamGia = _ngay(_hoSo!['created_at']);
     final tk = _hoSo!['stats'] ?? {};
 
@@ -412,7 +410,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             Icon(iconQuyen, size: 14, color: AppColors.nhua),
                             const SizedBox(width: 4),
                             Text(
-                              kRoleNames[role] ?? 'Người dùng',
+                              kRoleNames[role] ?? 'Người dân',
                               style: const TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,

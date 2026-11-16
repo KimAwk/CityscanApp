@@ -39,10 +39,11 @@ const CACH_XU_LY = {
     'Vá bền: cắt vuông mép, làm sạch, tưới nhựa dính bám rồi rải và lu lèn bê tông nhựa nóng',
     'Nhiều ổ gà trên cùng tuyến: khảo sát, cào bóc và thảm lại cả đoạn; kiểm tra thoát nước mặt đường vì nước đọng là nguyên nhân chính'
   ],
-  landslide: [
-    'Ngay lập tức: rào chắn, biển báo, phân luồng; chắn hết đường thì tạm cấm lưu thông và thông báo tuyến tránh',
-    'Dọn đất đá, kiểm tra nền đường và công trình ngầm quanh khu vực (cống, ống cấp nước)',
-    'Gia cố lâu dài: kè, tường chắn, gia cố mái taluy; xử lý nguyên nhân như rò rỉ cống, đào đường thi công',
+  // [PHIÊN 20] Sụt lún (đổi từ "sụt lở"): mặt đường lún, sụp xuống do nền yếu hoặc rỗng bên dưới
+  land_subsidence: [
+    'Ngay lập tức: rào chắn, biển báo, phân luồng; lún sâu hoặc chắn hết đường thì tạm cấm lưu thông và thông báo tuyến tránh',
+    'Tìm nguyên nhân trước khi sửa: rò rỉ cống thoát nước, vỡ ống cấp nước, nền đất yếu, công trình đào đường gần đó',
+    'Sửa tận gốc: xử lý chỗ rò, đào bỏ phần nền hỏng, đắp và lu lèn lại móng rồi mới hoàn trả mặt đường',
     'Theo dõi các vết nứt, lún xung quanh sau mỗi trận mưa lớn'
   ],
   fallen_tree: [
@@ -50,11 +51,11 @@ const CACH_XU_LY = {
     'Cây chắn đường: rào cảnh báo, cưa dọn thân và cành, thông đường trong vài giờ',
     'Sau đó: kiểm tra các cây cùng tuyến (nghiêng, mục gốc, sâu bệnh), tỉa cành trước mùa mưa bão'
   ],
-  crack: [
+  road_crack: [
     'Nứt nhỏ, chân chim: trám vết nứt bằng nhựa đường hoặc vật liệu chuyên dụng để nước không thấm xuống nền',
     'Nứt dài, rộng: cắt mở rộng rồi trám kín; theo dõi xem vết nứt có lan rộng không',
-    'Nứt kèm lún, sụp: rào chắn ngay, khảo sát nền đường và cống ngầm (có thể sắp sụt), xử lý như sụt lở',
-    'AI chưa nhận diện được vết nứt nên báo cáo phải duyệt tay: nên duyệt sớm và thu thập ảnh để huấn luyện thêm cho AI'
+    'Nứt kèm lún, sụp: rào chắn ngay, khảo sát nền đường và cống ngầm (có thể sắp sụt), xử lý như sụt lún',
+    'Khi model AI chưa học vết nứt thì báo cáo phải duyệt tay: nên duyệt sớm và thu thập ảnh để huấn luyện thêm cho AI'
   ]
 };
 
@@ -79,15 +80,14 @@ const thoiGian = (gio) => {
   return `${Math.round(gio / 24)} ngày`;
 };
 const mucCua = (i) => i.severity || i.ai_severity || 'none';
-const laDangMo = (i) => ['pending_review', 'approved'].includes(i.status);
+// [PHIÊN 21] Đang xử lý / chờ nghiệm thu cũng là đang mở
+const { TRANG_THAI_MO, hanXuLy, daQuaHan } = require('../config/incidentFlow');
+const laDangMo = (i) => TRANG_THAI_MO.includes(i.status);
 
-// Sự cố đã duyệt mà chưa xử lý quá hạn đề xuất (Nguy hiểm 24 giờ, Cao 72 giờ)
+// Sự cố đã duyệt mà chưa xử lý quá hạn đề xuất (Nguy hiểm 24 giờ, Cao 3 ngày, TB 5 ngày, Thấp 7 ngày)
 const soGioQuaHan = (i, now) => {
-  const han = HAN_XU_LY_GIO[i.severity];
-  const duyet = msCua(i.reviewed_at);
-  if (i.status !== 'approved' || !han || !duyet) return 0;
-  const gio = (now - duyet) / MOT_GIO;
-  return gio > han ? gio - han : 0;
+  if (!daQuaHan(i, now)) return 0;
+  return (now - hanXuLy(i)) / MOT_GIO;
 };
 
 // Tên đường từ địa chỉ: "80/68 Dương Quảng Hàm, An Nhơn, ..." -> "Dương Quảng Hàm"
@@ -246,7 +246,7 @@ const taoDeXuat = ({ d, diemNong, uuTien, loaiHaiKy, incidents, now }) => {
   if (quaHanKhac > 0) {
     ds.push({
       level: 'warning',
-      title: `${quaHanKhac} sự cố mức Cao quá ${HAN_XU_LY_GIO.high} giờ chưa xử lý`,
+      title: `${quaHanKhac} sự cố khác đã quá hạn xử lý (Cao ${HAN_XU_LY_GIO.high} giờ, Trung bình ${HAN_XU_LY_GIO.medium / 24} ngày, Thấp ${HAN_XU_LY_GIO.low / 24} ngày)`,
       action: 'Lên lịch xử lý trong tuần, gộp các điểm gần nhau để điều một đội làm cả tuyến'
     });
   }
@@ -276,16 +276,16 @@ const taoDeXuat = ({ d, diemNong, uuTien, loaiHaiKy, incidents, now }) => {
         // Kỳ trước quá ít thì % không có ý nghĩa, chỉ nêu số
         title: `Báo cáo ${TEN_LOAI_THUONG[loai]} tăng ${x.prev >= 5 ? `${Math.round((x.now / x.prev - 1) * 100)}%` : 'mạnh'} ` +
           `(${x.prev} → ${x.now})`,
-        action: loai === 'pothole' || loai === 'crack'
+        action: loai === 'pothole' || loai === 'road_crack'
           ? 'Kiểm tra chất lượng mặt đường sau mưa và các tuyến xe tải nặng, chuẩn bị vật tư vá đường'
           : loai === 'fallen_tree'
             ? 'Rà soát cây xanh có nguy cơ đổ, tỉa cành trên các tuyến chính'
-            : 'Rà soát các khu vực có công trình đào đường, mái taluy, cống ngầm'
+            : 'Rà soát các khu vực có công trình đào đường, cống ngầm, đường ống cấp nước (nguyên nhân hay gặp của sụt lún)'
       });
     }
   });
-  const nutChoDuyet = incidents.filter(i => i.category_code === 'crack' && i.status === 'pending_review').length;
-  if (nutChoDuyet >= 3 && !LOAI_AI.includes('crack')) {
+  const nutChoDuyet = incidents.filter(i => i.category_code === 'road_crack' && i.status === 'pending_review').length;
+  if (nutChoDuyet >= 3 && !LOAI_AI.includes('road_crack')) {
     ds.push({
       level: 'info',
       title: `${nutChoDuyet} sự cố nứt đường đang chờ duyệt tay`,
@@ -296,7 +296,7 @@ const taoDeXuat = ({ d, diemNong, uuTien, loaiHaiKy, incidents, now }) => {
   if (tu && tu.auto >= 5 && tu.overturned / tu.auto > 0.1) {
     ds.push({
       level: 'warning',
-      title: `${tu.overturned}/${tu.auto} báo cáo AI tự duyệt bị quản trị viên lật lại`,
+      title: `${tu.overturned}/${tu.auto} báo cáo AI tự duyệt bị kiểm duyệt viên lật lại`,
       action: 'Cân nhắc nâng ngưỡng tin cậy để AI tự duyệt, hoặc kiểm tra lại những loại AI hay nhầm'
     });
   }
@@ -375,9 +375,9 @@ exports.vanBanSoLieu = (nc) => {
   dong.push(`- ${dongKpi('Sự cố mới', k.incidents)}; trong đó mức Nguy hiểm: ${k.danger.value}`);
   dong.push(`- ${dongKpi('Tỉ lệ báo cáo được duyệt', k.approval_rate, phanTram)}`);
   dong.push(`- ${dongKpi('Thời gian xử lý trung bình', k.avg_resolve_hours, thoiGian)}`);
-  dong.push(`- ${dongKpi('Thời gian quản trị viên duyệt (trung vị)', k.median_review_hours, thoiGian)}`);
+  dong.push(`- ${dongKpi('Thời gian kiểm duyệt viên duyệt (trung vị)', k.median_review_hours, thoiGian)}`);
   dong.push(`- ${dongKpi('AI nhận đúng loại sự cố', k.ai_accuracy, phanTram)}`);
-  dong.push(`- ${dongKpi('AI tự động duyệt', k.auto_rate, phanTram)}; bị quản trị viên lật lại: ${d.ai.auto_approval.overturned}`);
+  dong.push(`- ${dongKpi('AI tự động duyệt', k.auto_rate, phanTram)}; bị kiểm duyệt viên lật lại: ${d.ai.auto_approval.overturned}`);
   dong.push(`- ${dongKpi('Người dân hoàn tất gửi phản ánh', k.submission_rate, phanTram)}`);
   dong.push(`- ${dongKpi('Người dân tham gia', k.active_reporters)}`);
   dong.push('');
@@ -396,7 +396,7 @@ exports.vanBanSoLieu = (nc) => {
   dong.push(`- Sự cố chờ duyệt: ${b.pending_review} (lâu nhất ${thoiGian(b.oldest_pending_hours)}); ` +
     `đã duyệt chờ xử lý: ${b.approved_open}; nguy hiểm đang mở: ${b.danger_open}`);
   dong.push(`- Quá hạn xử lý: ${b.overdue} (Nguy hiểm quá ${HAN_XU_LY_GIO.danger} giờ: ${b.overdue_danger}; ` +
-    `hạn mức Cao: ${HAN_XU_LY_GIO.high} giờ)`);
+    `hạn mức Cao ${HAN_XU_LY_GIO.high} giờ, Trung bình ${HAN_XU_LY_GIO.medium} giờ, Thấp ${HAN_XU_LY_GIO.low} giờ)`);
   dong.push('');
   dong.push('ĐIỂM NÓNG - TUYẾN ĐƯỜNG CÓ TỪ 2 SỰ CỐ CHƯA XỬ LÝ (xếp theo mức rủi ro):');
   if (!diemNong.length) dong.push('- Chưa có tuyến đường nào có từ 2 sự cố chưa xử lý');
@@ -422,7 +422,7 @@ const vanBanKienThuc = () => Object.entries(CACH_XU_LY)
   .join('\n');
 
 const huongDanHeThong = (nc) => `Bạn là "Trợ lý điều hành CityScan", trợ lý AI cho Ban quản lý hạ tầng giao thông đô thị.
-CityScan: người dân chụp ảnh phản ánh sự cố đường sá (ổ gà, sụt lở, cây đổ, nứt đường), AI nhận diện ảnh và đánh giá mức độ, quản trị viên duyệt, đơn vị duy tu xử lý. Nhiều người báo cùng một chỗ được gộp thành một sự cố.
+CityScan: người dân chụp ảnh phản ánh sự cố đường sá (ổ gà, sụt lún, cây đổ, nứt đường), AI nhận diện ảnh và đánh giá mức độ, kiểm duyệt viên duyệt, đơn vị duy tu xử lý. Nhiều người báo cùng một chỗ được gộp thành một sự cố.
 
 NGUYÊN TẮC:
 1. Chỉ dựa vào DỮ LIỆU HỆ THỐNG và KIẾN THỨC XỬ LÝ SỰ CỐ bên dưới. Không bịa số liệu, tên đường, sự cố. Dữ liệu không có thì nói rõ "chưa có dữ liệu".
@@ -529,7 +529,7 @@ const vanBanTomTat = (nc) => {
       `đã xử lý ${k.reports_resolved.value}.`,
     `• Đang tồn **${d.open_reports.total}** báo cáo chưa xử lý, ${d.backlog.danger_open} sự cố nguy hiểm đang mở, ` +
       `${d.backlog.overdue} sự cố quá hạn.`,
-    `• Thời gian xử lý trung bình: ${thoiGian(k.avg_resolve_hours.value)}; quản trị viên duyệt mất ${thoiGian(k.median_review_hours.value)}.`,
+    `• Thời gian xử lý trung bình: ${thoiGian(k.avg_resolve_hours.value)}; kiểm duyệt viên duyệt mất ${thoiGian(k.median_review_hours.value)}.`,
     `• AI nhận đúng loại ${phanTram(k.ai_accuracy.value)}, tự duyệt ${phanTram(k.auto_rate.value)} báo cáo.`,
     loaiNhieu && loaiNhieu.received ? `• Nhiều nhất: ${TEN_LOAI_THUONG[loaiNhieu.code]} (${loaiNhieu.received} báo cáo)` +
       `${kvNhieu ? `; khu vực nhiều nhất: ${kvNhieu.area} (${kvNhieu.received})` : ''}.` : null,
@@ -554,8 +554,8 @@ const vanBanNhanLuc = (nc) => {
 // Đoán ý câu hỏi bằng từ khóa (không dấu) rồi trả lời từ số liệu đã tính
 const traLoiTheoLuat = (cauHoi, nc) => {
   const q = boDau(cauHoi);
-  const loai = /o ga|ho tren/.test(q) ? 'pothole' : /sut lo|sat lo|lun/.test(q) ? 'landslide'
-    : /cay do|cay xanh|nhanh cay|cay nga|do cay/.test(q) ? 'fallen_tree' : /nut/.test(q) ? 'crack' : null;
+  const loai = /o ga|ho tren/.test(q) ? 'pothole' : /sut lun|sut lo|sat lo|lun|sup/.test(q) ? 'land_subsidence'
+    : /cay do|cay xanh|nhanh cay|cay nga|do cay/.test(q) ? 'fallen_tree' : /nut/.test(q) ? 'road_crack' : null;
   // Hỏi về 1 tuyến đường cụ thể
   const duong = nc.diemNong.find(g => q.includes(boDau(g.street)));
   if (duong) {

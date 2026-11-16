@@ -4,7 +4,7 @@ const { LOAI, TEN_LOAI } = require('./config/categories');
 const { donDuLieuLoaiCu } = require('./services/categoryCleanup');
 
 // [PHIÊN 14D] CHUYỂN DỮ LIỆU SANG DANH MỤC MỚI: npm run migrate:categories [-- --xac-nhan]
-// Danh mục chỉ còn: ổ gà, sụt lở, cây đổ, nứt đường (bỏ Ngập nước và Khác)
+// Danh mục chỉ còn: ổ gà, sụt lún, cây đổ, nứt đường (bỏ Ngập nước và Khác)
 // [PHIÊN 16] Logic chuyển sang services/categoryCleanup.js; backend cũng tự chạy bước này mỗi lần khởi động
 // Không có --xac-nhan thì chỉ ĐẾM và in ra, không đổi gì (để xem trước cho chắc)
 
@@ -19,6 +19,8 @@ const chay = async () => {
   console.log('Báo cáo sẽ xóa:', kq.bao_cao, JSON.stringify(kq.bao_cao_theo_loai));
   console.log('Sự cố hợp lệ cần đếm lại người báo:', kq.can_dem_lai);
   console.log('Thông báo của sự cố bị xóa:', kq.thong_bao, '| Phiên gửi phản ánh cần bỏ loại cũ:', kq.phien);
+  // [PHIÊN 20] Mã cũ được ĐỔI TÊN (giữ dữ liệu): landslide -> land_subsidence, crack -> road_crack
+  console.log('Bản ghi đổi mã cũ sang mã mới (giữ nguyên dữ liệu):', kq.doi_ma);
 
   if (!kq.co_du_lieu_cu) {
     console.log('\n✅ Database không còn dữ liệu của loại đã bỏ.');

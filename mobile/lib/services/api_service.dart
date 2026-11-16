@@ -154,7 +154,11 @@ class ApiService {
       if (response.statusCode == 201) {
         return {'success': true, 'data': data};
       }
-      return {'success': false, 'message': _message(data, 'Gửi thất bại')};
+      return {
+        'success': false,
+        'message': _message(data, 'Gửi thất bại'),
+        'code': data is Map ? data['code'] : null, // [PHIÊN 21] REPORT_LOCKED: bị khóa quyền gửi
+      };
     } catch (_) {
       return {'success': false, 'message': _loiKetNoi};
     }
@@ -221,19 +225,23 @@ class ApiService {
       );
 
   // Từ chối cả sự cố (bắt buộc lý do)
-  static Future<Map<String, dynamic>> rejectIncident(String id, String reason) =>
-      _postAdmin('/incidents/admin/$id/reject', {'reason': reason}, 'Từ chối thất bại');
+  // [PHIÊN 21] Lý do chuẩn: reasonCode (fake_image, spam, ...) + ghi chú (không bắt buộc)
+  static Future<Map<String, dynamic>> rejectIncident(String id, String reasonCode, String note) =>
+      _postAdmin('/incidents/admin/$id/reject', {'reason_code': reasonCode, 'note': note},
+          'Từ chối thất bại');
 
   // Đánh dấu đã xử lý
-  static Future<Map<String, dynamic>> resolveIncident(String id) =>
-      _postAdmin('/incidents/admin/$id/resolve', {}, 'Cập nhật thất bại');
+  // [PHIÊN 21] Chỉ khi chưa có nhân viên nhận (đóng không cần ra hiện trường), kèm ghi chú
+  static Future<Map<String, dynamic>> resolveIncident(String id, {String note = ''}) =>
+      _postAdmin('/incidents/admin/$id/resolve', {'note': note}, 'Cập nhật thất bại');
 
   // [PHIÊN 8] Người dùng xác nhận "Vẫn còn" (still) / "Đã hết" (gone)
   static Future<Map<String, dynamic>> voteIncident(String id, String value) =>
       _postAdmin('/incidents/$id/vote', {'value': value}, 'Gửi xác nhận thất bại');
-  // Loại 1 báo cáo trong sự cố (bắt buộc lý do)
-  static Future<Map<String, dynamic>> rejectReport(String id, String reason) =>
-      _postAdmin('/reports/admin/$id/reject', {'reason': reason}, 'Loại báo cáo thất bại');
+  // Loại 1 báo cáo trong sự cố (bắt buộc lý do). [PHIÊN 21] lý do chuẩn + ghi chú
+  static Future<Map<String, dynamic>> rejectReport(String id, String reasonCode, String note) =>
+      _postAdmin('/reports/admin/$id/reject', {'reason_code': reasonCode, 'note': note},
+          'Loại báo cáo thất bại');
 
   // LẤY PHẢN ÁNH ĐÃ DUYỆT (cho bản đồ)
   static Future<List<dynamic>> getMapReports() async {
@@ -337,7 +345,7 @@ class ApiService {
     return null; // null = lỗi, khác với danh sách rỗng
   }
 
-  // ĐỔI QUYỀN TÀI KHOẢN. [PHIÊN 14] role: 'user' | 'admin' | 'manager'
+  // ĐỔI QUYỀN TÀI KHOẢN. [PHIÊN 21] role: 'citizen' | 'moderator' | 'field_officer' | 'manager'
   static Future<Map<String, dynamic>> setUserRole(String userId, String role) async {
     try {
       final response = await http
@@ -570,7 +578,11 @@ class ApiService {
       if (response.statusCode == 200 && data is Map && data['status'] != null) {
         return Map<String, dynamic>.from(data);
       }
-      return {'status': 'error', 'message': _message(data, 'Chưa nhận diện được ảnh')};
+      return {
+        'status': 'error',
+        'message': _message(data, 'Chưa nhận diện được ảnh'),
+        'code': data is Map ? data['code'] : null, // [PHIÊN 21] REPORT_LOCKED
+      };
     } catch (_) {
       return {
         'status': 'error',
@@ -628,5 +640,129 @@ class ApiService {
       return {'success': false, 'message': _loiKetNoi};
     }
   }
-}
 
+  // ===================== [PHIÊN 21] LUỒNG XỬ LÝ + NGHIỆM THU + VI PHẠM =====================
+
+  // Gọi API trả JSON. Trả về { success, status, message, code, data }
+  static Future<Map<String, dynamic>> _goi(
+    String method,
+    String duongDan, {
+    Map<String, dynamic>? body,
+    String loiMacDinh = 'Thao tác thất bại',
+  }) async {
+    try {
+      final request = http.Request(method, Uri.parse('$baseUrl$duongDan'));
+      request.headers.addAll(await _headers());
+      if (body != null) request.body = jsonEncode(body);
+      final response = await http.Response.fromStream(await request.send().timeout(_timeout));
+      _checkAuth(response);
+      final data = _decode(response);
+      return {
+        'success': response.statusCode >= 200 && response.statusCode < 300,
+        'status': response.statusCode,
+        'message': _message(data, loiMacDinh),
+        'code': data is Map ? data['code'] : null,
+        'data': data,
+      };
+    } catch (_) {
+      return {'success': false, 'status': 0, 'message': _loiKetNoi, 'data': null};
+    }
+  }
+
+  // ----- Nhân viên hiện trường -----
+
+  // Danh sách việc. tab: 'open' (chờ nhận) | 'mine' (của tôi) | 'done' (đã xong 30 ngày)
+  // data: { items, counts: {open, mine, done}, radius_m, sla_hours }
+  static Future<Map<String, dynamic>> getTasks(String tab) =>
+      _goi('GET', '/tasks?tab=$tab', loiMacDinh: 'Không tải được danh sách việc');
+
+  // Chi tiết 1 việc: { incident, reports, can_claim, is_mine, radius_m }
+  static Future<Map<String, dynamic>> getTask(String id) =>
+      _goi('GET', '/tasks/$id', loiMacDinh: 'Không tải được việc');
+
+  // Nhận việc (chỉ 1 người nhận được, người chậm hơn nhận lỗi 409 ALREADY_CLAIMED)
+  static Future<Map<String, dynamic>> claimTask(String id) =>
+      _goi('POST', '/tasks/$id/claim', loiMacDinh: 'Nhận việc thất bại');
+
+  // Tổng kết công việc của tôi
+  static Future<Map<String, dynamic>> getMyTaskStats() =>
+      _goi('GET', '/tasks/me/stats', loiMacDinh: 'Không tải được thống kê');
+
+  // Gửi ảnh sau khi sửa (chụp bằng camera tại chỗ) + vị trí GPS lúc chụp
+  // Lỗi TOO_FAR: data.distance_m = khoảng cách tới sự cố
+  static Future<Map<String, dynamic>> completeTask(
+    String id, {
+    required List<String> imagePaths,
+    required double latitude,
+    required double longitude,
+    double? accuracy,
+    String note = '',
+  }) async {
+    try {
+      final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/tasks/$id/complete'));
+      request.headers.addAll(await _headers(json: false));
+      request.fields['latitude'] = latitude.toString();
+      request.fields['longitude'] = longitude.toString();
+      if (accuracy != null) request.fields['accuracy'] = accuracy.toStringAsFixed(1);
+      request.fields['note'] = note;
+      for (final p in imagePaths) {
+        request.files.add(await http.MultipartFile.fromPath(
+          'images',
+          p,
+          contentType: MediaType('image', 'jpeg'),
+        ));
+      }
+      final streamed = await request.send().timeout(const Duration(seconds: 60));
+      final response = await http.Response.fromStream(streamed);
+      _checkAuth(response);
+      final data = _decode(response);
+      return {
+        'success': response.statusCode == 200,
+        'status': response.statusCode,
+        'message': _message(data, 'Gửi nghiệm thu thất bại'),
+        'code': data is Map ? data['code'] : null,
+        'data': data,
+      };
+    } catch (_) {
+      return {'success': false, 'status': 0, 'message': 'Gửi ảnh thất bại (mạng chậm), thử lại'};
+    }
+  }
+
+  // ----- Kiểm duyệt viên: nghiệm thu -----
+
+  // result: 'pass' | 'fail' (fail bắt buộc lý do)
+  static Future<Map<String, dynamic>> verifyIncident(String id, String result, {String reason = ''}) =>
+      _postAdmin('/incidents/admin/$id/verify', {'result': result, 'reason': reason},
+          'Nghiệm thu thất bại');
+
+  // Lý do từ chối chuẩn: { reasons: [{code, label, counted}], strike_limit }
+  static Future<Map<String, dynamic>> getRejectReasons() =>
+      _goi('GET', '/reports/reject-reasons', loiMacDinh: 'Không tải được lý do');
+
+  // ----- Ban quản lý: điều phối -----
+
+  static Future<Map<String, dynamic>> revokeIncident(String id, String reason) =>
+      _postAdmin('/incidents/admin/$id/revoke', {'reason': reason}, 'Thu hồi thất bại');
+
+  static Future<Map<String, dynamic>> assignIncident(String id, String userId) =>
+      _postAdmin('/incidents/admin/$id/assign', {'user_id': userId}, 'Giao việc thất bại');
+
+  // Nhân viên hiện trường + khối lượng việc. null = lỗi
+  static Future<List<dynamic>?> getFieldOfficers() async {
+    final kq = await _goi('GET', '/users/field-officers');
+    return kq['success'] == true && kq['data'] is List ? kq['data'] as List : null;
+  }
+
+  // ----- Ban quản lý: vi phạm, khóa quyền gửi báo cáo -----
+
+  static Future<Map<String, dynamic>> getUserViolations(String userId) =>
+      _goi('GET', '/users/$userId/violations', loiMacDinh: 'Không tải được lịch sử vi phạm');
+
+  static Future<Map<String, dynamic>> revokeViolation(String violationId, String reason) =>
+      _goi('POST', '/users/violations/$violationId/revoke',
+          body: {'reason': reason}, loiMacDinh: 'Thu hồi vi phạm thất bại');
+
+  static Future<Map<String, dynamic>> unlockReport(String userId, String reason) =>
+      _goi('POST', '/users/$userId/unlock-report',
+          body: {'reason': reason}, loiMacDinh: 'Mở khóa thất bại');
+}

@@ -3,8 +3,8 @@
 const BAN_KINH_GOP = {
   pothole: 30,      // ổ gà: nhỏ, cố định, mỗi cái cách nhau vài chục mét là cái khác
   fallen_tree: 30,  // cây đổ: 1 cây 1 chỗ
-  landslide: 50,    // sụt lở: vùng rộng hơn
-  crack: 40         // [PHIÊN 14D] nứt đường: vết nứt kéo dài vài chục mét
+  land_subsidence: 50,    // sụt lún: vùng rộng hơn
+  road_crack: 40         // [PHIÊN 14D] nứt đường: vết nứt kéo dài vài chục mét
 };
 
 const MAC_DINH = 30; // loại chưa khai báo

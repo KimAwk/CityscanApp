@@ -10,11 +10,19 @@ const taoToken = (userId) => {
 };
 
 // Thông tin người dùng trả về cho app (không bao giờ trả mật khẩu)
+// [PHIÊN 21] role luôn là tên mới (citizen / moderator / field_officer / manager)
+//            + trạng thái khóa quyền gửi báo cáo để app hiện thông báo ngay khi mở
+const { chuanHoaRole } = require('../config/roles');
+const { SO_LAN_KHOA } = require('../config/violations');
 const thongTinUser = (user) => ({
   id: user._id,
   username: user.username,
   full_name: user.full_name,
-  role: user.role
+  role: chuanHoaRole(user.role),
+  report_locked: user.report_locked === true,
+  report_locked_reason: user.report_locked_reason || '',
+  strikes: user.reject_strikes || 0,
+  strike_limit: SO_LAN_KHOA
 });
 
 // ĐĂNG KÝ
@@ -47,12 +55,12 @@ exports.register = async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
-    // Tạo người dùng mới. Role luôn là 'user', KHÔNG lấy role từ request
+    // Tạo người dùng mới. Role luôn là 'citizen' (Người dân), KHÔNG lấy role từ request
     const user = await User.create({
       username,
       password: hashedPassword,
       full_name,
-      role: 'user'
+      role: 'citizen'
     });
 
     res.status(201).json({

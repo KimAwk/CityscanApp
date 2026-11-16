@@ -24,12 +24,12 @@ const String kGioiThieuMoDau =
 
 const List<MucHuongDan> kGioiThieuTinhNang = [
   MucHuongDan(Icons.add_a_photo, 'Báo cáo sự cố',
-      'Chụp ảnh ổ gà, sụt lở, cây đổ, nứt đường và gửi chỉ trong vài bước.'),
+      'Chụp ảnh ổ gà, sụt lún, cây đổ, nứt đường và gửi chỉ trong vài bước.'),
   MucHuongDan(Icons.auto_awesome, 'AI kiểm tra ảnh',
       'AI nhận diện sự cố trong ảnh và đánh giá mức độ nguy hiểm. AI nhận ra đúng loại bạn chọn '
       'thì tự duyệt báo cáo ngay, không cần chờ.'),
-  MucHuongDan(Icons.verified_user, 'Quản trị viên duyệt',
-      'Báo cáo AI chưa chắc chắn được quản trị viên kiểm tra trước khi hiện lên bản đồ, '
+  MucHuongDan(Icons.verified_user, 'Kiểm duyệt viên duyệt',
+      'Báo cáo AI chưa chắc chắn được kiểm duyệt viên kiểm tra trước khi hiện lên bản đồ, '
       'tránh thông tin sai.'),
   MucHuongDan(Icons.map, 'Bản đồ sự cố',
       'Xem các sự cố quanh bạn, màu càng đỏ càng nguy hiểm.'),
@@ -59,14 +59,15 @@ const List<MucHuongDan> kBuocHuongDan = [
 ];
 
 // ===== 3. MÔ TẢ TỪNG LOẠI VẤN ĐỀ (màn Báo cáo) =====
-// [PHIÊN 14D] 4 loại: ổ gà, sụt lở, cây đổ, nứt đường
+// [PHIÊN 14D] 4 loại: ổ gà, sụt lún, cây đổ, nứt đường
 const Map<String, String> kMoTaLoai = {
   'pothole': 'Ổ gà, hố trên mặt đường, mặt đường bong tróc gây nguy hiểm cho xe.',
-  'landslide': 'Sạt lở đất, taluy, hố sụt lớn làm mất một phần hoặc toàn bộ mặt đường.',
+  // [PHIÊN 20] Sụt lún -> Sụt lún
+  'land_subsidence': 'Mặt đường bị lún, sụp xuống thành vùng trũng hoặc hố sụt, '
+      'làm mất một phần hoặc toàn bộ mặt đường.',
   'fallen_tree': 'Cây hoặc cành lớn gãy đổ ra đường, cây nghiêng sắp đổ, cây vướng dây điện.',
-  'crack': 'Vết nứt trên mặt đường: nứt chân chim, nứt dài theo dọc hoặc ngang đường, nứt kèm lún. '
-      'AI chưa được huấn luyện nhận diện vết nứt nên báo cáo sẽ chờ quản trị viên duyệt, '
-      'hãy mô tả rõ vết nứt ở ô Mô tả.',
+  'road_crack': 'Vết nứt trên mặt đường: nứt chân chim, nứt dài theo dọc hoặc ngang đường, nứt kèm lún. '
+      'Hãy mô tả rõ vết nứt ở ô Mô tả nếu báo cáo phải chờ kiểm duyệt viên duyệt.',
 };
 
 // ===== 4. NÚT ? TRÊN TỪNG MÀN HÌNH =====
@@ -107,8 +108,8 @@ const Map<String, HuongDanManHinh> kHuongDanManHinh = {
     MucHuongDan(Icons.auto_awesome, '2. AI nhận diện',
         'Chọn ảnh xong AI tự nhận diện loại sự cố và điền sẵn cho bạn. Nếu AI chưa nhận ra, '
         'app báo lý do (ảnh tối, mờ, chụp quá xa...) và mời chụp lại. Vẫn gửi được nhưng phải '
-        'xác nhận chịu trách nhiệm nếu ảnh sai. Ảnh vết nứt đường: bấm "Là vết nứt đường" '
-        '(AI chưa được huấn luyện nhận diện vết nứt, quản trị viên sẽ duyệt).'),
+        'xác nhận chịu trách nhiệm nếu ảnh sai. Nếu model AI chưa học vết nứt, app có nút '
+        '"Là vết nứt đường" để chọn nhanh, kiểm duyệt viên sẽ duyệt.'),
     MucHuongDan(Icons.category, '3. Loại & mức độ',
         'Bắt buộc. Chạm vào 1 trong 4 ô loại sự cố, ô có chữ "AI gợi ý" là loại AI nhận ra. '
         'Phải thêm ảnh trước mới chọn được loại; trong lúc AI đang xem ảnh thì bước này tạm khóa vài giây. '
@@ -124,14 +125,15 @@ const Map<String, HuongDanManHinh> kHuongDanManHinh = {
         'trong 10 phút để tránh trùng lặp.'),
     MucHuongDan(Icons.smart_toy, 'AI tự duyệt hay chờ duyệt',
         'AI nhận diện đúng loại bạn chọn thì báo cáo được AI tự duyệt ngay sau khi gửi. '
-        'Còn lại báo cáo chờ quản trị viên duyệt, khi đó bước 5 có khung nhắc bạn mô tả rõ sự cố.'),
-    MucHuongDan(Icons.gpp_maybe, 'Gửi sai sẽ bị khóa',
-        'Báo cáo sai ảnh hoặc sai loại sự cố bị quản trị viên từ chối 3 lần thì tài khoản tự bị '
-        'khóa. Mỗi lần bị từ chối bạn sẽ nhận thông báo kèm số lần vi phạm.'),
+        'Còn lại báo cáo chờ kiểm duyệt viên duyệt, khi đó bước 5 có khung nhắc bạn mô tả rõ sự cố.'),
+    MucHuongDan(Icons.gpp_maybe, 'Gửi sai cố ý sẽ bị khóa quyền gửi',
+        'Báo cáo bị từ chối vì ảnh giả, spam, sai vị trí hoặc cố chọn sai loại khi AI đã cảnh báo '
+        'tính 1 vi phạm. Đủ 3 vi phạm thì tạm khóa quyền gửi báo cáo (vẫn xem bản đồ, nhận cảnh báo). '
+        'Trùng sự cố, sự cố đã xử lý, thiếu thông tin không tính vi phạm. Ban quản lý có thể mở khóa.'),
   ]),
   'thong_bao': HuongDanManHinh('Thông báo', [
     MucHuongDan(Icons.check_circle, 'Báo cáo được duyệt',
-        'Báo cáo của bạn đã được AI hoặc quản trị viên xác nhận và hiện trên bản đồ.'),
+        'Báo cáo của bạn đã được AI hoặc kiểm duyệt viên xác nhận và hiện trên bản đồ.'),
     MucHuongDan(Icons.cancel, 'Báo cáo bị từ chối',
         'Kèm lý do, VD: ảnh không rõ, ảnh không đúng sự cố.'),
     MucHuongDan(Icons.build_circle, 'Sự cố đã xử lý', 'Sự cố bạn báo đã được khắc phục.'),
@@ -150,7 +152,7 @@ const Map<String, HuongDanManHinh> kHuongDanManHinh = {
         'Ảnh có khung AI khoanh từng vật thể (vd mấy ổ gà), hành trình báo cáo kèm giờ gửi, giờ duyệt, '
         'giờ xử lý, kết quả AI và mức độ nguy hiểm, vị trí trên bản đồ. Bấm vào ảnh để phóng to.'),
     MucHuongDan(Icons.hourglass_top, 'Đang chờ duyệt',
-        'AI chưa chắc chắn về ảnh (hoặc bạn chọn loại khác AI), đang chờ quản trị viên kiểm tra.'),
+        'AI chưa chắc chắn về ảnh (hoặc bạn chọn loại khác AI), đang chờ kiểm duyệt viên kiểm tra.'),
     MucHuongDan(Icons.check_circle_outline, 'Đã duyệt · đang chờ xử lý',
         'Sự cố đã hiện trên bản đồ, đang chờ được khắc phục.'),
     MucHuongDan(Icons.build_circle, 'Đã xử lý', 'Sự cố đã được khắc phục.'),

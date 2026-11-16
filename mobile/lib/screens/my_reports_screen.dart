@@ -88,9 +88,9 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
     if (so == null) return null;
     const donVi = {
       'pothole': 'ổ gà',
-      'landslide': 'vùng sụt lở',
+      'land_subsidence': 'vùng sụt lún',
       'fallen_tree': 'cây đổ',
-      'crack': 'vết nứt',
+      'road_crack': 'vết nứt',
     };
     final phan = so > 0
         ? 'AI thấy $so ${donVi[r['category_code']] ?? 'vật thể'}'

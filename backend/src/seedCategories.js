@@ -2,7 +2,7 @@ require('dotenv').config();
 const mongoose = require('mongoose');
 const Category = require('./models/Category');
 
-// [PHIÊN 14D] Lấy từ danh mục dùng chung: ổ gà, sụt lở, cây đổ, nứt đường
+// [PHIÊN 14D] Lấy từ danh mục dùng chung: ổ gà, sụt lún, cây đổ, nứt đường
 const { LOAI, TEN_LOAI, UU_TIEN_MAC_DINH } = require('./config/categories');
 const categories = LOAI.map(code => ({
   code,

@@ -6,10 +6,20 @@ const {
   baoDaDuyet,
   baoBiTuChoi,
   baoDaXuLy,
-  canhBaoSuCoGanDay
+  canhBaoSuCoGanDay,
+  baoNghiemThuDat,
+  baoTraLaiViec,
+  baoThuHoiViec,
+  baoGiaoViec
 } = require('../services/notificationService');
 const { ghiViPham, tomTatViPham } = require('../services/strikeService'); // [PHIÊN 14B]
 const { lamMoiTapMau } = require('../services/severityService'); // [PHIÊN 14B]
+// [PHIÊN 21] Luồng xử lý + nghiệm thu, lý do từ chối chuẩn
+const {
+  TRANG_THAI_MO, TRANG_THAI_BAN_DO, DANG_XU_LY, SO_VIEC_TOI_DA, hanXuLy, daQuaHan, lucDuyet
+} = require('../config/incidentFlow');
+const { MA_LY_DO, maViPham, cauLyDo } = require('../config/violations');
+const { laHienTruong } = require('../config/roles');
 
 // 4 mức độ, và thứ tự để sắp xếp (nặng nhất = số lớn nhất)
 const MUC = ['low', 'medium', 'high', 'danger'];
@@ -29,9 +39,11 @@ const sapXepUuTien = (a, b) =>
 // DANH SÁCH SỰ CỐ CHO ADMIN
 // ?tab=pending (mặc định): sự cố chờ duyệt + sự cố đã duyệt nhưng có báo cáo mới chưa duyệt
 // ?tab=approved: sự cố đã duyệt, đang chờ xử lý
+// [PHIÊN 21] ?tab=verify: sự cố nhân viên đã báo sửa xong, chờ nghiệm thu (cũ nhất trước)
+//            tab approved gồm cả sự cố đang có nhân viên xử lý (kèm tên nhân viên, hạn xử lý)
 exports.getAdminIncidents = async (req, res) => {
   try {
-    const tab = req.query.tab === 'approved' ? 'approved' : 'pending';
+    const tab = ['approved', 'verify'].includes(req.query.tab) ? req.query.tab : 'pending';
 
     // Đếm số report chưa duyệt của từng sự cố
     const demChoDuyet = await Report.aggregate([
@@ -42,17 +54,27 @@ exports.getAdminIncidents = async (req, res) => {
     demChoDuyet.forEach(d => { soChoDuyet[String(d._id)] = d.so; });
 
     const dieuKien = tab === 'approved'
-      ? { status: 'approved' }
-      : {
-          $or: [
-            { status: 'pending_review' },
-            { status: 'approved', _id: { $in: demChoDuyet.map(d => d._id) } }
-          ]
-        };
+      ? { status: { $in: ['approved', 'in_progress'] } }
+      : tab === 'verify'
+        ? { status: 'pending_verification' }
+        : {
+            $or: [
+              { status: 'pending_review' },
+              { status: { $in: TRANG_THAI_BAN_DO }, _id: { $in: demChoDuyet.map(d => d._id) } }
+            ]
+          };
 
     // [PHIÊN 16] Chỉ các loại đang dùng (dữ liệu loại đã bỏ như Ngập nước không hiện nữa)
-    const incidents = await Incident.find({ ...dieuKien, category_code: { $in: LOAI_HOP_LE } }).lean();
-    incidents.sort(sapXepUuTien);
+    const incidents = await Incident.find({ ...dieuKien, category_code: { $in: LOAI_HOP_LE } })
+      .populate('assignee', 'username full_name avatar_url')
+      .lean();
+    if (tab === 'verify') {
+      // Nghiệm thu: ai gửi trước xem trước, sự cố nguy hiểm lên đầu
+      incidents.sort((a, b) => mucDeSap(b) - mucDeSap(a) ||
+        new Date(a.completion?.submitted_at || 0) - new Date(b.completion?.submitted_at || 0));
+    } else {
+      incidents.sort(sapXepUuTien);
+    }
 
     // Lấy report mới nhất (chưa bị từ chối) của mỗi sự cố để có ảnh đại diện + địa chỉ
     const reports = await Report.find({
@@ -68,8 +90,10 @@ exports.getAdminIncidents = async (req, res) => {
       if (!reportMoiNhat[key]) reportMoiNhat[key] = r;
     });
 
+    const now = Date.now();
     res.json(incidents.map(i => {
       const r = reportMoiNhat[String(i._id)];
+      const han = hanXuLy(i);
       return {
         id: i._id,
         category_code: i.category_code,
@@ -84,7 +108,21 @@ exports.getAdminIncidents = async (req, res) => {
         longitude: i.location.coordinates[0],
         created_at: i.created_at,
         reviewed_at: i.reviewed_at, // [PHIÊN 13B] tính "đã chờ xử lý bao lâu"
-        auto_approved: i.auto_approved === true // [PHIÊN 14B] AI tự duyệt
+        auto_approved: i.auto_approved === true, // [PHIÊN 14B] AI tự duyệt
+        // [PHIÊN 21] xử lý + nghiệm thu
+        approved_at: lucDuyet(i) ? new Date(lucDuyet(i)) : null,
+        deadline_at: han ? new Date(han) : null,
+        overdue: daQuaHan(i, now),
+        assignee: nguoiGon(i.assignee),
+        assigned_at: i.assigned_at || null,
+        return_count: i.return_count || 0,
+        completion: i.completion ? {
+          image_url: i.completion.images?.[0] || null,
+          submitted_at: i.completion.submitted_at,
+          distance_m: i.completion.distance_m ?? null,
+          ai_status: i.completion.ai_status || null,
+          ai_confidence: i.completion.ai_confidence ?? null
+        } : null
       };
     }));
   } catch (error) {
@@ -92,71 +130,136 @@ exports.getAdminIncidents = async (req, res) => {
   }
 };
 
+// [PHIÊN 21] Thông tin gọn của 1 người (nhân viên, kiểm duyệt viên) trả cho app
+const nguoiGon = (u) => (u && u._id ? {
+  id: u._id,
+  name: u.full_name || u.username,
+  username: u.username,
+  avatar_url: u.avatar_url || ''
+} : null);
+exports.nguoiGon = nguoiGon;
+
 // CHI TIẾT 1 SỰ CỐ: thông tin sự cố + tất cả report bên trong
 // [PHIÊN 13C] Thêm địa chỉ, phiếu "Vẫn còn/Đã hết", ai duyệt + lúc nào, lúc xử lý (để vẽ dòng thời gian)
+// [PHIÊN 21] Thêm luồng xử lý: nhân viên giữ việc, hạn xử lý, ảnh sau sửa + AI kiểm lại, nghiệm thu,
+//            nhật ký các bước; báo cáo của người đang bị khóa quyền gửi được đánh dấu.
+//            Mọi nhân sự xem được (nhân viên hiện trường xem trước khi nhận việc)
+const chiTietSuCo = async (id) => {
+  const suCo = await Incident.findById(id)
+    .populate('reviewed_by', 'username full_name')
+    .populate('resolved_by', 'username full_name') // [PHIÊN 13E]
+    .populate('assignee', 'username full_name avatar_url')
+    .populate('verification.by', 'username full_name')
+    .populate('history.by', 'username full_name')
+    .populate('history.to', 'username full_name')
+    .lean();
+  if (!suCo) return null;
+
+  const reports = await Report.find({ incident_id: suCo._id })
+    .sort({ created_at: 1 })
+    .populate('user_id', 'username full_name report_locked reject_strikes')
+    .lean();
+
+  const tenNguoi = (u) => (u ? (u.full_name || u.username) : null);
+  const coDiaChi = reports.find(r => r.address_text);
+  const han = hanXuLy(suCo);
+  const c = suCo.completion;
+
+  return {
+    incident: {
+      id: suCo._id,
+      category_code: suCo.category_code,
+      status: suCo.status,
+      severity: suCo.severity,
+      ai_severity: suCo.ai_severity,
+      report_count: suCo.report_count,
+      reject_reason: suCo.reject_reason,
+      latitude: suCo.location.coordinates[1],
+      longitude: suCo.location.coordinates[0],
+      address_text: coDiaChi ? coDiaChi.address_text : '',
+      still_count: suCo.still_count || 0,
+      gone_count: suCo.gone_count || 0,
+      created_at: suCo.created_at,
+      reviewed_at: suCo.reviewed_at,
+      reviewed_by_name: tenNguoi(suCo.reviewed_by),
+      resolved_at: suCo.resolved_at,
+      resolved_by_name: tenNguoi(suCo.resolved_by), // [PHIÊN 13E] null = người dân tự đóng
+      auto_approved: suCo.auto_approved === true, // [PHIÊN 14B]
+      auto_approved_at: suCo.auto_approved_at || null,
+      last_confirmed_at: suCo.last_confirmed_at,
+      // [PHIÊN 21]
+      approved_at: lucDuyet(suCo) ? new Date(lucDuyet(suCo)) : null,
+      deadline_at: han ? new Date(han) : null,
+      overdue: daQuaHan(suCo),
+      assignee: nguoiGon(suCo.assignee),
+      assigned_at: suCo.assigned_at || null,
+      return_count: suCo.return_count || 0,
+      resolved_via: suCo.resolved_via || null,
+      completion: c ? {
+        images: c.images || [],
+        note: c.note || '',
+        latitude: c.latitude ?? null,
+        longitude: c.longitude ?? null,
+        accuracy_m: c.accuracy_m ?? null,
+        distance_m: c.distance_m ?? null,
+        submitted_at: c.submitted_at || null,
+        ai_status: c.ai_status || null,
+        ai_label: c.ai_label || null,
+        ai_confidence: c.ai_confidence ?? null,
+        ai_detections: c.ai_detections || null,
+        ai_image_size: c.ai_image_size || null
+      } : null,
+      verification: suCo.verification ? {
+        result: suCo.verification.result,
+        reason: suCo.verification.reason || '',
+        by_name: tenNguoi(suCo.verification.by),
+        at: suCo.verification.at
+      } : null,
+      history: (suCo.history || []).map(h => ({
+        action: h.action,
+        by_name: tenNguoi(h.by),
+        to_name: tenNguoi(h.to),
+        at: h.at,
+        note: h.note || ''
+      }))
+    },
+    reports: reports.map(r => ({
+      id: r._id,
+      status: r.status,
+      user: tenNguoi(r.user_id) || '(tài khoản đã xóa)',
+      // [PHIÊN 21] người gửi đang bị khóa quyền gửi báo cáo (báo cáo cũ vẫn được duyệt bình thường)
+      user_report_locked: r.user_id?.report_locked === true,
+      user_strikes: r.user_id?.reject_strikes || 0,
+      category_code: r.category_code, // loại người gửi khai báo
+      description: r.description,
+      address_text: r.address_text,
+      images: r.images,
+      user_answer: r.user_answer,
+      ai_predicted_category: r.ai_predicted_category,
+      ai_confidence_score: r.ai_confidence_score,
+      ai_reason: r.ai_reason,
+      ai_severity: r.ai_severity,
+      ai_severity_reason: r.ai_severity_reason,
+      ai_severity_confidence: r.ai_severity_confidence, // [PHIÊN 14B]
+      auto_approved: r.auto_approved === true,
+      auto_decision: r.auto_decision,
+      reject_reason: r.reject_reason,
+      reject_code: r.reject_code || null,
+      violation_counted: r.violation_counted === true,
+      created_at: r.created_at
+    }))
+  };
+};
+exports.chiTietSuCo = chiTietSuCo;
+
 exports.getIncidentDetail = async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(400).json({ message: 'Mã sự cố không hợp lệ' });
     }
-    const suCo = await Incident.findById(req.params.id)
-      .populate('reviewed_by', 'username full_name')
-      .populate('resolved_by', 'username full_name') // [PHIÊN 13E]
-      .lean();
-    if (!suCo) return res.status(404).json({ message: 'Không tìm thấy sự cố' });
-
-    const reports = await Report.find({ incident_id: suCo._id })
-      .sort({ created_at: 1 })
-      .populate('user_id', 'username full_name')
-      .lean();
-
-    const tenNguoi = (u) => (u ? (u.full_name || u.username) : null);
-    const coDiaChi = reports.find(r => r.address_text);
-
-    res.json({
-      incident: {
-        id: suCo._id,
-        category_code: suCo.category_code,
-        status: suCo.status,
-        severity: suCo.severity,
-        ai_severity: suCo.ai_severity,
-        report_count: suCo.report_count,
-        reject_reason: suCo.reject_reason,
-        latitude: suCo.location.coordinates[1],
-        longitude: suCo.location.coordinates[0],
-        address_text: coDiaChi ? coDiaChi.address_text : '',
-        still_count: suCo.still_count || 0,
-        gone_count: suCo.gone_count || 0,
-        created_at: suCo.created_at,
-        reviewed_at: suCo.reviewed_at,
-        reviewed_by_name: tenNguoi(suCo.reviewed_by),
-        resolved_at: suCo.resolved_at,
-        resolved_by_name: tenNguoi(suCo.resolved_by), // [PHIÊN 13E] null = người dân tự đóng
-        auto_approved: suCo.auto_approved === true, // [PHIÊN 14B]
-        auto_approved_at: suCo.auto_approved_at || null,
-        last_confirmed_at: suCo.last_confirmed_at
-      },
-      reports: reports.map(r => ({
-        id: r._id,
-        status: r.status,
-        user: tenNguoi(r.user_id) || '(tài khoản đã xóa)',
-        category_code: r.category_code, // loại người gửi khai báo
-        description: r.description,
-        address_text: r.address_text,
-        images: r.images,
-        user_answer: r.user_answer,
-        ai_predicted_category: r.ai_predicted_category,
-        ai_confidence_score: r.ai_confidence_score,
-        ai_reason: r.ai_reason,
-        ai_severity: r.ai_severity,
-        ai_severity_reason: r.ai_severity_reason,
-        ai_severity_confidence: r.ai_severity_confidence, // [PHIÊN 14B]
-        auto_approved: r.auto_approved === true,
-        auto_decision: r.auto_decision,
-        reject_reason: r.reject_reason,
-        created_at: r.created_at
-      }))
-    });
+    const kq = await chiTietSuCo(req.params.id);
+    if (!kq) return res.status(404).json({ message: 'Không tìm thấy sự cố' });
+    res.json(kq);
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }
@@ -187,17 +290,25 @@ exports.approveIncident = async (req, res) => {
 
     const suCo = await laySuCo(req, res);
     if (!suCo) return;
-    if (!['pending_review', 'approved'].includes(suCo.status)) {
+    // [PHIÊN 21] Sự cố đang xử lý / chờ nghiệm thu vẫn duyệt được các báo cáo trùng mới gộp vào
+    if (!TRANG_THAI_MO.includes(suCo.status)) {
       return res.status(400).json({ message: 'Sự cố này đã đóng, không duyệt được nữa' });
+    }
+    if (category_code && category_code !== suCo.category_code && DANG_XU_LY.includes(suCo.status)) {
+      return res.status(400).json({ message: 'Sự cố đang được nhân viên xử lý, không đổi loại được nữa' });
     }
 
     const mucCu = suCo.severity; // [PHIÊN 7] nhớ mức cũ để biết có vừa thành Nguy hiểm không
     if (category_code) suCo.category_code = category_code;
     suCo.severity = severity;
-    suCo.status = 'approved';
+    if (suCo.status === 'pending_review') suCo.status = 'approved'; // [PHIÊN 21] đang xử lý thì giữ nguyên
     suCo.reviewed_by = req.user._id;
     suCo.reviewed_at = new Date();
     suCo.auto_approved = false; // [PHIÊN 14B] quản trị viên đã xác nhận (kể cả sự cố AI duyệt trước đó)
+    if (!suCo.approved_at) {
+      suCo.approved_at = suCo.reviewed_at; // [PHIÊN 21] mốc tính hạn xử lý (chỉ lần duyệt đầu)
+      suCo.history.push({ action: 'approved', by: req.user._id, at: suCo.approved_at });
+    }
     await suCo.save();
     lamMoiTapMau(); // [PHIÊN 14B] mức vừa chốt thành mẫu học cho KNN
 
@@ -224,22 +335,40 @@ exports.approveIncident = async (req, res) => {
   }
 };
 
-// TỪ CHỐI CẢ SỰ CỐ (bắt buộc lý do). Body: { "reason": "Ảnh không đúng sự cố" }
+// [PHIÊN 21] Đọc lý do từ chối: { reason_code: 'spam', note: '...' } (mã chuẩn, config/violations.js)
+// App cũ chỉ gửi { reason: '...' }: vẫn nhận, nhưng KHÔNG tính vi phạm (không biết có cố ý không)
+const docLyDo = (body) => {
+  const code = body?.reason_code;
+  const note = String(body?.note || '').trim().slice(0, 300);
+  if (code) {
+    if (!MA_LY_DO.includes(code)) return { loi: 'Lý do từ chối không hợp lệ' };
+    return { code, note, cau: cauLyDo(code, note) };
+  }
+  const reason = String(body?.reason || '').trim();
+  if (reason.length < 5) return { loi: 'Vui lòng chọn lý do từ chối' };
+  return { code: null, note: '', cau: reason };
+};
+exports.docLyDo = docLyDo;
+
+// TỪ CHỐI CẢ SỰ CỐ (bắt buộc lý do). Body: { "reason_code": "fake_image", "note": "..." }
 exports.rejectIncident = async (req, res) => {
   try {
-    const reason = (req.body?.reason || '').trim();
-    if (reason.length < 5) {
-      return res.status(400).json({ message: 'Vui lòng nhập lý do từ chối (ít nhất 5 ký tự)' });
-    }
+    const lyDo = docLyDo(req.body);
+    if (lyDo.loi) return res.status(400).json({ message: lyDo.loi });
 
     const suCo = await laySuCo(req, res);
     if (!suCo) return;
+    if (DANG_XU_LY.includes(suCo.status)) {
+      return res.status(400).json({
+        message: 'Sự cố đang được nhân viên xử lý. Chỉ loại được từng báo cáo sai, không từ chối cả sự cố'
+      });
+    }
     if (!['pending_review', 'approved'].includes(suCo.status)) {
       return res.status(400).json({ message: 'Sự cố này đã đóng' });
     }
 
     suCo.status = 'rejected';
-    suCo.reject_reason = reason;
+    suCo.reject_reason = lyDo.cau;
     suCo.reviewed_by = req.user._id;
     suCo.reviewed_at = new Date();
     await suCo.save();
@@ -248,21 +377,32 @@ exports.rejectIncident = async (req, res) => {
     const reportSapTuChoi = await Report.find({
       incident_id: suCo._id,
       status: { $ne: 'rejected' }
-    }).select('user_id auto_approved').lean();
+    }).select('_id user_id auto_approved auto_decision category_code').lean();
 
     // Từ chối sự cố = từ chối luôn mọi báo cáo bên trong, cùng lý do
     await Report.updateMany(
       { incident_id: suCo._id, status: { $ne: 'rejected' } },
-      { status: 'rejected', reject_reason: reason, reviewed_by: req.user._id, reviewed_at: new Date() }
+      {
+        status: 'rejected', reject_reason: lyDo.cau, reject_code: lyDo.code,
+        reviewed_by: req.user._id, reviewed_at: new Date()
+      }
     );
 
-    // [PHIÊN 14B] Mỗi người có báo cáo bị từ chối: +1 lần vi phạm, đủ 3 lần thì tự khóa
-    // Báo cáo AI đã tự duyệt thì không tính vi phạm (người dân làm đúng theo AI)
-    const nguoiBiTuChoi = reportSapTuChoi.map(r => r.user_id);
-    const viPham = await ghiViPham(reportSapTuChoi.filter(r => !r.auto_approved).map(r => r.user_id));
+    // [PHIÊN 21] Vi phạm theo luật mới: chỉ lý do cố ý mới tính, báo cáo AI đã tự duyệt không tính
+    const danhSach = reportSapTuChoi.map(r => ({
+      user_id: r.user_id,
+      report_id: r._id,
+      incident_id: suCo._id,
+      category_code: r.category_code,
+      note: lyDo.note,
+      reason_code: lyDo.code ? maViPham(lyDo.code, r) : null
+    }));
+    const coTinh = danhSach.filter(v => v.reason_code).map(v => v.report_id);
+    if (coTinh.length) await Report.updateMany({ _id: { $in: coTinh } }, { violation_counted: true });
+    const viPham = await ghiViPham(danhSach, req.user._id);
 
     // [PHIÊN 7] Báo cho người gửi kèm lý do (+ số lần vi phạm)
-    await baoBiTuChoi(nguoiBiTuChoi, suCo.category_code, reason, suCo._id, viPham);
+    await baoBiTuChoi(reportSapTuChoi.map(r => r.user_id), suCo.category_code, lyDo.cau, suCo._id, viPham);
     res.json({ message: 'Đã từ chối sự cố' + tomTatViPham(viPham), incident: suCo });
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
@@ -272,10 +412,20 @@ exports.rejectIncident = async (req, res) => {
 // [PHIÊN 13E] ĐÓNG SỰ CỐ "ĐÃ XỬ LÝ" và ĐỒNG BỘ mọi báo cáo bên trong.
 // Dùng chung cho 2 cách đóng: admin bấm "Đã xử lý", và người dân bấm "Đã hết" đủ ngưỡng.
 // 5 người cùng báo 1 chỗ = 1 sự cố -> chỉ cần đóng 1 lần là cả 5 báo cáo cùng thành "Đã xử lý"
-const dongSuCoDaXuLy = async (suCo, nguoiDong) => {
+// [PHIÊN 21] Thêm cách đóng thứ 3 (chính): nghiệm thu đạt. via = 'verification' | 'citizens' | 'moderator'
+const dongSuCoDaXuLy = async (suCo, nguoiDong, via = nguoiDong ? 'moderator' : 'citizens', ghiChu = '') => {
   suCo.status = 'resolved';
   suCo.resolved_at = new Date();
   suCo.resolved_by = nguoiDong || null;
+  suCo.resolved_via = via;
+  if (via !== 'verification') {
+    suCo.history.push({
+      action: via === 'citizens' ? 'closed_citizens' : 'closed_moderator',
+      by: nguoiDong || null,
+      at: suCo.resolved_at,
+      note: ghiChu
+    });
+  }
   await suCo.save();
 
   // Báo cáo còn đang chờ duyệt: sự cố đã có thật và đã xử lý xong -> coi như được duyệt luôn.
@@ -288,22 +438,164 @@ const dongSuCoDaXuLy = async (suCo, nguoiDong) => {
   await baoDaXuLy(suCo); // báo cho TẤT CẢ người đã báo sự cố này
   return kq.modifiedCount;
 };
+exports.dongSuCoDaXuLy = dongSuCoDaXuLy;
 
 // ĐÁNH DẤU ĐÃ XỬ LÝ (chỉ sự cố đã duyệt)
+// [PHIÊN 21] Chỉ dùng khi sự cố CHƯA có nhân viên nhận và không cần ra hiện trường
+// (vd người dân đã tự dọn cây đổ). Có nhân viên nhận rồi thì phải qua nghiệm thu
 exports.resolveIncident = async (req, res) => {
   try {
     const suCo = await laySuCo(req, res);
     if (!suCo) return;
+    if (DANG_XU_LY.includes(suCo.status)) {
+      return res.status(400).json({ message: 'Sự cố đã có nhân viên nhận, hãy đóng bằng nghiệm thu' });
+    }
     if (suCo.status !== 'approved') {
       return res.status(400).json({ message: 'Chỉ sự cố đã duyệt mới đánh dấu đã xử lý được' });
     }
 
-    const soDongBo = await dongSuCoDaXuLy(suCo, req.user._id);
+    const ghiChu = String(req.body?.note || '').trim().slice(0, 300);
+    const soDongBo = await dongSuCoDaXuLy(suCo, req.user._id, 'moderator', ghiChu);
 
     res.json({
       message: 'Đã đánh dấu sự cố đã xử lý' +
         (soDongBo ? ` (đồng bộ thêm ${soDongBo} báo cáo đang chờ)` : ''),
       incident: suCo
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+};
+
+// [PHIÊN 21] NGHIỆM THU (Kiểm duyệt viên so ảnh trước / sau)
+// Body: { "result": "pass" } hoặc { "result": "fail", "reason": "Ổ gà vẫn còn phần mép" }
+//  - Đạt: đóng sự cố, báo mọi người dân đã báo + báo nhân viên
+//  - Không đạt: trả lại ĐÚNG nhân viên đó (in_progress), kèm lý do, đếm số lần làm lại
+exports.verifyIncident = async (req, res) => {
+  try {
+    const ketQua = req.body?.result;
+    const lyDo = String(req.body?.reason || '').trim().slice(0, 300);
+    if (!['pass', 'fail'].includes(ketQua)) {
+      return res.status(400).json({ message: 'Kết quả nghiệm thu không hợp lệ' });
+    }
+    if (ketQua === 'fail' && lyDo.length < 5) {
+      return res.status(400).json({ message: 'Vui lòng ghi lý do chưa đạt (ít nhất 5 ký tự) để nhân viên sửa lại' });
+    }
+
+    const suCo = await laySuCo(req, res);
+    if (!suCo) return;
+    if (suCo.status !== 'pending_verification') {
+      return res.status(400).json({ message: 'Sự cố này không ở bước chờ nghiệm thu' });
+    }
+    const nhanVien = suCo.assignee || suCo.completion?.by || null;
+    const luc = new Date();
+    suCo.verification = { result: ketQua, reason: lyDo, by: req.user._id, at: luc };
+
+    if (ketQua === 'pass') {
+      suCo.history.push({ action: 'verified_pass', by: req.user._id, at: luc, note: lyDo });
+      const soDongBo = await dongSuCoDaXuLy(suCo, req.user._id, 'verification');
+      if (nhanVien) await baoNghiemThuDat(nhanVien, suCo);
+      return res.json({
+        message: 'Nghiệm thu đạt: sự cố đã đóng, đã báo người dân' +
+          (soDongBo ? ` (đồng bộ thêm ${soDongBo} báo cáo đang chờ)` : ''),
+        incident: suCo
+      });
+    }
+
+    suCo.status = 'in_progress';
+    suCo.return_count = (suCo.return_count || 0) + 1;
+    suCo.history.push({ action: 'verified_fail', by: req.user._id, at: luc, note: lyDo });
+    await suCo.save();
+    if (nhanVien) await baoTraLaiViec(nhanVien, suCo, lyDo);
+    res.json({ message: 'Đã trả lại việc cho nhân viên kèm lý do', incident: suCo });
+  } catch (error) {
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+};
+
+// [PHIÊN 21] BAN QUẢN LÝ THU HỒI VIỆC (quá hạn, nhân viên bận...). Body: { "reason": "..." }
+// Sự cố về lại "Chờ nhận việc" để nhân viên khác nhận, hoặc giao thẳng bằng assignIncident
+exports.revokeIncident = async (req, res) => {
+  try {
+    const lyDo = String(req.body?.reason || '').trim().slice(0, 300);
+    if (lyDo.length < 5) {
+      return res.status(400).json({ message: 'Vui lòng nhập lý do thu hồi (ít nhất 5 ký tự)' });
+    }
+    const suCo = await laySuCo(req, res);
+    if (!suCo) return;
+    if (suCo.status !== 'in_progress' || !suCo.assignee) {
+      return res.status(400).json({ message: 'Chỉ thu hồi được việc đang có nhân viên xử lý' });
+    }
+    const nhanVien = suCo.assignee;
+    // Có điều kiện: tránh thu hồi đúng lúc nhân viên vừa gửi ảnh nghiệm thu
+    const daThuHoi = await Incident.findOneAndUpdate(
+      { _id: suCo._id, status: 'in_progress', assignee: nhanVien },
+      {
+        $set: { status: 'approved', assignee: null, assigned_at: null, overdue_notified_at: null },
+        $push: { history: { action: 'revoked', by: req.user._id, to: nhanVien, at: new Date(), note: lyDo } }
+      },
+      { returnDocument: 'after' }
+    );
+    if (!daThuHoi) {
+      return res.status(409).json({ message: 'Nhân viên vừa gửi ảnh nghiệm thu, không thu hồi được nữa' });
+    }
+    await baoThuHoiViec(nhanVien, daThuHoi, lyDo);
+    res.json({ message: 'Đã thu hồi việc, sự cố về lại danh sách chờ nhận', incident: daThuHoi });
+  } catch (error) {
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+};
+
+// [PHIÊN 21] BAN QUẢN LÝ GIAO VIỆC CHO 1 NHÂN VIÊN (giao mới hoặc giao lại). Body: { "user_id": "..." }
+exports.assignIncident = async (req, res) => {
+  try {
+    const { user_id: nguoiNhanId } = req.body || {};
+    if (!mongoose.isValidObjectId(nguoiNhanId)) {
+      return res.status(400).json({ message: 'Vui lòng chọn nhân viên' });
+    }
+    const suCo = await laySuCo(req, res);
+    if (!suCo) return;
+    if (!['approved', 'in_progress'].includes(suCo.status)) {
+      return res.status(400).json({ message: 'Chỉ giao được sự cố đã duyệt và chưa gửi nghiệm thu' });
+    }
+    const nguoiNhan = await User.findById(nguoiNhanId).select('role full_name username is_locked').lean();
+    if (!nguoiNhan || !laHienTruong(nguoiNhan.role) || nguoiNhan.is_locked) {
+      return res.status(400).json({ message: 'Chỉ giao được cho Nhân viên hiện trường đang hoạt động' });
+    }
+    if (String(suCo.assignee) === String(nguoiNhanId)) {
+      return res.status(400).json({ message: 'Nhân viên này đang giữ việc rồi' });
+    }
+    const dangLam = await Incident.countDocuments({ assignee: nguoiNhanId, status: 'in_progress' });
+    if (dangLam >= SO_VIEC_TOI_DA) {
+      return res.status(400).json({ message: `Nhân viên này đang làm ${dangLam} việc (tối đa ${SO_VIEC_TOI_DA})` });
+    }
+
+    const nguoiCu = suCo.assignee;
+    const luc = new Date();
+    const daGiao = await Incident.findOneAndUpdate(
+      { _id: suCo._id, status: suCo.status, assignee: nguoiCu || null },
+      {
+        $set: { status: 'in_progress', assignee: nguoiNhanId, assigned_at: luc, overdue_notified_at: null },
+        $push: {
+          history: {
+            $each: [
+              ...(nguoiCu ? [{ action: 'revoked', by: req.user._id, to: nguoiCu, at: luc, note: 'Giao lại cho người khác' }] : []),
+              { action: 'assigned', by: req.user._id, to: nguoiNhanId, at: luc }
+            ]
+          }
+        }
+      },
+      { returnDocument: 'after' }
+    );
+    if (!daGiao) return res.status(409).json({ message: 'Sự cố vừa thay đổi, hãy tải lại rồi thử lại' });
+
+    const diaChi = (await Report.findOne({ incident_id: suCo._id, address_text: { $ne: '' } })
+      .select('address_text').lean())?.address_text || '';
+    if (nguoiCu) await baoThuHoiViec(nguoiCu, daGiao, 'Ban quản lý giao việc này cho nhân viên khác');
+    await baoGiaoViec(nguoiNhanId, daGiao, diaChi);
+    res.json({
+      message: `Đã giao việc cho ${nguoiNhan.full_name || nguoiNhan.username}`,
+      incident: daGiao
     });
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
@@ -322,7 +614,8 @@ exports.voteIncident = async (req, res) => {
 
     const suCo = await laySuCo(req, res);
     if (!suCo) return;
-    if (suCo.status !== 'approved') {
+    // [PHIÊN 21] Sự cố đang xử lý / chờ nghiệm thu vẫn hiện trên bản đồ nên vẫn xác nhận được
+    if (!TRANG_THAI_BAN_DO.includes(suCo.status)) {
       return res.status(400).json({ message: 'Chỉ xác nhận được sự cố đang hiện trên bản đồ' });
     }
 
@@ -341,7 +634,9 @@ exports.voteIncident = async (req, res) => {
 
     // Đủ nhiều người báo đã hết thì tự đóng.
     // Riêng mức Nguy hiểm phải để admin đóng, tránh vài tài khoản giả làm ẩn sự cố nguy hiểm
-    const tuDong = suCo.gone_count >= NGUONG_DA_HET &&
+    // [PHIÊN 21] Đã có nhân viên nhận việc thì không tự đóng: kết quả phải qua nghiệm thu
+    const tuDong = suCo.status === 'approved' &&
+      suCo.gone_count >= NGUONG_DA_HET &&
       suCo.gone_count > suCo.still_count &&
       suCo.severity !== 'danger';
     if (tuDong) {
@@ -377,7 +672,8 @@ exports.getAdminStats = async (req, res) => {
     const [suCo, baoCaoCoAI, baoCao7Ngay, soNguoiDung, tongBaoCao, soDuyet, soTuChoi] =
       await Promise.all([
         Incident.find({ category_code: { $in: LOAI_HOP_LE } }) // [PHIÊN 16]
-          .select('status category_code severity ai_severity created_at reviewed_at auto_approved').lean(),
+          .select('status category_code severity ai_severity created_at reviewed_at auto_approved ' +
+            'approved_at auto_approved_at').lean(),
         // [PHIÊN 14B] Bỏ báo cáo AI tự duyệt: chỉ so với quyết định của quản trị viên
         Report.find({ status: 'confirmed', auto_approved: { $ne: true }, ai_confidence_score: { $ne: null } })
           .select('incident_id ai_predicted_category').lean(),
@@ -389,9 +685,11 @@ exports.getAdminStats = async (req, res) => {
       ]);
 
     // 1. Đếm sự cố theo trạng thái
-    const dem = { pending_review: 0, approved: 0, resolved: 0, rejected: 0, expired: 0 };
+    const dem = {
+      pending_review: 0, approved: 0, in_progress: 0, pending_verification: 0, resolved: 0, rejected: 0, expired: 0
+    };
     suCo.forEach(s => { dem[s.status] = (dem[s.status] || 0) + 1; });
-    const dangMo = suCo.filter(s => ['pending_review', 'approved'].includes(s.status));
+    const dangMo = suCo.filter(s => TRANG_THAI_MO.includes(s.status)); // [PHIÊN 21] gồm cả đang xử lý
 
     // 2. Sự cố đang mở theo loại
     const theoLoai = Object.fromEntries(LOAI_HOP_LE.map(l => [l, 0]));
@@ -440,7 +738,11 @@ exports.getAdminStats = async (req, res) => {
 
     res.json({
       generated_at: new Date(),
-      incidents: { ...dem, danger_open: dangMo.filter(s => s.severity === 'danger').length },
+      incidents: {
+        ...dem,
+        danger_open: dangMo.filter(s => s.severity === 'danger').length,
+        overdue: suCo.filter(s => daQuaHan(s)).length // [PHIÊN 21] quá hạn xử lý theo mức độ
+      },
       users: soNguoiDung,
       reports: tongBaoCao,
       reports_last_7_days: theoNgay,

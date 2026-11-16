@@ -15,10 +15,13 @@ const userSchema = new mongoose.Schema({
     type: String,
     required: true
   },
+  // [PHIÊN 21] 4 vai trò: citizen (Người dân), moderator (Kiểm duyệt viên),
+  // field_officer (Nhân viên hiện trường), manager (Ban quản lý). Xem config/roles.js
+  // 'user', 'admin' là tên cũ: giữ trong enum để đọc được dữ liệu cũ, khởi động sẽ tự đổi sang tên mới
   role: {
     type: String,
-    enum: ['user', 'admin', 'manager'], // [PHIÊN 14] thêm 'manager' = Ban quản lý
-    default: 'user'
+    enum: ['citizen', 'moderator', 'field_officer', 'manager', 'user', 'admin'],
+    default: 'citizen'
   },
   trust_history: {
     type: Number,
@@ -45,7 +48,24 @@ const userSchema = new mongoose.Schema({
   locked_reason: { type: String, default: '' },
   locked_at: { type: Date, default: null },
   // [PHIÊN 14B] Số báo cáo bị từ chối (vi phạm). Đủ 3 thì tự khóa; mở khóa thì về 0
+  // [PHIÊN 21] = số vi phạm CÒN HIỆU LỰC trong bảng violations (tính lại mỗi lần ghi / thu hồi)
   reject_strikes: { type: Number, default: 0 },
+  // [PHIÊN 21] KHÓA QUYỀN GỬI BÁO CÁO (khác khóa tài khoản is_locked ở trên):
+  // vẫn đăng nhập, xem bản đồ, nhận cảnh báo nguy hiểm; chỉ không gửi được báo cáo mới
+  report_locked: { type: Boolean, default: false },
+  report_locked_at: { type: Date, default: null },
+  report_locked_reason: { type: String, default: '' },
+  // Lịch sử khóa / mở khóa quyền gửi báo cáo (giữ lại cho Ban quản lý xem)
+  lock_events: {
+    type: [{
+      _id: false,
+      kind: { type: String, enum: ['locked', 'unlocked'] },
+      at: { type: Date, default: Date.now },
+      by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null }, // null = hệ thống tự khóa
+      reason: { type: String, default: '' }
+    }],
+    default: []
+  },
   created_at: {
     type: Date,
     default: Date.now

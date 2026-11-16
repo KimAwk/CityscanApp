@@ -7,7 +7,10 @@ const { baoDaDuyet, canhBaoSuCoGanDay } = require('./notificationService'); // [
 const MUC = ['low', 'medium', 'high', 'danger'];
 
 // Sự cố còn "mở" thì mới gộp vào. Đã từ chối / đã xử lý / hết hạn thì báo mới sẽ tạo sự cố mới
-const TRANG_THAI_MO = ['pending_review', 'approved'];
+// [PHIÊN 21] Đang xử lý / chờ nghiệm thu cũng là "mở": báo trùng trong lúc nhân viên đang sửa
+// gộp vào đúng pin đó (không tạo pin mới, không giao việc 2 lần)
+const { TRANG_THAI_MO, DANG_XU_LY } = require('../config/incidentFlow');
+exports.TRANG_THAI_MO = TRANG_THAI_MO;
 
 // Tìm sự cố cùng loại, đang mở, GẦN NHẤT trong bán kính gộp
 exports.timSuCoGan = async (category_code, longitude, latitude) => {
@@ -72,8 +75,14 @@ exports.goNguoiBao = async (incident_id, user_id) => {
   );
 
   if (suCo && suCo.report_count <= 0) {
+    // [PHIÊN 21] Đang có nhân viên giữ việc mà mọi báo cáo đều bị loại -> báo nhân viên dừng việc
+    const nhanVien = DANG_XU_LY.includes(suCo.status) ? suCo.assignee : null;
     suCo.status = 'rejected';
     await suCo.save();
+    if (nhanVien) {
+      await require('./notificationService')
+        .baoThuHoiViec(nhanVien, suCo, 'mọi báo cáo của sự cố này đều không hợp lệ, không cần xử lý nữa');
+    }
   }
   return suCo;
 };
@@ -82,10 +91,11 @@ exports.goNguoiBao = async (incident_id, user_id) => {
 // - Sự cố đang chờ duyệt: duyệt luôn, mức = mức KNN (cao nhất trong các báo cáo), người duyệt = AI
 // - Sự cố đã do AI duyệt trước đó: nếu báo cáo mới cho mức cao hơn thì nâng mức
 // - Sự cố quản trị viên đã duyệt: giữ nguyên mức quản trị viên chốt
+// [PHIÊN 21] Sự cố đang được nhân viên xử lý: giữ nguyên trạng thái, chỉ báo người gửi là đang xử lý
 // Sau đó báo cho người gửi và cảnh báo người ở gần nếu vừa thành mức nguy hiểm
 exports.tuDuyetSuCo = async (incident_id, user_id) => {
   const suCo = await Incident.findById(incident_id);
-  if (!suCo || !['pending_review', 'approved'].includes(suCo.status)) return null;
+  if (!suCo || !TRANG_THAI_MO.includes(suCo.status)) return null;
 
   const mucCu = suCo.severity;
   if (suCo.status === 'pending_review') {
@@ -95,13 +105,17 @@ exports.tuDuyetSuCo = async (incident_id, user_id) => {
     suCo.auto_approved_at = new Date();
     suCo.reviewed_by = null;
     suCo.reviewed_at = suCo.auto_approved_at;
+    if (!suCo.approved_at) {
+      suCo.approved_at = suCo.auto_approved_at; // [PHIÊN 21] mốc tính hạn xử lý
+      suCo.history.push({ action: 'approved', by: null, at: suCo.approved_at, note: 'AI tự duyệt' });
+    }
     await suCo.save();
   } else if (suCo.auto_approved && MUC.indexOf(suCo.ai_severity) > MUC.indexOf(suCo.severity)) {
     suCo.severity = suCo.ai_severity;
     await suCo.save();
   }
 
-  await baoDaDuyet([user_id], suCo, { boiAI: true });
+  await baoDaDuyet([user_id], suCo, { boiAI: true, dangXuLy: DANG_XU_LY.includes(suCo.status) });
   await canhBaoSuCoGanDay(suCo, mucCu);
   return suCo;
 };

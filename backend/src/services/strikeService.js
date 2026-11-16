@@ -1,43 +1,125 @@
 const User = require('../models/User');
+const Violation = require('../models/Violation');
 const { laNhanSu } = require('../config/roles');
+const { SO_LAN_KHOA, TEN_VI_PHAM } = require('../config/violations');
 
-// [PHIÊN 14B] VI PHẠM KHI GỬI SAI: mỗi báo cáo bị quản trị viên từ chối = 1 lần vi phạm của người gửi.
-// Đủ SO_LAN_KHOA lần thì tài khoản bị khóa tự động (quản trị viên mở khóa thì đếm lại từ 0).
-// App đã cảnh báo trước khi người dùng cố gửi ảnh AI không nhận ra, hoặc chọn loại khác AI gợi ý.
-const SO_LAN_KHOA = 3;
+// [PHIÊN 14B] VI PHẠM KHI GỬI SAI
+// [PHIÊN 21] Viết lại theo luật mới (config/violations.js):
+//  - Mỗi vi phạm là 1 dòng trong bảng violations (ai ghi, báo cáo nào, lý do gì), không bao giờ xóa
+//  - Chỉ lý do cố ý mới tính (ảnh giả, spam, sai vị trí, sai loại dù AI đã cảnh báo)
+//  - Vi phạm không tự hết hạn. Đủ SO_LAN_KHOA vi phạm còn hiệu lực -> KHÓA QUYỀN GỬI BÁO CÁO
+//    (report_locked), KHÔNG khóa cả tài khoản: vẫn đăng nhập, xem bản đồ, nhận cảnh báo nguy hiểm
+//  - Ban quản lý mở khóa (kèm lý do) = thu hồi mọi vi phạm còn hiệu lực, lịch sử vẫn giữ
+//  - user.reject_strikes = số vi phạm còn hiệu lực (để app hiện "lần vi phạm n/3")
 
-// Ghi 1 lần vi phạm cho mỗi người trong danh sách (mỗi người 1 báo cáo bị từ chối).
-// Trả về Map: userId -> { strikes: số lần vi phạm hiện tại, locked: vừa bị khóa tự động hay không }
-const ghiViPham = async (userIds) => {
+// Đếm lại số vi phạm còn hiệu lực của 1 người và lưu vào user.reject_strikes
+const demLai = async (userId) => {
+  const so = await Violation.countDocuments({ user_id: userId, revoked: false });
+  await User.updateOne({ _id: userId }, { reject_strikes: so });
+  return so;
+};
+
+// Khóa quyền gửi báo cáo (hệ thống tự khóa khi đủ số vi phạm)
+const khoaQuyenGui = async (user, so) => {
+  const lyDo = `Có ${so} báo cáo bị từ chối vì vi phạm (ảnh giả, spam, sai vị trí hoặc sai loại dù đã được cảnh báo)`;
+  await User.updateOne({ _id: user._id }, {
+    report_locked: true,
+    report_locked_at: new Date(),
+    report_locked_reason: lyDo,
+    $push: { lock_events: { kind: 'locked', at: new Date(), by: null, reason: lyDo } }
+  });
+};
+
+// Ghi vi phạm cho danh sách báo cáo vừa bị từ chối.
+// danhSach: [{ user_id, report_id, incident_id, reason_code, note, category_code }]
+//   reason_code null = báo cáo bị từ chối nhưng KHÔNG tính vi phạm (vẫn báo số hiện tại cho người đó)
+// Trả về Map: userId -> { strikes, locked (đang bị khóa), just_locked (vừa bị khóa), counted (lần này có tính) }
+const ghiViPham = async (danhSach, moderatorId) => {
   const ketQua = new Map();
-  for (const id of userIds || []) {
-    if (!id) continue;
-    const user = await User.findByIdAndUpdate(
-      id,
-      { $inc: { reject_strikes: 1 } },
-      { returnDocument: 'after' }
-    );
+  for (const v of danhSach || []) {
+    if (!v?.user_id) continue;
+    const id = String(v.user_id);
+    if (v.reason_code) {
+      await Violation.create({
+        user_id: v.user_id,
+        report_id: v.report_id || null,
+        incident_id: v.incident_id || null,
+        reason_code: v.reason_code,
+        note: v.note || '',
+        category_code: v.category_code || null,
+        moderator_id: moderatorId || null
+      });
+    }
+    const user = await User.findById(v.user_id).select('role report_locked').lean();
     if (!user) continue;
+    const so = await demLai(v.user_id);
 
     let vuaKhoa = false;
-    // Nhân sự quản trị không bị khóa tự động (vẫn đếm để theo dõi)
-    if (user.reject_strikes >= SO_LAN_KHOA && !user.is_locked && !laNhanSu(user.role)) {
-      user.is_locked = true;
-      user.locked_reason = `Bị từ chối ${user.reject_strikes} báo cáo (gửi sai ảnh hoặc sai loại sự cố)`;
-      user.locked_at = new Date();
-      user.fcm_tokens = [];
-      await user.save();
+    // Nhân sự không bị khóa tự động (vẫn ghi để theo dõi)
+    if (v.reason_code && so >= SO_LAN_KHOA && !user.report_locked && !laNhanSu(user.role)) {
+      await khoaQuyenGui(user, so);
       vuaKhoa = true;
     }
-    ketQua.set(String(id), { strikes: user.reject_strikes, locked: vuaKhoa || user.is_locked });
+    const cu = ketQua.get(id);
+    ketQua.set(id, {
+      strikes: so,
+      locked: vuaKhoa || user.report_locked || cu?.locked || false,
+      just_locked: vuaKhoa || cu?.just_locked || false,
+      counted: Boolean(v.reason_code) || cu?.counted || false
+    });
   }
   return ketQua;
 };
 
-// Câu báo cho người quản trị sau khi từ chối, vd: " · 1 tài khoản bị khóa tự động (đủ 3 lần bị từ chối)"
+// Câu báo cho Kiểm duyệt viên sau khi từ chối
 const tomTatViPham = (viPham) => {
-  const soKhoa = [...viPham.values()].filter(v => v.locked && v.strikes >= SO_LAN_KHOA).length;
-  return soKhoa ? ` · ${soKhoa} tài khoản bị khóa tự động (đủ ${SO_LAN_KHOA} lần bị từ chối)` : '';
+  const ds = [...viPham.values()];
+  const soTinh = ds.filter(v => v.counted).length;
+  const soKhoa = ds.filter(v => v.just_locked).length;
+  if (!soTinh) return ' · không tính vi phạm';
+  return ` · ghi ${soTinh} vi phạm` +
+    (soKhoa ? ` · ${soKhoa} người bị khóa quyền gửi báo cáo (đủ ${SO_LAN_KHOA} vi phạm)` : '');
 };
 
-module.exports = { SO_LAN_KHOA, ghiViPham, tomTatViPham };
+// Ban quản lý thu hồi 1 vi phạm (từ chối sai). Còn dưới mức khóa thì tự mở khóa quyền gửi
+const thuHoiViPham = async (violation, managerId, lyDo) => {
+  violation.revoked = true;
+  violation.revoked_by = managerId;
+  violation.revoked_at = new Date();
+  violation.revoked_reason = lyDo;
+  violation.revoked_kind = 'single';
+  await violation.save();
+  const so = await demLai(violation.user_id);
+  const user = await User.findById(violation.user_id).select('report_locked').lean();
+  let moKhoa = false;
+  if (user?.report_locked && so < SO_LAN_KHOA) {
+    await User.updateOne({ _id: violation.user_id }, {
+      report_locked: false,
+      report_locked_at: null,
+      report_locked_reason: '',
+      $push: { lock_events: { kind: 'unlocked', at: new Date(), by: managerId, reason: `Thu hồi vi phạm: ${lyDo}` } }
+    });
+    moKhoa = true;
+  }
+  return { strikes: so, unlocked: moKhoa };
+};
+
+// Ban quản lý mở khóa quyền gửi báo cáo: thu hồi mọi vi phạm còn hiệu lực (đếm về 0), giữ lịch sử
+const moKhoaQuyenGui = async (userId, managerId, lyDo) => {
+  const kq = await Violation.updateMany(
+    { user_id: userId, revoked: false },
+    { revoked: true, revoked_by: managerId, revoked_at: new Date(), revoked_reason: lyDo, revoked_kind: 'unlock' }
+  );
+  await User.updateOne({ _id: userId }, {
+    report_locked: false,
+    report_locked_at: null,
+    report_locked_reason: '',
+    reject_strikes: 0,
+    $push: { lock_events: { kind: 'unlocked', at: new Date(), by: managerId, reason: lyDo } }
+  });
+  return kq.modifiedCount;
+};
+
+const tenViPham = (code) => TEN_VI_PHAM[code] || code;
+
+module.exports = { SO_LAN_KHOA, ghiViPham, tomTatViPham, thuHoiViPham, moKhoaQuyenGui, demLai, tenViPham };

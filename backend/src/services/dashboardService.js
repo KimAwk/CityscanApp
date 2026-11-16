@@ -20,7 +20,11 @@ const MOT_NGAY = 24 * MOT_GIO;
 const LECH_GIO_VN = 7 * MOT_GIO;
 
 // Hạn xử lý đề xuất (SLA) cho sự cố đã duyệt mà chưa xử lý xong
-const HAN_XU_LY_GIO = { danger: 24, high: 72 };
+// [PHIÊN 21] Hạn xử lý theo mức độ dùng chung với luồng xử lý (config/incidentFlow.js)
+const {
+  HAN_XU_LY_GIO, TRANG_THAI_MO, daQuaHan, hanXuLy, lucDuyet
+} = require('../config/incidentFlow');
+const { SO_LAN_KHOA, TEN_VI_PHAM } = require('../config/violations');
 
 // Phiên gửi phản ánh không thao tác quá lâu thì coi là bỏ dở
 const PHUT_BO_DO = 30;
@@ -244,7 +248,7 @@ exports.HAN_XU_LY_GIO = HAN_XU_LY_GIO; // [PHIÊN 14E] trợ lý điều hành d
 const LY_DO_KHONG_TU_DUYET = ['no_detection', 'category_mismatch', 'low_confidence', 'unsupported', 'ai_error'];
 
 exports.tinhDashboard = ({
-  reports, incidents, users, sessions = [], now = Date.now(), range, month, compare, from, to
+  reports, incidents, users, sessions = [], violations = [], now = Date.now(), range, month, compare, from, to
 }) => {
   const ky = xacDinhKy(now, { range, month, compare, from, to });
   const { tu, den, tuTruoc, denTruoc } = ky;
@@ -564,7 +568,7 @@ exports.tinhDashboard = ({
   const distribution = { by_severity: theoMuc, by_hour: theoGio, by_weekday: theoThu };
 
   // ----- 10. Tồn đọng sự cố (ảnh chụp TẠI THỜI ĐIỂM HIỆN TẠI, không theo kỳ) -----
-  const dangMo = incidents.filter(i => ['pending_review', 'approved'].includes(i.status));
+  const dangMo = incidents.filter(i => TRANG_THAI_MO.includes(i.status)); // [PHIÊN 21] gồm cả đang xử lý
   const tuoi = { lt_1d: 0, d1_3: 0, d3_7: 0, gt_7d: 0 };
   dangMo.forEach(i => {
     const h = soGio(i.created_at, now);
@@ -573,16 +577,19 @@ exports.tinhDashboard = ({
     else if (h < 168) tuoi.d3_7++;
     else tuoi.gt_7d++;
   });
-  const quaHan = dangMo.filter(i => {
-    const han = HAN_XU_LY_GIO[i.severity];
-    return i.status === 'approved' && han && i.reviewed_at && soGio(i.reviewed_at, now) > han;
-  });
+  // [PHIÊN 21] Quá hạn = chờ nhận việc / đang xử lý mà quá hạn theo mức độ (tính từ lúc duyệt lần đầu)
+  const quaHan = dangMo.filter(i => daQuaHan(i, now));
   const choDuyet = dangMo.filter(i => i.status === 'pending_review');
-  const trangThai = { pending_review: 0, approved: 0, resolved: 0, rejected: 0, expired: 0 };
+  const trangThai = {
+    pending_review: 0, approved: 0, in_progress: 0, pending_verification: 0, resolved: 0, rejected: 0, expired: 0
+  };
   incidents.forEach(i => { trangThai[i.status] = (trangThai[i.status] || 0) + 1; });
   const backlog = {
     pending_review: choDuyet.length,
     approved_open: dangMo.length - choDuyet.length,
+    unassigned: dangMo.filter(i => i.status === 'approved').length, // [PHIÊN 21]
+    in_progress: dangMo.filter(i => i.status === 'in_progress').length,
+    pending_verification: dangMo.filter(i => i.status === 'pending_verification').length,
     danger_open: dangMo.filter(i => i.severity === 'danger').length,
     aging: tuoi,
     oldest_pending_hours: choDuyet.length
@@ -592,6 +599,147 @@ exports.tinhDashboard = ({
     overdue_danger: quaHan.filter(i => i.severity === 'danger').length,
     sla_hours: HAN_XU_LY_GIO,
     status: trangThai
+  };
+
+  // ----- [PHIÊN 21] 10b. ĐIỀU PHỐI XỬ LÝ: tiếp nhận -> xử lý -> nghiệm thu -----
+  // Ảnh chụp hiện tại (đang chờ nhận / đang làm / chờ nghiệm thu / quá hạn) + số liệu trong kỳ
+  const daDongKy = incidents.filter(i => i.status === 'resolved' && trong(i.resolved_at, tu, den));
+  const quaNghiemThu = daDongKy.filter(i => i.resolved_via === 'verification');
+  // Các lần gửi nghiệm thu / đạt / không đạt trong kỳ (lấy từ nhật ký từng sự cố)
+  const suKien = (action) => incidents.flatMap(i => (i.history || [])
+    .filter(h => h.action === action && trong(h.at, tu, den))
+    .map(h => ({ ...h, incident: i })));
+  const guiKy = suKien('submitted');
+  const datKy = suKien('verified_pass');
+  const truotKy = suKien('verified_fail');
+  // Thời gian: duyệt -> có người nhận; nhận -> đóng (nghiệm thu đạt)
+  const gioNhan = incidents
+    .filter(i => i.assigned_at && trong(i.assigned_at, tu, den) && lucDuyet(i))
+    .map(i => (msCua(i.assigned_at) - lucDuyet(i)) / MOT_GIO)
+    .filter(h => h >= 0);
+  const gioLam = quaNghiemThu
+    .filter(i => i.assigned_at)
+    .map(i => soGio(i.assigned_at, i.resolved_at))
+    .filter(h => h >= 0);
+  const gioTongXuLy = quaNghiemThu
+    .filter(i => lucDuyet(i))
+    .map(i => (msCua(i.resolved_at) - lucDuyet(i)) / MOT_GIO)
+    .filter(h => h >= 0);
+  const dungHan = quaNghiemThu.filter(i => hanXuLy(i) !== null && msCua(i.resolved_at) <= hanXuLy(i)).length;
+  const coHan = quaNghiemThu.filter(i => hanXuLy(i) !== null).length;
+  const quaHanTheoMuc = { danger: 0, high: 0, medium: 0, low: 0 };
+  quaHan.forEach(i => { const m = i.severity || i.ai_severity; if (quaHanTheoMuc[m] !== undefined) quaHanTheoMuc[m]++; });
+
+  // Bảng nhân viên hiện trường
+  const nhanVien = users.filter(u => u.role === 'field_officer');
+  const officers = nhanVien.map(u => {
+    const id = String(u._id);
+    const dangGiu = dangMo.filter(i => String(i.assignee) === id);
+    const xong = quaNghiemThu.filter(i => String(i.completion?.by) === id);
+    const gio = xong.filter(i => i.assigned_at).map(i => soGio(i.assigned_at, i.resolved_at)).filter(h => h >= 0);
+    return {
+      id,
+      name: u.full_name || u.username,
+      username: u.username,
+      avatar_url: u.avatar_url || '',
+      in_progress: dangGiu.filter(i => i.status === 'in_progress').length,
+      pending_verification: dangGiu.filter(i => i.status === 'pending_verification').length,
+      overdue: dangGiu.filter(i => daQuaHan(i, now)).length,
+      completed: xong.length,
+      first_pass_rate: tiLe(xong.filter(i => !i.return_count).length, xong.length),
+      avg_hours: trungBinh(gio),
+      returned: truotKy.filter(e => String(e.incident.completion?.by || e.incident.assignee) === id).length
+    };
+  }).sort((a, b) => b.completed - a.completed || b.in_progress - a.in_progress);
+
+  const operations = {
+    sla_hours: HAN_XU_LY_GIO,
+    pipeline: {
+      pending_review: choDuyet.length,
+      unassigned: dangMo.filter(i => i.status === 'approved').length,
+      in_progress: dangMo.filter(i => i.status === 'in_progress').length,
+      pending_verification: dangMo.filter(i => i.status === 'pending_verification').length,
+      resolved_in_period: daDongKy.length
+    },
+    overdue: {
+      total: quaHan.length,
+      unassigned: quaHan.filter(i => i.status === 'approved').length,
+      in_progress: quaHan.filter(i => i.status === 'in_progress').length,
+      by_severity: quaHanTheoMuc
+    },
+    resolved_via: {
+      verification: quaNghiemThu.length,
+      citizens: daDongKy.filter(i => i.resolved_via === 'citizens' || (!i.resolved_via && !i.resolved_by)).length,
+      moderator: daDongKy.filter(i => i.resolved_via === 'moderator' || (!i.resolved_via && i.resolved_by)).length
+    },
+    median_claim_hours: trungVi(gioNhan),
+    median_work_hours: trungVi(gioLam),
+    avg_work_hours: trungBinh(gioLam),
+    median_total_hours: trungVi(gioTongXuLy),
+    on_time_rate: tiLe(dungHan, coHan),
+    on_time_samples: coHan,
+    verification: {
+      submitted: guiKy.length,
+      passed: datKy.length,
+      failed: truotKy.length,
+      pass_rate: tiLe(datKy.length, datKy.length + truotKy.length),
+      first_pass_rate: tiLe(quaNghiemThu.filter(i => !i.return_count).length, quaNghiemThu.length),
+      // Số lần AI vẫn thấy sự cố trong ảnh sau sửa (của các việc có gửi nghiệm thu trong kỳ)
+      ai_flagged: [...new Set(guiKy.map(e => e.incident))].reduce((t, i) => t + (i.ai_flag_count || 0), 0)
+    },
+    officers,
+    officer_count: nhanVien.length
+  };
+
+  // ----- [PHIÊN 21] 10c. KIỂM DUYỆT + VI PHẠM: ai duyệt / từ chối bao nhiêu, vi phạm, tài khoản bị khóa -----
+  const vpKy = violations.filter(v => trong(v.created_at, tu, den) && v.reason_code !== 'legacy');
+  const theoLyDoVP = {};
+  Object.keys(TEN_VI_PHAM).filter(k => k !== 'legacy').forEach(k => { theoLyDoVP[k] = 0; });
+  vpKy.forEach(v => { if (theoLyDoVP[v.reason_code] !== undefined) theoLyDoVP[v.reason_code]++; });
+  const thuHoiKy = violations.filter(v => v.revoked && v.revoked_kind === 'single' && trong(v.revoked_at, tu, den));
+  const nhanSuDuyet = users.filter(u => ['moderator', 'manager'].includes(u.role));
+  const moderators = nhanSuDuyet.map(u => {
+    const id = String(u._id);
+    const bcXet = bcKy.filter(r => String(r.reviewed_by) === id);
+    const vpCua = vpKy.filter(v => String(v.moderator_id) === id);
+    return {
+      id,
+      name: u.full_name || u.username,
+      role: u.role,
+      avatar_url: u.avatar_url || '',
+      approved: bcXet.filter(r => r.status === 'confirmed').length,
+      rejected: bcXet.filter(r => r.status === 'rejected').length,
+      violations: vpCua.length,
+      // Vi phạm người này ghi mà Ban quản lý thu hồi (từ chối sai): chỉ số kiểm tra chéo
+      overturned: violations.filter(v => String(v.moderator_id) === id && v.revoked && v.revoked_kind === 'single' &&
+        trong(v.created_at, tu, den)).length,
+      verified_pass: datKy.filter(e => String(e.by) === id).length,
+      verified_fail: truotKy.filter(e => String(e.by) === id).length
+    };
+  })
+    .filter(m => m.approved + m.rejected + m.verified_pass + m.verified_fail > 0 || m.role === 'moderator')
+    .map(m => ({ ...m, reject_rate: tiLe(m.rejected, m.approved + m.rejected) }))
+    .sort((a, b) => (b.approved + b.rejected + b.verified_pass + b.verified_fail) -
+      (a.approved + a.rejected + a.verified_pass + a.verified_fail));
+  const biKhoaGui = users.filter(u => u.report_locked);
+  const theoLyDoTuChoi = {};
+  bcKy.filter(r => r.status === 'rejected').forEach(r => {
+    const k = r.reject_code || 'other';
+    theoLyDoTuChoi[k] = (theoLyDoTuChoi[k] || 0) + 1;
+  });
+  const moderation = {
+    strike_limit: SO_LAN_KHOA,
+    violations: vpKy.length,
+    violations_by_reason: theoLyDoVP,
+    rejected_by_reason: theoLyDoTuChoi,
+    rejected_not_counted: bcKy.filter(r => r.status === 'rejected' && !r.violation_counted).length,
+    revoked: thuHoiKy.length,
+    active_violations: violations.filter(v => !v.revoked).length,
+    locked_accounts: biKhoaGui.length,
+    newly_locked: biKhoaGui.filter(u => trong(u.report_locked_at, tu, den)).length,
+    near_lock: users.filter(u => !u.report_locked && u.role === 'citizen' &&
+      violations.filter(v => !v.revoked && String(v.user_id) === String(u._id)).length === SO_LAN_KHOA - 1).length,
+    moderators
   };
 
   // ----- 11. Bảng xếp hạng trong kỳ -----
@@ -609,7 +757,7 @@ exports.tinhDashboard = ({
     .map(i => ({
       id: i._id,
       category_code: i.category_code,
-      severity: i.severity || null, // mức quản trị viên chốt
+      severity: i.severity || null, // mức kiểm duyệt viên chốt
       ai_severity: i.ai_severity || null, // mức AI gợi ý
       status: i.status,
       report_count: i.report_count || 0,
@@ -681,7 +829,7 @@ exports.tinhDashboard = ({
   if (csKy.ai_accuracy !== null) {
     highlights.push({
       type: csKy.ai_accuracy >= 0.8 ? 'good' : 'warning',
-      text: `AI nhận đúng loại sự cố ${pct(csKy.ai_accuracy)} (trên ${csKy.ai_samples} báo cáo quản trị viên đã xác nhận)`
+      text: `AI nhận đúng loại sự cố ${pct(csKy.ai_accuracy)} (trên ${csKy.ai_samples} báo cáo kiểm duyệt viên đã xác nhận)`
     });
   }
   if (ai.auto_approval.decided >= 3) {
@@ -689,7 +837,7 @@ exports.tinhDashboard = ({
     highlights.push({
       type: tu.overturned > 0 ? 'warning' : 'good',
       text: `AI tự duyệt ${pct(tu.auto_rate ?? 0)} báo cáo (${tu.auto}/${tu.decided}), ` +
-        (tu.overturned ? `${tu.overturned} báo cáo bị quản trị viên lật lại` : 'chưa báo cáo nào bị lật lại')
+        (tu.overturned ? `${tu.overturned} báo cáo bị kiểm duyệt viên lật lại` : 'chưa báo cáo nào bị lật lại')
     });
   }
   if (backlog.overdue_danger > 0) {
@@ -699,6 +847,32 @@ exports.tinhDashboard = ({
     });
   } else if (backlog.overdue > 0) {
     highlights.push({ type: 'warning', text: `${backlog.overdue} sự cố đã quá hạn xử lý đề xuất` });
+  }
+  // [PHIÊN 21] Điều phối xử lý
+  if (operations.pipeline.pending_verification > 0) {
+    highlights.push({
+      type: 'info',
+      text: `${operations.pipeline.pending_verification} việc nhân viên đã báo sửa xong đang chờ nghiệm thu`
+    });
+  }
+  if (operations.overdue.unassigned > 0) {
+    highlights.push({
+      type: 'warning',
+      text: `${operations.overdue.unassigned} sự cố quá hạn mà chưa có nhân viên nhận: nên giao trực tiếp`
+    });
+  }
+  if (operations.verification.first_pass_rate !== null && quaNghiemThu.length >= 3) {
+    highlights.push({
+      type: operations.verification.first_pass_rate >= 0.8 ? 'good' : 'warning',
+      text: `${pct(operations.verification.first_pass_rate)} việc nghiệm thu đạt ngay lần đầu ` +
+        `(${quaNghiemThu.length} việc đóng qua nghiệm thu trong ${ky.label})`
+    });
+  }
+  if (moderation.locked_accounts > 0) {
+    highlights.push({
+      type: 'info',
+      text: `${moderation.locked_accounts} tài khoản đang bị khóa quyền gửi báo cáo (đủ ${SO_LAN_KHOA} vi phạm)`
+    });
   }
   if (areas.length && areas[0].received >= 3 && areas[0].area !== 'Chưa rõ') {
     highlights.push({
@@ -744,11 +918,18 @@ exports.tinhDashboard = ({
     ai,
     distribution,
     backlog,
+    operations, // [PHIÊN 21]
+    moderation, // [PHIÊN 21]
     top_incidents,
     top_reporters,
     totals: {
       users: users.length,
       locked_users: users.filter(u => u.is_locked).length,
+      report_locked_users: users.filter(u => u.report_locked).length, // [PHIÊN 21]
+      by_role: ['citizen', 'moderator', 'field_officer', 'manager'].reduce((m, r) => {
+        m[r] = users.filter(u => (u.role === 'user' ? 'citizen' : u.role === 'admin' ? 'moderator' : u.role) === r).length;
+        return m;
+      }, {}),
       reports: reports.length,
       incidents: incidents.length,
       sessions: sessions.length

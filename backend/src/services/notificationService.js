@@ -47,19 +47,25 @@ const taoThongBao = async (userIds, { type, title, body, incident_id }) => {
 
 // Báo cáo được duyệt
 // [PHIÊN 14B] boiAI = true: báo cáo do AI tự duyệt
-exports.baoDaDuyet = (userIds, suCo, { boiAI = false } = {}) =>
+// [PHIÊN 21] dangXuLy = true: sự cố đã có nhân viên đang xử lý (báo trùng được gộp vào)
+exports.baoDaDuyet = (userIds, suCo, { boiAI = false, dangXuLy = false } = {}) =>
   taoThongBao(userIds, {
     type: 'report_approved',
     title: boiAI ? 'Báo cáo đã được AI xác nhận' : 'Báo cáo đã được duyệt',
     body: `Báo cáo ${TEN_LOAI[suCo.category_code] || 'sự cố'} của bạn đã được ` +
       (boiAI ? 'AI xác nhận tự động' : 'duyệt') +
       (suCo.severity ? ` (mức ${TEN_MUC[suCo.severity]})` : '') +
-      ' và đang hiện trên bản đồ. Cảm ơn bạn đã phản ánh!',
+      (dangXuLy
+        ? '. Sự cố này đã có nhân viên hiện trường đang xử lý, bạn sẽ được báo khi xong. Cảm ơn bạn!'
+        : ' và đang hiện trên bản đồ. Cảm ơn bạn đã phản ánh!'),
     incident_id: suCo._id
   });
 
 // Báo cáo bị từ chối (kèm lý do)
 // [PHIÊN 14B] viPham (không bắt buộc): Map userId -> { strikes, locked } để báo thêm số lần vi phạm
+// [PHIÊN 21] viPham từ strikeService.ghiViPham: { strikes, counted, just_locked, locked }
+//   - có tính vi phạm: báo "vi phạm n/3"; vừa đủ 3 thì báo đã khóa QUYỀN GỬI BÁO CÁO (không khóa tài khoản)
+//   - không tính (trùng, đã xử lý, thiếu thông tin...): nói rõ để người dân yên tâm
 exports.baoBiTuChoi = async (userIds, category_code, lyDo, incident_id, viPham = null) => {
   const noiDung = `Báo cáo ${TEN_LOAI[category_code] || 'sự cố'} của bạn bị từ chối. Lý do: ${lyDo}`;
   if (!viPham) {
@@ -68,23 +74,133 @@ exports.baoBiTuChoi = async (userIds, category_code, lyDo, incident_id, viPham =
   // Mỗi người 1 nội dung riêng vì số lần vi phạm khác nhau
   for (const id of [...new Set((userIds || []).map(String))]) {
     const v = viPham.get(id);
-    const them = !v ? ''
-      : v.locked
-        ? ` Bạn đã bị từ chối ${v.strikes}/${SO_LAN_KHOA} lần nên tài khoản đã bị khóa.`
-        : ` Cảnh báo: bạn đã bị từ chối ${v.strikes}/${SO_LAN_KHOA} lần. `
-          + `Đủ ${SO_LAN_KHOA} lần tài khoản sẽ bị khóa.`;
+    let them = '';
+    if (v?.just_locked) {
+      them = ` Đây là lần vi phạm thứ ${v.strikes}/${SO_LAN_KHOA} nên bạn bị khóa QUYỀN GỬI BÁO CÁO. ` +
+        'Bạn vẫn đăng nhập, xem bản đồ và nhận cảnh báo nguy hiểm bình thường. Liên hệ Ban quản lý để được mở khóa.';
+    } else if (v?.counted) {
+      them = ` Báo cáo này bị tính vi phạm (${v.strikes}/${SO_LAN_KHOA}). ` +
+        `Đủ ${SO_LAN_KHOA} vi phạm sẽ bị khóa quyền gửi báo cáo.`;
+    } else if (v) {
+      them = ' Lỗi này không tính vi phạm.';
+    }
     const cau = them && !/[.!?]$/.test(noiDung) ? `${noiDung}.` : noiDung;
-    await taoThongBao([id], { type: 'report_rejected', title: 'Báo cáo bị từ chối', body: cau + them, incident_id });
+    await taoThongBao([id], {
+      type: v?.just_locked ? 'report_locked' : 'report_rejected',
+      title: v?.just_locked ? 'Đã khóa quyền gửi báo cáo' : 'Báo cáo bị từ chối',
+      body: cau + them,
+      incident_id
+    });
   }
 };
 
 // Sự cố đã xử lý: báo cho tất cả người đã báo
+// [PHIÊN 21] Đóng qua nghiệm thu thì nói rõ đã được nhân viên sửa và kiểm tra ảnh sau sửa
 exports.baoDaXuLy = (suCo) =>
   taoThongBao(suCo.reporter_ids, {
     type: 'incident_resolved',
     title: 'Sự cố đã được xử lý',
-    body: `Sự cố ${TEN_LOAI[suCo.category_code] || ''} bạn báo đã được xử lý. Cảm ơn bạn!`,
+    body: suCo.resolved_via === 'verification'
+      ? `Sự cố ${TEN_LOAI[suCo.category_code] || ''} bạn báo đã được nhân viên hiện trường sửa xong ` +
+        'và nghiệm thu đạt. Cảm ơn bạn đã phản ánh!'
+      : `Sự cố ${TEN_LOAI[suCo.category_code] || ''} bạn báo đã được xử lý. Cảm ơn bạn!`,
     incident_id: suCo._id
+  });
+
+// ===== [PHIÊN 21] THÔNG BÁO CỦA LUỒNG XỬ LÝ + NGHIỆM THU =====
+const tenHoa = (code) => (TEN_LOAI[code] || 'sự cố').replace(/^./, c => c.toUpperCase());
+const diaChiNgan = (s) => (s ? ` tại ${String(s).split(',').slice(0, 2).join(',')}` : '');
+
+// Danh sách id theo vai trò (Kiểm duyệt viên, Ban quản lý) để báo việc cần làm
+const idTheoVaiTro = async (roles) =>
+  (await User.find({ role: { $in: roles }, is_locked: { $ne: true } }).select('_id').lean()).map(u => u._id);
+
+// Ban quản lý giao việc cho nhân viên
+exports.baoGiaoViec = (officerId, suCo, diaChi = '') =>
+  taoThongBao([officerId], {
+    type: 'task_assigned',
+    title: 'Bạn được giao 1 việc mới',
+    body: `${tenHoa(suCo.category_code)}${suCo.severity ? ` mức ${TEN_MUC[suCo.severity]}` : ''}${diaChiNgan(diaChi)}. ` +
+      'Mở "Việc của tôi" để xem chi tiết và chỉ đường.',
+    incident_id: suCo._id
+  });
+
+// Ban quản lý thu hồi việc (quá hạn, nhân viên bận...)
+exports.baoThuHoiViec = (officerId, suCo, lyDo) =>
+  taoThongBao([officerId], {
+    type: 'task_revoked',
+    title: 'Việc đã được thu hồi',
+    body: `Ban quản lý đã thu hồi việc ${TEN_LOAI[suCo.category_code] || 'sự cố'} bạn đang làm. Lý do: ${lyDo}`,
+    incident_id: suCo._id
+  });
+
+// Nhân viên gửi ảnh sau khi sửa: báo Kiểm duyệt viên (chưa có ai thì báo Ban quản lý)
+exports.baoCanNghiemThu = async (suCo, tenNhanVien) => {
+  let ids = await idTheoVaiTro(['moderator']);
+  if (ids.length === 0) ids = await idTheoVaiTro(['manager']);
+  return taoThongBao(ids, {
+    type: 'verification_needed',
+    title: 'Có việc chờ nghiệm thu',
+    body: `${tenNhanVien || 'Nhân viên hiện trường'} đã báo sửa xong ${TEN_LOAI[suCo.category_code] || 'sự cố'}. ` +
+      'Hãy so ảnh trước / sau để nghiệm thu.',
+    incident_id: suCo._id
+  });
+};
+
+// Nghiệm thu đạt: báo nhân viên
+exports.baoNghiemThuDat = (officerId, suCo) =>
+  taoThongBao([officerId], {
+    type: 'task_verified',
+    title: 'Nghiệm thu đạt',
+    body: `Việc ${TEN_LOAI[suCo.category_code] || 'sự cố'} của bạn đã được nghiệm thu đạt. Cảm ơn bạn!`,
+    incident_id: suCo._id
+  });
+
+// Nghiệm thu không đạt: trả lại đúng nhân viên đó, kèm lý do
+exports.baoTraLaiViec = (officerId, suCo, lyDo) =>
+  taoThongBao([officerId], {
+    type: 'task_returned',
+    title: 'Nghiệm thu chưa đạt, cần làm lại',
+    body: `Việc ${TEN_LOAI[suCo.category_code] || 'sự cố'} chưa đạt. Lý do: ${lyDo}`,
+    incident_id: suCo._id
+  });
+
+// Quá hạn xử lý: báo Ban quản lý (và nhân viên đang giữ việc nếu có)
+exports.baoQuaHan = async (suCo, soGioQua) => {
+  const bql = await idTheoVaiTro(['manager']);
+  const gio = Math.max(1, Math.round(soGioQua));
+  await taoThongBao(bql, {
+    type: 'task_overdue',
+    title: '⏰ Sự cố quá hạn xử lý',
+    body: `${tenHoa(suCo.category_code)}${suCo.severity ? ` mức ${TEN_MUC[suCo.severity]}` : ''} đã quá hạn ${gio} giờ, ` +
+      (suCo.assignee ? 'nhân viên vẫn đang xử lý. Có thể thu hồi để giao người khác.' : 'chưa có nhân viên nhận.'),
+    incident_id: suCo._id
+  });
+  if (suCo.assignee) {
+    await taoThongBao([suCo.assignee], {
+      type: 'task_overdue',
+      title: '⏰ Việc của bạn đã quá hạn',
+      body: `Việc ${TEN_LOAI[suCo.category_code] || 'sự cố'} đã quá hạn xử lý. Hãy hoàn thành sớm hoặc báo Ban quản lý.`,
+      incident_id: suCo._id
+    });
+  }
+};
+
+// Ban quản lý mở khóa quyền gửi báo cáo
+exports.baoMoKhoa = (userId, lyDo) =>
+  taoThongBao([userId], {
+    type: 'report_unlocked',
+    title: 'Đã mở khóa quyền gửi báo cáo',
+    body: `Ban quản lý đã mở khóa cho bạn. Lý do: ${lyDo}. Số vi phạm được đếm lại từ 0.`
+  });
+
+// Ban quản lý thu hồi 1 vi phạm (từ chối sai)
+exports.baoThuHoiViPham = (userId, strikes, moKhoa) =>
+  taoThongBao([userId], {
+    type: moKhoa ? 'report_unlocked' : 'violation_revoked',
+    title: moKhoa ? 'Đã mở khóa quyền gửi báo cáo' : 'Một vi phạm đã được thu hồi',
+    body: `Ban quản lý đã xem lại và thu hồi 1 vi phạm của bạn. Hiện còn ${strikes}/${SO_LAN_KHOA} vi phạm.` +
+      (moKhoa ? ' Bạn đã gửi báo cáo lại được.' : '')
   });
 
 // [PHIÊN 9] CẢNH BÁO SỰ CỐ GẦN NHÀ + GẦN CHỖ ĐANG ĐI
