@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -119,19 +121,77 @@ class KhungXacThuc extends StatelessWidget {
 
 // Hộp thông báo dưới biểu mẫu: đỏ nhạt khi lỗi, xanh lá nhạt khi thành công
 // [PHIÊN 16] Dùng khung thông báo chung (có viền màu, ô biểu tượng, hiện lên mượt)
-class HopThongBao extends StatelessWidget {
+// [PHIÊN 22] Tự ẩn sau 3 giây (mờ dần + thu lại), không nằm mãi trên màn.
+//   lan: màn hình tăng số này mỗi lần báo, để báo lại đúng câu cũ (vd bấm Đăng nhập
+//   khi vẫn để trống) thì hộp hiện lại và đếm lại 3 giây
+class HopThongBao extends StatefulWidget {
   final String chu;
   final bool thanhCong;
-  const HopThongBao(this.chu, {super.key, this.thanhCong = false});
+  final int lan;
+  final Duration thoiGian;
+  const HopThongBao(
+    this.chu, {
+    super.key,
+    this.thanhCong = false,
+    this.lan = 0,
+    this.thoiGian = const Duration(seconds: 3),
+  });
+
+  @override
+  State<HopThongBao> createState() => _HopThongBaoState();
+}
+
+class _HopThongBaoState extends State<HopThongBao> {
+  bool _hien = false;
+  Timer? _hen;
+
+  @override
+  void initState() {
+    super.initState();
+    _batDau();
+  }
+
+  @override
+  void didUpdateWidget(HopThongBao cu) {
+    super.didUpdateWidget(cu);
+    if (cu.chu != widget.chu || cu.lan != widget.lan) _batDau();
+  }
+
+  // Hiện câu mới và hẹn giờ ẩn; câu rỗng thì ẩn luôn
+  void _batDau() {
+    _hen?.cancel();
+    _hien = widget.chu.isNotEmpty;
+    if (_hien) {
+      _hen = Timer(widget.thoiGian, () {
+        if (mounted) setState(() => _hien = false);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _hen?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (chu.isEmpty) return const SizedBox.shrink();
-    return KhungThongBao(
-      key: ValueKey(chu),
-      loai: thanhCong ? LoaiThongBao.thanhCong : LoaiThongBao.loi,
-      noiDung: chu,
-      margin: const EdgeInsets.only(top: 14),
+    return AnimatedSwitcher(
+      duration: Nhip.vua,
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, hieuUng) => FadeTransition(
+        opacity: hieuUng,
+        child: SizeTransition(sizeFactor: hieuUng, child: child),
+      ),
+      child: _hien
+          ? KhungThongBao(
+              key: ValueKey('${widget.lan}_${widget.chu}'),
+              loai: widget.thanhCong ? LoaiThongBao.thanhCong : LoaiThongBao.loi,
+              noiDung: widget.chu,
+              margin: const EdgeInsets.only(top: 14),
+            )
+          : const SizedBox.shrink(key: ValueKey('an')),
     );
   }
 }

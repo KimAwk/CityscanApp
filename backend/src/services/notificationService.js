@@ -115,7 +115,7 @@ const diaChiNgan = (s) => (s ? ` tại ${String(s).split(',').slice(0, 2).join('
 const idTheoVaiTro = async (roles) =>
   (await User.find({ role: { $in: roles }, is_locked: { $ne: true } }).select('_id').lean()).map(u => u._id);
 
-// Ban quản lý giao việc cho nhân viên
+// Kiểm duyệt viên giao việc cho nhân viên
 exports.baoGiaoViec = (officerId, suCo, diaChi = '') =>
   taoThongBao([officerId], {
     type: 'task_assigned',
@@ -125,12 +125,12 @@ exports.baoGiaoViec = (officerId, suCo, diaChi = '') =>
     incident_id: suCo._id
   });
 
-// Ban quản lý thu hồi việc (quá hạn, nhân viên bận...)
+// Kiểm duyệt viên thu hồi việc (quá hạn, nhân viên bận...)
 exports.baoThuHoiViec = (officerId, suCo, lyDo) =>
   taoThongBao([officerId], {
     type: 'task_revoked',
     title: 'Việc đã được thu hồi',
-    body: `Ban quản lý đã thu hồi việc ${TEN_LOAI[suCo.category_code] || 'sự cố'} bạn đang làm. Lý do: ${lyDo}`,
+    body: `Kiểm duyệt viên đã thu hồi việc ${TEN_LOAI[suCo.category_code] || 'sự cố'} bạn đang làm. Lý do: ${lyDo}`,
     incident_id: suCo._id
   });
 
@@ -165,11 +165,13 @@ exports.baoTraLaiViec = (officerId, suCo, lyDo) =>
     incident_id: suCo._id
   });
 
-// Quá hạn xử lý: báo Ban quản lý (và nhân viên đang giữ việc nếu có)
+// Quá hạn xử lý: báo Kiểm duyệt viên để điều phối (chưa có ai thì báo Ban quản lý),
+// và nhân viên đang giữ việc nếu có
 exports.baoQuaHan = async (suCo, soGioQua) => {
-  const bql = await idTheoVaiTro(['manager']);
+  let dieuPhoi = await idTheoVaiTro(['moderator']);
+  if (dieuPhoi.length === 0) dieuPhoi = await idTheoVaiTro(['manager']);
   const gio = Math.max(1, Math.round(soGioQua));
-  await taoThongBao(bql, {
+  await taoThongBao(dieuPhoi, {
     type: 'task_overdue',
     title: '⏰ Sự cố quá hạn xử lý',
     body: `${tenHoa(suCo.category_code)}${suCo.severity ? ` mức ${TEN_MUC[suCo.severity]}` : ''} đã quá hạn ${gio} giờ, ` +
@@ -180,7 +182,7 @@ exports.baoQuaHan = async (suCo, soGioQua) => {
     await taoThongBao([suCo.assignee], {
       type: 'task_overdue',
       title: '⏰ Việc của bạn đã quá hạn',
-      body: `Việc ${TEN_LOAI[suCo.category_code] || 'sự cố'} đã quá hạn xử lý. Hãy hoàn thành sớm hoặc báo Ban quản lý.`,
+      body: `Việc ${TEN_LOAI[suCo.category_code] || 'sự cố'} đã quá hạn xử lý. Hãy hoàn thành sớm hoặc báo Kiểm duyệt viên.`,
       incident_id: suCo._id
     });
   }

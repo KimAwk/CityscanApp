@@ -5,7 +5,7 @@ const { baoQuaHan } = require('./notificationService');
 
 // [PHIÊN 21] NHẮC QUÁ HẠN XỬ LÝ
 // 15 phút / lần: sự cố chờ nhận việc hoặc đang xử lý mà đã quá hạn theo mức độ
-// (Nguy hiểm 24 giờ, Cao 3 ngày, Trung bình 5 ngày, Thấp 7 ngày) -> báo Ban quản lý (và nhân viên đang giữ).
+// (Nguy hiểm 24 giờ, Cao 3 ngày, Trung bình 5 ngày, Thấp 7 ngày) -> báo Kiểm duyệt viên (và nhân viên đang giữ).
 // Mỗi sự cố chỉ báo 1 lần; thu hồi / giao lại thì đếm lại từ đầu (overdue_notified_at = null)
 const CHU_KY = 15 * 60 * 1000;
 

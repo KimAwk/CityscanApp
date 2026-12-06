@@ -233,7 +233,7 @@ exports.completeTask = async (req, res) => {
     const anh = req.files.map(f => `/uploads/${f.filename}`);
     const luc = new Date();
     const ghiChu = String(req.body.note || '').trim().slice(0, 300);
-    // Có điều kiện: tránh gửi đúng lúc Ban quản lý vừa thu hồi
+    // Có điều kiện: tránh gửi đúng lúc Kiểm duyệt viên vừa thu hồi
     const daGui = await Incident.findOneAndUpdate(
       { _id: suCo._id, status: 'in_progress', assignee: req.user._id },
       {

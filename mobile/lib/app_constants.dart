@@ -102,9 +102,9 @@ const Map<String, IconData> kRoleIcons = {
 // Mô tả ngắn từng vai trò (màn quản lý tài khoản, hộp xác nhận đổi quyền)
 const Map<String, String> kRoleDescriptions = {
   'citizen': 'gửi báo cáo, xem bản đồ, nhận cảnh báo nguy hiểm',
-  'moderator': 'duyệt báo cáo AI chưa chắc, từ chối kèm lý do, nghiệm thu ảnh trước / sau',
+  'moderator': 'duyệt báo cáo AI chưa chắc, từ chối kèm lý do, nghiệm thu ảnh trước / sau, điều phối việc',
   'field_officer': 'nhận việc theo mức nguy hiểm, ra hiện trường sửa và gửi ảnh nghiệm thu',
-  'manager': 'xem Dashboard, điều phối việc, quản lý tài khoản và mở khóa vi phạm',
+  'manager': 'xem Dashboard, quản lý tài khoản và mở khóa vi phạm',
 };
 
 String chuanHoaRole(String? role) => switch (role) {

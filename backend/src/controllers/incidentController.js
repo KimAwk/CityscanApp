@@ -591,7 +591,7 @@ exports.assignIncident = async (req, res) => {
 
     const diaChi = (await Report.findOne({ incident_id: suCo._id, address_text: { $ne: '' } })
       .select('address_text').lean())?.address_text || '';
-    if (nguoiCu) await baoThuHoiViec(nguoiCu, daGiao, 'Ban quản lý giao việc này cho nhân viên khác');
+    if (nguoiCu) await baoThuHoiViec(nguoiCu, daGiao, 'Kiểm duyệt viên giao việc này cho nhân viên khác');
     await baoGiaoViec(nguoiNhanId, daGiao, diaChi);
     res.json({
       message: `Đã giao việc cho ${nguoiNhan.full_name || nguoiNhan.username}`,
@@ -672,11 +672,11 @@ exports.getAdminStats = async (req, res) => {
     const [suCo, baoCaoCoAI, baoCao7Ngay, soNguoiDung, tongBaoCao, soDuyet, soTuChoi] =
       await Promise.all([
         Incident.find({ category_code: { $in: LOAI_HOP_LE } }) // [PHIÊN 16]
-          .select('status category_code severity ai_severity created_at reviewed_at auto_approved ' +
+          .select('status category_code severity ai_severity created_at reviewed_at reviewed_by auto_approved ' +
             'approved_at auto_approved_at').lean(),
-        // [PHIÊN 14B] Bỏ báo cáo AI tự duyệt: chỉ so với quyết định của quản trị viên
-        Report.find({ status: 'confirmed', auto_approved: { $ne: true }, ai_confidence_score: { $ne: null } })
-          .select('incident_id ai_predicted_category').lean(),
+        // [PHIÊN 14B] Bỏ báo cáo AI tự duyệt chưa có người kiểm: chỉ so với quyết định của kiểm duyệt viên
+        Report.find({ status: 'confirmed', ai_confidence_score: { $ne: null } })
+          .select('incident_id ai_predicted_category auto_approved').lean(),
         Report.find({ created_at: { $gte: tuNgay } }).select('created_at').lean(),
         User.countDocuments(),
         Report.countDocuments(),
@@ -710,11 +710,14 @@ exports.getAdminStats = async (req, res) => {
     });
 
     // 5. AI nhận đúng loại: so loại AI đoán với loại admin chốt (chỉ các loại AI đã học, bỏ nứt đường)
-    const loaiTheoSuCo = new Map(suCo.map(s => [String(s._id), s.category_code]));
+    // Báo cáo AI tự duyệt vẫn được tính nếu kiểm duyệt viên đã mở sự cố ra xác nhận lại
+    const suCoTheoId = new Map(suCo.map(s => [String(s._id), s]));
     let soXet = 0;
     let soDung = 0;
     baoCaoCoAI.forEach(r => {
-      const that = loaiTheoSuCo.get(String(r.incident_id));
+      const sc = suCoTheoId.get(String(r.incident_id));
+      if (r.auto_approved && !(sc && !sc.auto_approved && sc.reviewed_by)) return;
+      const that = sc?.category_code;
       if (!that || !LOAI_AI.includes(that)) return;
       soXet++;
       if (r.ai_predicted_category === that) soDung++;

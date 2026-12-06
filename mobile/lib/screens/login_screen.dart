@@ -23,6 +23,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _anMatKhau = true;
   late String _message;
   bool _thanhCong = false; // true = thông báo màu xanh (vd: vừa đăng ký xong)
+  int _lanBao = 0; // [PHIÊN 22] tăng mỗi lần báo để hộp thông báo hiện lại và đếm lại 3 giây
 
   // Bấm chữ "Đăng ký" để mở màn đăng ký
   late final TapGestureRecognizer _moDangKy = TapGestureRecognizer()..onTap = _openRegister;
@@ -46,6 +47,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _passwordController.clear();
       _thanhCong = true;
       _message = 'Tạo tài khoản thành công! Nhập mật khẩu để đăng nhập.';
+      _lanBao++;
     });
   }
 
@@ -64,6 +66,7 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() {
         _thanhCong = false;
         _message = 'Vui lòng nhập tên đăng nhập và mật khẩu';
+        _lanBao++;
       });
       return;
     }
@@ -84,6 +87,7 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() {
         _loading = false;
         _message = result['message'];
+        _lanBao++;
       });
     }
   }
@@ -125,7 +129,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
             ),
-            HopThongBao(_message, thanhCong: _thanhCong),
+            HopThongBao(_message, thanhCong: _thanhCong, lan: _lanBao),
             const SizedBox(height: 22),
             ElevatedButton(
               onPressed: _loading ? null : _handleLogin,

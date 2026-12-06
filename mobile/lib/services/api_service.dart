@@ -739,7 +739,7 @@ class ApiService {
   static Future<Map<String, dynamic>> getRejectReasons() =>
       _goi('GET', '/reports/reject-reasons', loiMacDinh: 'Không tải được lý do');
 
-  // ----- Ban quản lý: điều phối -----
+  // ----- Kiểm duyệt viên: điều phối -----
 
   static Future<Map<String, dynamic>> revokeIncident(String id, String reason) =>
       _postAdmin('/incidents/admin/$id/revoke', {'reason': reason}, 'Thu hồi thất bại');

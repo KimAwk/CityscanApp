@@ -7,13 +7,13 @@ import '../theme/app_theme.dart';
 import 'thong_bao_app.dart';
 
 // [PHIÊN 21] KHỐI GIAO DIỆN DÙNG CHUNG CHO LUỒNG XỬ LÝ + NGHIỆM THU
-// Dùng ở màn Nhân viên hiện trường, Duyệt / Nghiệm thu (Kiểm duyệt viên), Điều phối (Ban quản lý):
+// Dùng ở màn Nhân viên hiện trường, Duyệt / Nghiệm thu (Kiểm duyệt viên), Điều phối (Kiểm duyệt viên):
 //   - HanXuLyChip      : "Còn 5 giờ" / "Quá hạn 3 giờ" theo hạn xử lý của mức độ
 //   - TheTruocSau      : so ảnh người dân chụp (trước) với ảnh nhân viên chụp sau khi sửa
 //   - AiKiemLaiNhan    : kết quả AI chạy lại trên ảnh sau sửa
 //   - hienChonLyDoTuChoi: chọn lý do từ chối chuẩn, thấy rõ lý do nào tính vi phạm
 //   - hienNhapLyDo     : hộp nhập lý do (không đạt, thu hồi, mở khóa...)
-//   - hienChonNhanVien : Ban quản lý chọn nhân viên để giao việc (kèm khối lượng việc)
+//   - hienChonNhanVien : Kiểm duyệt viên chọn nhân viên để giao việc (kèm khối lượng việc)
 
 DateTime? docGio(dynamic iso) => iso == null ? null : DateTime.tryParse(iso.toString())?.toLocal();
 

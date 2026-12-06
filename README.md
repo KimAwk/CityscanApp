@@ -26,8 +26,7 @@ CityScan cho phép người dân phản ánh các sự cố đường sá (ổ g
 Những thứ không có trong Git, phải lấy riêng:
 
 1. `backend/.env`: copy từ `backend/.env.example` rồi điền chuỗi kết nối MongoDB và `JWT_SECRET` (hỏi thành viên còn lại, 2 máy phải dùng giống nhau).
-2. `ai-service/cityscan_model.pt`: lấy từ thành viên đã train (Drive/Zalo).
-3. `ai-service/dataset/` (chỉ cần khi train lại): tạo `ai-service/.env` theo `ai-service/.env.example` rồi chạy `python download_dataset.py`.
+2. `ai-service/cityscan_model.pt`: lấy từ thành viên đã train (Drive/Zalo). Model đang dùng (18/11/2026): YOLO26m-seg, 4 lớp `Land-Subsidence`, `fallen_tree`, `pothole`, `road_crack`, ảnh 1024, mAP50 khung 0,55 / mặt nạ 0,52.
 
 Chạy 3 phần, mỗi phần một cửa sổ terminal:
 
@@ -65,7 +64,7 @@ Dữ liệu loại cũ (Ngập nước, Khác): backend **tự xóa mỗi lần 
 
 - Khai báo chung ở `backend/src/config/categories.js`, `mobile/lib/app_constants.dart` và `ai-service/nhan.py`.
 - Nhãn của model cũ vẫn đọc được: `landslide` thành `land_subsidence`, `crack` thành `road_crack`, `fallen-tree` thành `fallen_tree`. Lớp `flood` bị bỏ qua.
-- **Kiểm tra nhãn trước khi train:** trong thư mục `ai-service` chạy `python kiem_tra_nhan.py dataset/data.yaml`. Sau khi train, chạy lại với file `best.pt` để xem model có đủ 4 loại không.
+- **Kiểm tra nhãn của model:** trong thư mục `ai-service` chạy `python kiem_tra_nhan.py` (model đang dùng) hoặc `python kiem_tra_nhan.py duong_dan/best.pt` (model mới train, trước khi thay vào) để xem model có đủ 4 loại không. Dùng được cả với file `data.yaml` của dataset trước khi train. Model được train trên Colab, dataset và kết quả train không để trong project.
 - **AI tự biết model học những loại nào:** backend hỏi AI service danh sách lớp của model đang chạy (lúc khởi động, rồi 5 phút một lần). Model chưa học loại nào (vd model cũ chưa có nứt đường) thì báo cáo loại đó luôn chờ kiểm duyệt viên duyệt. Train xong, chép `best.pt` thành `ai-service/cityscan_model.pt` rồi chạy lại AI service là hệ thống tự dùng đủ 4 loại, không phải sửa code.
 - **Đổi mã cũ:** `landslide` thành `land_subsidence` (Sụt lở đổi thành Sụt lún), `crack` thành `road_crack`. Dữ liệu cũ trong database được backend **tự đổi tên mã khi khởi động** (giữ nguyên dữ liệu). Dữ liệu loại đã bỏ (Ngập nước, Khác) thì bị xóa. Muốn xem trước số liệu mà không đổi gì: `npm run migrate:categories`.
 - Ảnh thử hàng loạt (`node src/seedTestData.js`): thư mục con đặt theo mã hoặc nhãn train (`pothole`, `road_crack`, `fallen_tree`, `Land-Subsidence`...).
@@ -75,9 +74,9 @@ Dữ liệu loại cũ (Ngập nước, Khác): backend **tự xóa mỗi lần 
 | Vai trò | Mã | Làm gì trên app |
 |---|---|---|
 | Người dân | `citizen` | Gửi báo cáo, xem bản đồ, nhận cảnh báo nguy hiểm, xác nhận "Vẫn còn / Đã hết" |
-| Kiểm duyệt viên | `moderator` | Duyệt báo cáo AI chưa chắc, từ chối bằng lý do chuẩn, nghiệm thu (so ảnh trước / sau) |
+| Kiểm duyệt viên | `moderator` | Duyệt báo cáo AI chưa chắc, từ chối bằng lý do chuẩn, nghiệm thu (so ảnh trước / sau), điều phối (giao / giao lại / thu hồi việc) |
 | Nhân viên hiện trường | `field_officer` | Nhận việc theo mức nguy hiểm và hạn, ra hiện trường sửa, chụp ảnh sau khi sửa tại chỗ |
-| Ban quản lý | `manager` | Dashboard điều hành, điều phối (giao / giao lại / thu hồi việc), tài khoản, vi phạm, mở khóa |
+| Ban quản lý | `manager` | Dashboard điều hành, tài khoản, vi phạm, mở khóa (không điều phối) |
 
 Tên cũ `user` / `admin` được backend **tự đổi khi khởi động** thành `citizen` / `moderator` (app cũ còn lưu tên cũ cũng tự hiểu).
 
@@ -89,7 +88,7 @@ Tên cũ `user` / `admin` được backend **tự đổi khi khởi động** th
 4. `pending_verification` Chờ nghiệm thu: nhân viên chụp ảnh sau khi sửa **bằng camera** (không chọn ảnh thư viện), GPS lúc chụp phải **trong 50 m** quanh vị trí sự cố, ảnh không được trùng ảnh đã có. AI chạy lại trên ảnh sau sửa, vẫn thấy sự cố thì gắn cờ cho Kiểm duyệt viên.
 5. Kiểm duyệt viên so ảnh trước / sau: **Đạt** thì `resolved` và báo mọi người dân đã báo; **Chưa đạt** thì quay lại `in_progress` cho đúng nhân viên đó, kèm lý do.
 
-Quá hạn: backend kiểm tra 15 phút một lần, báo Ban quản lý (và nhân viên đang giữ việc). Ban quản lý thu hồi hoặc giao lại ở tab Điều phối. Mọi bước được ghi vào nhật ký `incident.history` (ai làm, lúc nào).
+Quá hạn: backend kiểm tra 15 phút một lần, báo Kiểm duyệt viên (và nhân viên đang giữ việc). Kiểm duyệt viên thu hồi hoặc giao lại ở tab Điều phối. Mọi bước được ghi vào nhật ký `incident.history` (ai làm, lúc nào).
 
 **Vi phạm** (`backend/src/config/violations.js`): Kiểm duyệt viên chọn lý do chuẩn khi từ chối. Chỉ lỗi cố ý mới tính vi phạm: ảnh giả / không phải hiện trường, spam, sai vị trí, sai loại **khi AI đã cảnh báo**. Trùng sự cố, sự cố đã xử lý, thiếu thông tin không tính. AI không bao giờ tự ghi vi phạm. Vi phạm không tự hết hạn; đủ 3 vi phạm thì chỉ **khóa quyền gửi báo cáo** (vẫn đăng nhập, xem bản đồ, nhận cảnh báo; báo cáo đang chờ vẫn được duyệt, có nhãn "người gửi đang bị khóa"). Ban quản lý thu hồi từng vi phạm (kiểm duyệt nhầm) hoặc mở khóa kèm lý do (đếm lại từ 0, lịch sử vẫn giữ). Vi phạm cũ (đếm trước Phiên 21) được chuyển thành vi phạm `legacy`.
 

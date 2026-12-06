@@ -1,6 +1,8 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
-const { laNhanSu, coQuyenDuyet, laHienTruong, laBanQuanLy, chuanHoaRole } = require('../config/roles'); // [PHIÊN 21]
+const {
+  laNhanSu, coQuyenDuyet, laHienTruong, laBanQuanLy, coQuyenDieuPhoi, chuanHoaRole
+} = require('../config/roles'); // [PHIÊN 21]
 
 // Kiểm tra token đăng nhập. Gắn người dùng (lấy mới từ DB) vào req.user
 // Lấy từ DB mỗi lần để khi admin đổi quyền thì có hiệu lực ngay, không phải chờ token hết hạn
@@ -54,7 +56,9 @@ exports.requireModerator = chiCho(coQuyenDuyet, 'Chỉ Kiểm duyệt viên mớ
 exports.requireAdmin = exports.requireModerator;
 // Nhân viên hiện trường: nhận việc, gửi ảnh sau khi sửa
 exports.requireFieldOfficer = chiCho(laHienTruong, 'Chỉ Nhân viên hiện trường mới nhận việc được');
-// Ban quản lý: Dashboard, điều phối, tài khoản, mở khóa
+// Kiểm duyệt viên: điều phối (giao / giao lại / thu hồi việc, xem khối lượng việc của nhân viên)
+exports.requireCoordinator = chiCho(coQuyenDieuPhoi, 'Chỉ Kiểm duyệt viên mới điều phối được');
+// Ban quản lý: Dashboard, tài khoản, vi phạm, mở khóa
 exports.requireManager = chiCho(laBanQuanLy, 'Chỉ Ban quản lý mới có quyền truy cập');
 
 // [PHIÊN 21] Bị khóa QUYỀN GỬI BÁO CÁO (đủ 3 vi phạm): chặn gửi báo cáo mới / AI xem trước.

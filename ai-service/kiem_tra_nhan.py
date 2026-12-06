@@ -1,9 +1,9 @@
 """[PHIÊN 20] KIỂM TRA NHÃN TRƯỚC / SAU KHI TRAIN
 
 Cách chạy (trong thư mục ai-service):
-    python kiem_tra_nhan.py dataset/data.yaml          # trước khi train: nhãn trong dataset
-    python kiem_tra_nhan.py runs/segment/cityscan_v3/weights/best.pt   # sau khi train: nhãn trong model
-    python kiem_tra_nhan.py                            # mặc định: dataset/data.yaml
+    python kiem_tra_nhan.py                            # mặc định: model đang dùng cityscan_model.pt
+    python kiem_tra_nhan.py duong_dan/best.pt          # model mới train xong (trước khi thay vào)
+    python kiem_tra_nhan.py duong_dan/data.yaml        # nhãn trong dataset (trước khi train)
 
 In ra mỗi nhãn được đổi thành mã loại nào, báo nhãn không thuộc 4 loại và loại còn thiếu.
 """
@@ -31,7 +31,7 @@ def doc_nhan(duong_dan):
 
 
 def main():
-    duong_dan = sys.argv[1] if len(sys.argv) > 1 else 'dataset/data.yaml'
+    duong_dan = sys.argv[1] if len(sys.argv) > 1 else 'cityscan_model.pt'
     nhan = doc_nhan(duong_dan)
     print(f'File: {duong_dan} | {len(nhan)} nhãn\n')
     co = set()
@@ -48,7 +48,7 @@ def main():
     print()
     if thieu:
         print('⚠️  Model sẽ CHƯA nhận diện được: ' + ', '.join(f'{LOAI[m]} ({m})' for m in thieu))
-        print('   -> báo cáo các loại này vẫn gửi được nhưng luôn chờ quản trị viên duyệt')
+        print('   -> báo cáo các loại này vẫn gửi được nhưng luôn chờ kiểm duyệt viên duyệt')
     if la:
         print('⚠️  Nhãn thừa: ' + ', '.join(la) + ' (nên xóa khỏi dataset nếu không dùng)')
     if not thieu and not la:

@@ -1,13 +1,16 @@
 const express = require('express');
 const router = express.Router();
 const userController = require('../controllers/userController');
-const { verifyToken, requireManager } = require('../middleware/auth');
+const { verifyToken, requireManager, requireCoordinator } = require('../middleware/auth');
 
-// [PHIÊN 21] Quản lý tài khoản, vi phạm, nhân viên hiện trường: chỉ Ban quản lý
+// Danh sách Nhân viên hiện trường + khối lượng việc: Kiểm duyệt viên dùng khi điều phối.
+// Đặt TRƯỚC router.use bên dưới (router.use chỉ áp dụng cho route khai báo sau nó) và trước /:id
+router.get('/field-officers', verifyToken, requireCoordinator, userController.getFieldOfficers);
+
+// [PHIÊN 21] Quản lý tài khoản, vi phạm: chỉ Ban quản lý
 router.use(verifyToken, requireManager);
 
 router.get('/', userController.getUsers);
-router.get('/field-officers', userController.getFieldOfficers); // đặt TRƯỚC /:id
 router.post('/violations/:vid/revoke', userController.revokeViolation);
 router.patch('/:id/role', userController.setRole);
 router.patch('/:id/lock', userController.setLock); // [PHIÊN 13D] khóa / mở khóa CẢ tài khoản (thao tác tay)

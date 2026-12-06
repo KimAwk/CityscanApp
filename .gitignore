@@ -18,8 +18,7 @@ mobile/.flutter-plugins-dependencies
 .env
 *.env
 
-# Dataset nang va ket qua train
-# Dataset tai lai bang: python ai-service/download_dataset.py
+# Dataset nang va ket qua train (model train tren Colab, dataset khong de trong project)
 ai-service/dataset/
 datasets/
 runs/

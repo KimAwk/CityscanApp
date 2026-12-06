@@ -16,7 +16,7 @@ import '../widgets/xu_ly_widgets.dart'; // [PHIÊN 21]
 // [PHIÊN 21] Luồng 4 vai trò:
 //   - Kiểm duyệt viên: duyệt / từ chối bằng lý do chuẩn (thấy rõ lý do nào tính vi phạm),
 //     NGHIỆM THU: so ảnh trước / sau, xem AI kiểm lại ảnh sau sửa, Đạt / Chưa đạt (kèm lý do)
-//   - Ban quản lý: thêm Giao việc / Giao lại / Thu hồi việc của nhân viên hiện trường
+//   - Kiểm duyệt viên: thêm Giao việc / Giao lại / Thu hồi việc của nhân viên hiện trường (điều phối)
 //   - Báo cáo của người đang bị khóa quyền gửi vẫn duyệt bình thường, có nhãn để biết
 class IncidentDetailScreen extends StatefulWidget {
   final String incidentId;
@@ -42,7 +42,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
   static const Map<String, Color> _mauTrangThai = kIncidentStatusColors;
   static const List<String> _dangXuLy = ['in_progress', 'pending_verification'];
 
-  bool get _laBQL => _role == 'manager';
+  bool get _dieuPhoi => _role == 'moderator'; // chỉ Kiểm duyệt viên điều phối
   bool get _duocDuyet => coQuyenDuyet(_role);
 
   static const Map<String, String> _trangThaiReport = {
@@ -216,7 +216,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     _thucHien(() => ApiService.verifyIncident(widget.incidentId, 'fail', reason: lyDo));
   }
 
-  // [PHIÊN 21] Ban quản lý giao việc / giao lại cho nhân viên hiện trường
+  // [PHIÊN 21] Kiểm duyệt viên giao việc / giao lại cho nhân viên hiện trường
   Future<void> _giaoViec() async {
     final ds = await ApiService.getFieldOfficers();
     if (!mounted) return;
@@ -456,7 +456,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                 phu: 'Nhận lúc ${gioNgan(docGio(s['assigned_at']))}'
                     '${soLanLai > 0 ? ' · làm lại $soLanLai lần' : ''}',
               ),
-            if (_laBQL && tt != 'pending_verification') ...[
+            if (_dieuPhoi && tt != 'pending_verification') ...[
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -667,18 +667,27 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
+              // Cột hẹp (3 cột chung 1 hàng): tiêu đề dài như "Kiểm duyệt" tự thu nhỏ cho vừa
+              _vuaCot(Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(icon, size: 16, color: AppColors.xanh),
                   const SizedBox(width: 4),
                   Text(tieuDe, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
                 ],
-              ),
+              )),
               const SizedBox(height: 8),
               ...noiDung,
             ],
           ),
         ),
+      );
+
+  // Không cho nội dung tràn khỏi cột: rộng quá thì thu nhỏ vừa khung, canh trái
+  Widget _vuaCot(Widget con) => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: con,
       );
 
   Widget _chuNho(String nhan, String giaTri) => Padding(
@@ -735,7 +744,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                     _chuNho('Độ tin cậy', aiTinCay),
                     const Text('Mức gợi ý', style: TextStyle(fontSize: 11, color: AppColors.chu3)),
                     const SizedBox(height: 2),
-                    SeverityChip(aiSeverity: s['ai_severity']),
+                    _vuaCot(SeverityChip(aiSeverity: s['ai_severity'])),
                   ]),
                   const SizedBox(width: 6),
                   _cot(aiDuyet ? 'AI tự duyệt' : 'Kiểm duyệt',
@@ -745,7 +754,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                     const Text('Chốt mức', style: TextStyle(fontSize: 11, color: AppColors.chu3)),
                     const SizedBox(height: 2),
                     s['severity'] != null
-                        ? SeverityChip(severity: s['severity'])
+                        ? _vuaCot(SeverityChip(severity: s['severity']))
                         : const Text('Chưa chốt',
                             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                   ]),
@@ -928,7 +937,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     // [PHIÊN 21] Các bước xử lý + nghiệm thu (nhận việc, giao, gửi ảnh, đạt / chưa đạt, thu hồi, quá hạn)
     const buoc = {
       'claimed': ('Nhân viên nhận việc', Icons.pan_tool_alt_rounded, Color(0xFFEE8A1E)),
-      'assigned': ('Ban quản lý giao việc', Icons.assignment_ind_rounded, Color(0xFFEE8A1E)),
+      'assigned': ('Được giao việc', Icons.assignment_ind_rounded, Color(0xFFEE8A1E)),
       'submitted': ('Gửi ảnh nghiệm thu', Icons.photo_camera_rounded, AppColors.ngoc),
       'verified_pass': ('Nghiệm thu đạt', Icons.task_alt_rounded, AppColors.tot),
       'verified_fail': ('Nghiệm thu chưa đạt', Icons.replay_rounded, AppColors.nguy),

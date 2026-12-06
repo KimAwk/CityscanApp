@@ -639,7 +639,8 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       '• Mỗi ô có so sánh với $_soVoi: xanh là tốt lên, đỏ là xấu đi.\n'
       '• Báo cáo đã xử lý: báo cáo thuộc sự cố được khắc phục xong trong kỳ.\n'
       '• Tỉ lệ AI nhận diện đúng: trong các báo cáo kiểm duyệt viên đã kiểm tra, AI đoán đúng loại '
-      'sự cố bao nhiêu phần trăm.\n'
+      'sự cố bao nhiêu phần trăm. Báo cáo AI tự duyệt chỉ được tính khi kiểm duyệt viên mở sự cố ra '
+      'xác nhận lại (lấy kết quả AI để chấm chính AI thì luôn đúng 100%).\n'
       '• AI tự động duyệt: phần báo cáo AI duyệt ngay, không cần kiểm duyệt viên.\n'
       '• Sự cố nguy hiểm đang mở: tính tại thời điểm hiện tại.\n'
       '• Thời gian xử lý trung bình: từ lúc có báo cáo đầu tiên đến lúc sự cố được khắc phục.\n'
@@ -673,7 +674,9 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
             value: Fmt.phanTram(kpi('ai_accuracy')['value']),
             ratio: Fmt.thuc(kpi('ai_accuracy')['value']),
             delta: DeltaText(kpi: kpi('ai_accuracy'), better: 1, laTiLe: true, compact: true),
-            caption: 'Trên ${_soNguyen(kpi('ai_samples')['value'])} báo cáo QTV đã duyệt',
+            caption: (kpi('ai_samples')['value'] ?? 0) == 0
+                ? 'Chưa có báo cáo nào được kiểm duyệt viên xác nhận'
+                : 'Trên ${_soNguyen(kpi('ai_samples')['value'])} báo cáo kiểm duyệt viên đã xác nhận',
           ),
           KpiTile(
             icon: Icons.smart_toy_outlined,
@@ -1962,7 +1965,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
           '• Nghiệm thu: nhân viên đã gửi ảnh sau khi sửa (chụp tại chỗ, GPS trong 50 m), '
           'AI kiểm lại ảnh, chờ Kiểm duyệt viên so trước / sau.\n'
           '• Đã xử lý: sự cố đóng trong kỳ (nghiệm thu đạt, hoặc người dân xác nhận đã hết).\n'
-          '• Quá hạn: chờ nhận / đang xử lý mà quá hạn theo mức độ; hệ thống tự báo Ban quản lý.',
+          '• Quá hạn: chờ nhận / đang xử lý mà quá hạn theo mức độ; hệ thống tự báo Kiểm duyệt viên để điều phối.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -1,12 +1,13 @@
 // [PHIÊN 21] PHÂN QUYỀN 4 VAI TRÒ (thay cho 3 cấp user / admin / manager của Phiên 14)
 //   citizen       (Người dân)             : gửi báo cáo, xem bản đồ, xác nhận "Vẫn còn / Đã hết"
 //   moderator     (Kiểm duyệt viên)       : duyệt báo cáo AI chưa chắc, từ chối kèm lý do,
-//                                           nghiệm thu ảnh sau khi sửa (so trước / sau)
+//                                           nghiệm thu ảnh sau khi sửa (so trước / sau),
+//                                           điều phối (giao / giao lại / thu hồi việc của nhân viên)
 //   field_officer (Nhân viên hiện trường) : nhận việc theo mức nguy hiểm, ra hiện trường sửa,
 //                                           chụp ảnh sau khi sửa tại chỗ (GPS) để gửi nghiệm thu
-//   manager       (Ban quản lý)           : Dashboard điều hành, điều phối (thu hồi / giao lại việc),
-//                                           quản lý tài khoản, mở khóa quyền gửi báo cáo.
-//                                           Có mọi quyền của Kiểm duyệt viên
+//   manager       (Ban quản lý)           : Dashboard điều hành, quản lý tài khoản, vi phạm,
+//                                           mở khóa quyền gửi báo cáo. Duyệt / nghiệm thu được như
+//                                           Kiểm duyệt viên nhưng KHÔNG điều phối (việc của Kiểm duyệt viên)
 //
 // Dữ liệu cũ được đổi tự động khi backend khởi động (services/roleMigration.js):
 //   user -> citizen, admin -> moderator, manager giữ nguyên
@@ -32,8 +33,10 @@ const laNhanSu = (role) => ROLES.includes(chuanHoaRole(role)) && chuanHoaRole(ro
 const coQuyenDuyet = (role) => ['moderator', 'manager'].includes(chuanHoaRole(role));
 const laHienTruong = (role) => chuanHoaRole(role) === 'field_officer';
 const laBanQuanLy = (role) => chuanHoaRole(role) === 'manager';
+// Điều phối việc cho Nhân viên hiện trường: chỉ Kiểm duyệt viên
+const coQuyenDieuPhoi = (role) => chuanHoaRole(role) === 'moderator';
 
 module.exports = {
   ROLES, ROLE_RANK, ROLE_NAMES, ROLE_CU,
-  chuanHoaRole, laNhanSu, coQuyenDuyet, laHienTruong, laBanQuanLy
+  chuanHoaRole, laNhanSu, coQuyenDuyet, laHienTruong, laBanQuanLy, coQuyenDieuPhoi
 };

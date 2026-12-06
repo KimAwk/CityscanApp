@@ -16,8 +16,8 @@ import '../services/danger_watcher.dart'; // [PHIÊN 19]
 
 // [PHIÊN 13] MÀN KHUNG CỦA QUẢN TRỊ: các tab ở dưới, đồng bộ kiểu với màn người dùng
 // [PHIÊN 21] Theo vai trò:
-//   Kiểm duyệt viên : Tổng quan · Duyệt (chờ duyệt + chờ nghiệm thu) · Bản đồ · Tài khoản
-//   Ban quản lý     : Dashboard · Điều phối · Duyệt · Bản đồ · Tài khoản
+//   Kiểm duyệt viên : Tổng quan · Điều phối · Duyệt (chờ duyệt + chờ nghiệm thu) · Bản đồ · Tài khoản
+//   Ban quản lý     : Dashboard · Duyệt · Bản đồ · Tài khoản (điều phối là việc của Kiểm duyệt viên)
 //                     (Dashboard mở đầu tiên: đây là màn hội đồng / lãnh đạo xem)
 class AdminHomeScreen extends StatefulWidget {
   final bool laBanQuanLy; // true = Ban quản lý
@@ -32,8 +32,8 @@ enum _Tab { tongQuan, dashboard, dieuPhoi, duyet, banDo, taiKhoan }
 
 class _AdminHomeScreenState extends State<AdminHomeScreen> {
   late final List<_Tab> _cacTab = widget.laBanQuanLy
-      ? const [_Tab.dashboard, _Tab.dieuPhoi, _Tab.duyet, _Tab.banDo, _Tab.taiKhoan]
-      : const [_Tab.tongQuan, _Tab.duyet, _Tab.banDo, _Tab.taiKhoan];
+      ? const [_Tab.dashboard, _Tab.duyet, _Tab.banDo, _Tab.taiKhoan]
+      : const [_Tab.tongQuan, _Tab.dieuPhoi, _Tab.duyet, _Tab.banDo, _Tab.taiKhoan];
 
   late _Tab _tab = _cacTab.first;
   late final Set<_Tab> _daMo = {_cacTab.first}; // tab chưa mở thì chưa tạo

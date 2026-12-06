@@ -499,7 +499,7 @@ class _FieldTaskDetailScreenState extends State<FieldTaskDetailScreen> {
   static const Map<String, (String, IconData, Color)> _hanhDong = {
     'approved': ('Sự cố được duyệt', Icons.verified_rounded, AppColors.xanh),
     'claimed': ('Nhận việc', Icons.pan_tool_alt_rounded, Color(0xFFEE8A1E)),
-    'assigned': ('Ban quản lý giao việc', Icons.assignment_ind_rounded, Color(0xFFEE8A1E)),
+    'assigned': ('Được giao việc', Icons.assignment_ind_rounded, Color(0xFFEE8A1E)),
     'submitted': ('Gửi ảnh nghiệm thu', Icons.photo_camera_rounded, AppColors.ngoc),
     'verified_pass': ('Nghiệm thu đạt', Icons.task_alt_rounded, AppColors.tot),
     'verified_fail': ('Nghiệm thu chưa đạt', Icons.replay_rounded, AppColors.nguy),

@@ -9,10 +9,9 @@ import '../widgets/notification_bell.dart';
 import '../widgets/severity_chip.dart';
 import '../widgets/thong_bao_app.dart';
 import '../widgets/xu_ly_widgets.dart';
-import 'admin_users_screen.dart';
 import 'incident_detail_screen.dart';
 
-// [PHIÊN 21] ĐIỀU PHỐI XỬ LÝ (Ban quản lý)
+// [PHIÊN 21] ĐIỀU PHỐI XỬ LÝ (Kiểm duyệt viên)
 // - Băng chuyền trạng thái: Chờ nhận · Đang xử lý · Chờ nghiệm thu · Quá hạn (bấm để lọc)
 // - Nhân viên hiện trường: đang làm bao nhiêu việc, quá hạn, đã xong, đạt ngay lần đầu
 // - Danh sách việc: giao việc / giao lại / thu hồi ngay trên thẻ
@@ -240,12 +239,15 @@ class _CoordinationScreenState extends State<CoordinationScreen> {
           loai: LoaiThongBao.thongTin,
           icon: Icons.engineering_rounded,
           tieuDe: 'Chưa có Nhân viên hiện trường',
-          noiDung: 'Vào Quản lý tài khoản để cấp quyền "Nhân viên hiện trường" cho người phụ trách sửa chữa.',
+          noiDung: 'Nhờ Ban quản lý cấp quyền "Nhân viên hiện trường" cho người phụ trách sửa chữa.',
         ),
       );
     }
+    // Chiều cao hàng = phần cố định (khung, ảnh đại diện, thanh tiến độ) + 2 dòng chữ.
+    // Chữ tính theo cỡ chữ máy đang đặt, để máy để chữ to vẫn không bị tràn đáy thẻ
+    final caoChu = MediaQuery.textScalerOf(context).scale(12 + 11.5) * 1.6;
     return SizedBox(
-      height: 112,
+      height: 92 + caoChu,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
@@ -307,6 +309,8 @@ class _CoordinationScreenState extends State<CoordinationScreen> {
                 const SizedBox(height: 6),
                 Text(
                   'Đang làm $dangLam/5${quaHan > 0 ? ' · $quaHan quá hạn' : ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -315,6 +319,8 @@ class _CoordinationScreenState extends State<CoordinationScreen> {
                 ),
                 Text(
                   'Xong ${n['completed'] ?? 0}${tiLe != null ? ' · đạt lần đầu ${(tiLe * 100).round()}%' : ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 11.5, color: AppColors.chu2),
                 ),
               ],
@@ -362,14 +368,6 @@ class _CoordinationScreenState extends State<CoordinationScreen> {
         title: const Text('Điều phối xử lý'),
         actions: [
           const NotificationBell(),
-          IconButton(
-            icon: const Icon(Icons.manage_accounts_rounded),
-            tooltip: 'Tài khoản và vi phạm',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const AdminUsersScreen()),
-            ),
-          ),
           IconButton(icon: const Icon(Icons.refresh), tooltip: 'Tải lại', onPressed: _tai),
         ],
       ),

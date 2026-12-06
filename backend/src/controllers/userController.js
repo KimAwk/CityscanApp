@@ -266,7 +266,7 @@ exports.revokeViolation = async (req, res) => {
   }
 };
 
-// Nhân viên hiện trường + khối lượng việc (Ban quản lý chọn người để giao). GET /api/users/field-officers
+// Nhân viên hiện trường + khối lượng việc (Kiểm duyệt viên chọn người để giao). GET /api/users/field-officers
 exports.getFieldOfficers = async (req, res) => {
   try {
     const nv = await User.find({ role: 'field_officer', is_locked: { $ne: true } })

@@ -1,7 +1,7 @@
 // [PHIÊN 14] ĐẶT QUYỀN MẶC ĐỊNH CHO NHÓM
 // [PHIÊN 21] 4 vai trò:
-//   KimAnh    -> Ban quản lý (manager): Dashboard điều hành, điều phối, tài khoản
-//   QuangDieu -> Kiểm duyệt viên (moderator): duyệt báo cáo, nghiệm thu
+//   KimAnh    -> Ban quản lý (manager): Dashboard điều hành, tài khoản, vi phạm
+//   QuangDieu -> Kiểm duyệt viên (moderator): duyệt báo cáo, nghiệm thu, điều phối
 //   nhanvien1, nhanvien2 -> Nhân viên hiện trường (field_officer): nhận việc, sửa, gửi ảnh nghiệm thu
 //
 // Cách chạy (trong thư mục backend):

@@ -22,6 +22,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _loading = false;
   bool _anMatKhau = true;
   String _message = '';
+  int _lanBao = 0; // [PHIÊN 22] báo lại cùng câu lỗi thì hộp hiện lại, tự ẩn sau 3 giây
 
   // Cùng quy tắc với backend để báo lỗi ngay trên app
   static final _usernameRegex = RegExp(r'^[a-zA-Z0-9_.]{3,30}$');
@@ -76,6 +77,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       setState(() {
         _loading = false;
         _message = result['message'];
+        _lanBao++;
       });
     }
   }
@@ -152,7 +154,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               validator: (v) =>
                   v != _passwordController.text ? 'Mật khẩu nhập lại không khớp' : null,
             ),
-            HopThongBao(_message),
+            HopThongBao(_message, lan: _lanBao),
             const SizedBox(height: 22),
             ElevatedButton(
               onPressed: _loading ? null : _handleRegister,

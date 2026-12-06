@@ -247,6 +247,9 @@ exports.HAN_XU_LY_GIO = HAN_XU_LY_GIO; // [PHIÊN 14E] trợ lý điều hành d
 // Lý do AI KHÔNG tự duyệt (report.auto_decision, ghi ở reportController.xetTuDuyet)
 const LY_DO_KHONG_TU_DUYET = ['no_detection', 'category_mismatch', 'low_confidence', 'unsupported', 'ai_error'];
 
+// Sự cố đã được kiểm duyệt viên xác nhận (duyệt tay, hoặc mở sự cố AI đã duyệt ra xác nhận lại)
+const daCoNguoiXacNhan = (suCo) => Boolean(suCo && !suCo.auto_approved && suCo.reviewed_by);
+
 exports.tinhDashboard = ({
   reports, incidents, users, sessions = [], violations = [], now = Date.now(), range, month, compare, from, to
 }) => {
@@ -282,7 +285,10 @@ exports.tinhDashboard = ({
 
   // [PHIÊN 14B] Báo cáo AI tự duyệt chưa được người kiểm lại -> KHÔNG dùng để chấm AI
   // (lấy kết quả của AI để chấm chính AI thì luôn đúng 100%, số liệu sẽ bị thổi phồng)
-  const nguoiDaXet = (r) => !r.auto_approved;
+  // Sự cố AI tự duyệt mà kiểm duyệt viên mở ra xác nhận lại thì sự cố hết cờ auto_approved, nhưng các
+  // báo cáo đã duyệt bên trong vẫn giữ cờ cũ -> trước đây bị loại mãi, tỉ lệ AI nhận đúng đứng yên ở "—".
+  // Nay coi báo cáo đó là đã có người xét nếu sự cố đã được kiểm duyệt viên xác nhận.
+  const nguoiDaXet = (r) => !r.auto_approved || daCoNguoiXacNhan(suCoCua(r));
 
   // AI nhận đúng loại: so loại AI đoán với loại admin chốt của sự cố.
   // Cùng định nghĩa với "AI nhận đúng loại" ở màn Tổng quan (getAdminStats) để 2 màn khớp số
