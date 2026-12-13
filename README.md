@@ -84,10 +84,8 @@ Dữ liệu loại cũ (Ngập nước, Khác): backend **tự xóa mỗi lần 
 
 - Khai báo chung ở `backend/src/config/categories.js`, `mobile/lib/app_constants.dart` và `ai-service/nhan.py`.
 - Nhãn của model cũ vẫn đọc được: `landslide` thành `land_subsidence`, `crack` thành `road_crack`, `fallen-tree` thành `fallen_tree`. Lớp `flood` bị bỏ qua.
-- **Kiểm tra nhãn của model:** trong thư mục `ai-service` chạy `python kiem_tra_nhan.py` (model đang dùng) hoặc `python kiem_tra_nhan.py duong_dan/best.pt` (model mới train, trước khi thay vào) để xem model có đủ 4 loại không. Dùng được cả với file `data.yaml` của dataset trước khi train. Model được train trên Colab, dataset và kết quả train không để trong project.
 - **AI tự biết model học những loại nào:** app gửi kèm danh sách lớp của model trên điện thoại trong kết quả AI, backend cập nhật theo. Model chưa học loại nào (vd model cũ chưa có nứt đường) thì báo cáo loại đó luôn chờ kiểm duyệt viên duyệt. Train xong, chạy `python chuyen_tflite.py best.pt` rồi chạy lại app là hệ thống tự dùng đủ 4 loại, không phải sửa code.
 - **Đổi mã cũ:** `landslide` thành `land_subsidence` (Sụt lở đổi thành Sụt lún), `crack` thành `road_crack`. Dữ liệu cũ trong database được backend **tự đổi tên mã khi khởi động** (giữ nguyên dữ liệu). Dữ liệu loại đã bỏ (Ngập nước, Khác) thì bị xóa. Muốn xem trước số liệu mà không đổi gì: `npm run migrate:categories`.
-- Ảnh thử hàng loạt (`node src/seedTestData.js`): thư mục con đặt theo mã hoặc nhãn train (`pothole`, `road_crack`, `fallen_tree`, `Land-Subsidence`...). Script gửi từ máy tính nên nhờ `ai-service/app.py` (đang chạy) chấm ảnh thay điện thoại; không chạy thì báo cáo vẫn gửi được nhưng không kèm kết quả AI.
 
 ## 4 vai trò và luồng xử lý
 
