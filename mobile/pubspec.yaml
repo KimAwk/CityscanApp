@@ -52,6 +52,8 @@ dependencies:
   # flutter_litert: bản tiếp nối tflite_flutter (API giống hệt), kèm sẵn LiteRT cho Android, hỗ trợ AGP 9
   flutter_litert: ^4.3.0
   image: ^4.13.0
+  # [PHIÊN 24] Đăng nhập bằng Google (bảng chọn tài khoản của Android)
+  google_sign_in: ^7.2.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

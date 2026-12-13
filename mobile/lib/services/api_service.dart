@@ -86,8 +86,9 @@ class ApiService {
   }
 
   // ĐĂNG KÝ (chỉ tạo tài khoản, người dùng tự đăng nhập sau đó)
+  // [PHIÊN 24] Bắt buộc email: máy chủ gửi link xác minh tới email này
   static Future<Map<String, dynamic>> register(
-      String username, String password, String fullName) async {
+      String username, String password, String fullName, String email) async {
     await danhThucMayChu(); // [PHIÊN 23]
     try {
       final response = await http
@@ -98,15 +99,82 @@ class ApiService {
               'username': username,
               'password': password,
               'full_name': fullName,
+              'email': email,
             }),
           )
           .timeout(_timeout);
 
       final data = _decode(response);
       if (response.statusCode == 201) {
-        return {'success': true, 'user': Map<String, dynamic>.from(data['user'])};
+        return {
+          'success': true,
+          'user': Map<String, dynamic>.from(data['user']),
+          'message': _message(data, ''),
+        };
       }
       return {'success': false, 'message': _message(data, 'Đăng ký thất bại')};
+    } catch (_) {
+      return {'success': false, 'message': _loiKetNoi};
+    }
+  }
+
+  // [PHIÊN 24] ĐĂNG NHẬP BẰNG GOOGLE: gửi idToken của Google, lần đầu máy chủ tự tạo tài khoản
+  static Future<Map<String, dynamic>> loginGoogle(String idToken) async {
+    await danhThucMayChu();
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/auth/google'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'id_token': idToken}),
+          )
+          .timeout(_timeout);
+      final data = _decode(response);
+      if (response.statusCode == 200) {
+        final user = Map<String, dynamic>.from(data['user']);
+        await AuthStorage.saveSession(data['token'], user);
+        return {'success': true, 'user': user};
+      }
+      return {'success': false, 'message': _message(data, 'Đăng nhập Google thất bại')};
+    } catch (_) {
+      return {'success': false, 'message': _loiKetNoi};
+    }
+  }
+
+  // [PHIÊN 24] QUÊN MẬT KHẨU: nhập tên đăng nhập hoặc email, máy chủ gửi link đặt lại mật khẩu
+  static Future<Map<String, dynamic>> forgotPassword(String identifier) async {
+    await danhThucMayChu();
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/auth/forgot-password'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'identifier': identifier}),
+          )
+          .timeout(_timeout);
+      final data = _decode(response);
+      return {
+        'success': response.statusCode == 200,
+        'message': _message(data, 'Không gửi được email đặt lại mật khẩu'),
+      };
+    } catch (_) {
+      return {'success': false, 'message': _loiKetNoi};
+    }
+  }
+
+  // [PHIÊN 24] GỬI LẠI EMAIL XÁC MINH (đang đăng nhập)
+  static Future<Map<String, dynamic>> resendVerification() async {
+    try {
+      final response = await http
+          .post(Uri.parse('$baseUrl/auth/resend-verification'), headers: await _headers())
+          .timeout(_timeout);
+      _checkAuth(response);
+      final data = _decode(response);
+      return {
+        'success': response.statusCode == 200,
+        'verified': data is Map && data['verified'] == true,
+        'message': _message(data, 'Không gửi được email xác minh'),
+      };
     } catch (_) {
       return {'success': false, 'message': _loiKetNoi};
     }

@@ -12,6 +12,7 @@ import '../widgets/help_button.dart';
 import '../theme/app_theme.dart'; // [PHIÊN 15]
 import '../theme/app_motion.dart'; // [PHIÊN 16]
 import '../widgets/thong_bao_app.dart'; // [PHIÊN 16]
+import '../widgets/the_xac_minh_email.dart'; // [PHIÊN 24]
 import 'location_picker_screen.dart';
 
 // [PHIÊN 9] MÀN TÀI KHOẢN: thông tin, thống kê, địa chỉ nhà, cảnh báo khi di chuyển
@@ -397,6 +398,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       ),
                       Text('@$username', style: const TextStyle(color: Color(0xFFB7C2CC))),
+                      // [PHIÊN 24] Email + đã xác minh chưa
+                      if ((_hoSo!['email'] ?? '').toString().isNotEmpty)
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                '${_hoSo!['email']}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Color(0xFFB7C2CC), fontSize: 13),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              _hoSo!['email_verified'] == true
+                                  ? Icons.verified_rounded
+                                  : Icons.error_outline_rounded,
+                              size: 15,
+                              color: _hoSo!['email_verified'] == true
+                                  ? const Color(0xFF7BD88F)
+                                  : AppColors.vang,
+                            ),
+                          ],
+                        ),
                       const SizedBox(height: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -689,6 +714,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       // [PHIÊN 16] Các nhóm hiện lần lượt từ trên xuống
                       children: <Widget>[
                         _theThongTin(),
+                        // [PHIÊN 24] Chưa xác minh email: nhắc + nút gửi lại
+                        if (_hoSo!['email_verified'] == false &&
+                            (_hoSo!['email'] ?? '').toString().isNotEmpty)
+                          TheXacMinhEmail(
+                            email: '${_hoSo!['email']}',
+                            margin: const EdgeInsets.only(top: 6),
+                            khiDaXacMinh: _tai,
+                          ),
                         _tieuDeNhom('Cảnh báo sự cố'),
                         _theNha(),
                         if (_nha != null) _theSuCoQuanhNha(),
@@ -725,4 +758,4 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
     );
   }
-}
+}

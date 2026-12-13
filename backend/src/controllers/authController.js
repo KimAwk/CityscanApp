@@ -1,6 +1,8 @@
 const User = require('../models/User');
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
+const fb = require('../services/firebaseAuth'); // [PHIÊN 24] email + Google qua Firebase Authentication
 
 // Hàm tạo token từ id người dùng
 const taoToken = (userId) => {
@@ -22,84 +24,142 @@ const thongTinUser = (user) => ({
   report_locked: user.report_locked === true,
   report_locked_reason: user.report_locked_reason || '',
   strikes: user.reject_strikes || 0,
-  strike_limit: SO_LAN_KHOA
+  strike_limit: SO_LAN_KHOA,
+  // [PHIÊN 24] email_verified: tài khoản cũ không có email coi như đã xác minh (không bị chặn gửi báo cáo)
+  email: user.email || '',
+  email_verified: !user.email || user.email_verified === true,
+  auth_provider: user.auth_provider || 'password'
+});
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const USERNAME_REGEX = /^[a-zA-Z0-9_.]{3,30}$/;
+const thoatRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const maHoa = async (matKhau) => bcrypt.hash(matKhau, await bcrypt.genSalt(10));
+
+// Che bớt email khi báo cho người chưa đăng nhập: nguyenvana@gmail.com -> ng******@gmail.com
+const cheEmail = (email) => {
+  const [ten, mien] = String(email).split('@');
+  return `${ten.slice(0, 2)}${'*'.repeat(Math.max(ten.length - 2, 3))}@${mien}`;
+};
+
+// Tài khoản bị khóa: không cho đăng nhập (kiểm tra SAU khi đúng mật khẩu / đúng Google,
+// để người lạ đoán tên đăng nhập không biết được tài khoản nào bị khóa)
+const traLoiBiKhoa = (res, user) => res.status(403).json({
+  code: 'ACCOUNT_LOCKED',
+  message: `Tài khoản đã bị khóa${user.locked_reason ? `: ${user.locked_reason}` : ''}`
 });
 
 // ĐĂNG KÝ
+// [PHIÊN 24] Bắt buộc email. Firebase gửi link xác minh; chưa xác minh thì đăng nhập, xem bản đồ được
+// nhưng chưa gửi được báo cáo (chống tạo tài khoản rác để lách khóa vi phạm)
 exports.register = async (req, res) => {
   try {
     const username = (req.body.username || '').trim();
     const password = req.body.password || '';
     const full_name = (req.body.full_name || '').trim();
+    const email = (req.body.email || '').trim().toLowerCase();
 
     // Kiểm tra đủ thông tin
-    if (!username || !password || !full_name) {
-      return res.status(400).json({ message: 'Vui lòng nhập đủ thông tin' });
+    if (!username || !password || !full_name || !email) {
+      return res.status(400).json({ message: 'Vui lòng nhập đủ thông tin, kể cả email' });
     }
-    if (!/^[a-zA-Z0-9_.]{3,30}$/.test(username)) {
+    if (!USERNAME_REGEX.test(username)) {
       return res.status(400).json({
         message: 'Tên đăng nhập 3-30 ký tự, chỉ gồm chữ không dấu, số, dấu _ hoặc .'
       });
+    }
+    if (!EMAIL_REGEX.test(email)) {
+      return res.status(400).json({ message: 'Email không hợp lệ' });
     }
     if (password.length < 6) {
       return res.status(400).json({ message: 'Mật khẩu phải có ít nhất 6 ký tự' });
     }
 
-    // Kiểm tra username đã tồn tại chưa
-    const daTonTai = await User.findOne({ username });
-    if (daTonTai) {
+    // Kiểm tra username / email đã tồn tại chưa
+    if (await User.exists({ username: new RegExp(`^${thoatRegex(username)}$`, 'i') })) {
       return res.status(400).json({ message: 'Tên đăng nhập đã tồn tại' });
     }
+    const daCoEmail = await User.findOne({ email }).select('auth_provider');
+    if (daCoEmail) {
+      return res.status(400).json({
+        message: daCoEmail.auth_provider === 'google'
+          ? 'Email này đã dùng để đăng nhập bằng Google. Hãy bấm "Đăng nhập bằng Google"'
+          : 'Email này đã được dùng cho tài khoản khác'
+      });
+    }
 
-    // Mã hóa mật khẩu
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(password, salt);
+    // Tạo tài khoản bên Firebase + gửi email xác minh
+    let uid;
+    try {
+      uid = await fb.taoTaiKhoanEmail(email, password, full_name);
+    } catch (e) {
+      return res.status(400).json({ message: e.message });
+    }
 
     // Tạo người dùng mới. Role luôn là 'citizen' (Người dân), KHÔNG lấy role từ request
-    const user = await User.create({
-      username,
-      password: hashedPassword,
-      full_name,
-      role: 'citizen'
-    });
+    let user;
+    try {
+      user = await User.create({
+        username,
+        password: await maHoa(password),
+        full_name,
+        email,
+        email_verified: false,
+        firebase_uid: uid,
+        auth_provider: 'password',
+        role: 'citizen'
+      });
+    } catch (e) {
+      await fb.xoaTaiKhoan(uid); // tạo bên CityScan lỗi thì dọn tài khoản Firebase vừa tạo
+      throw e;
+    }
 
     res.status(201).json({
       token: taoToken(user._id),
-      user: thongTinUser(user)
+      user: thongTinUser(user),
+      message: `Đã gửi email xác minh tới ${email}. Mở thư và bấm vào link để kích hoạt việc gửi báo cáo.`
     });
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }
 };
 
-// ĐĂNG NHẬP
+// ĐĂNG NHẬP bằng tên đăng nhập HOẶC email
 exports.login = async (req, res) => {
   try {
-    const username = (req.body.username || '').trim();
+    const tenDangNhap = (req.body.username || '').trim();
     const password = req.body.password || '';
 
-    if (!username || !password) {
+    if (!tenDangNhap || !password) {
       return res.status(400).json({ message: 'Vui lòng nhập đủ thông tin' });
     }
 
-    const user = await User.findOne({ username });
+    const user = tenDangNhap.includes('@')
+      ? await User.findOne({ email: tenDangNhap.toLowerCase() })
+      : await User.findOne({ username: tenDangNhap });
     if (!user) {
       return res.status(400).json({ message: 'Sai tên đăng nhập hoặc mật khẩu' });
     }
 
-    const dungMatKhau = await bcrypt.compare(password, user.password);
+    let dungMatKhau = await bcrypt.compare(password, user.password);
+    // [PHIÊN 24] Vừa đặt lại mật khẩu qua email (Firebase giữ mật khẩu mới): hỏi Firebase,
+    // đúng thì cập nhật luôn mật khẩu bên CityScan
+    if (!dungMatKhau && user.email && user.firebase_uid) {
+      const uid = await fb.kiemTraMatKhau(user.email, password);
+      if (uid && uid === user.firebase_uid) {
+        dungMatKhau = true;
+        user.password = await maHoa(password);
+        await user.save();
+      }
+    }
     if (!dungMatKhau) {
       return res.status(400).json({ message: 'Sai tên đăng nhập hoặc mật khẩu' });
     }
 
-    // [PHIÊN 13D] Tài khoản bị khóa thì không cho đăng nhập.
-    // Kiểm tra SAU mật khẩu: người lạ đoán tên đăng nhập không biết được tài khoản nào bị khóa
-    if (user.is_locked) {
-      return res.status(403).json({
-        code: 'ACCOUNT_LOCKED',
-        message: `Tài khoản đã bị khóa${user.locked_reason ? `: ${user.locked_reason}` : ''}`
-      });
-    }
+    // [PHIÊN 13D] Tài khoản bị khóa thì không cho đăng nhập
+    if (user.is_locked) return traLoiBiKhoa(res, user);
+
+    await fb.capNhatXacMinh(user); // [PHIÊN 24] vừa bấm link xác minh thì cập nhật luôn
 
     res.json({
       token: taoToken(user._id),
@@ -110,8 +170,119 @@ exports.login = async (req, res) => {
   }
 };
 
+// [PHIÊN 24] Tạo tên đăng nhập từ email Google: nguyen.van.a@gmail.com -> nguyen.van.a (trùng thì thêm số)
+const taoTenDangNhap = async (email) => {
+  let goc = String(email).split('@')[0].toLowerCase().replace(/[^a-z0-9_.]/g, '').slice(0, 24);
+  if (goc.length < 3) goc = `user${goc}`;
+  for (let i = 0; i < 20; i++) {
+    const ten = i === 0 ? goc : `${goc}${crypto.randomInt(100, 10000)}`;
+    if (!(await User.exists({ username: new RegExp(`^${thoatRegex(ten)}$`, 'i') }))) return ten;
+  }
+  return `${goc}${Date.now().toString(36)}`;
+};
+
+// [PHIÊN 24] ĐĂNG NHẬP BẰNG GOOGLE. Lần đầu thì tự tạo tài khoản Người dân.
+// Mỗi tài khoản Google chỉ gắn với 1 tài khoản CityScan (theo mã Firebase và email)
+exports.loginGoogle = async (req, res) => {
+  try {
+    const idToken = req.body.id_token;
+    if (!idToken) return res.status(400).json({ message: 'Thiếu thông tin đăng nhập Google' });
+
+    let g;
+    try {
+      g = await fb.xacThucGoogle(idToken);
+    } catch (e) {
+      return res.status(400).json({ message: e.message });
+    }
+    if (!g.email) return res.status(400).json({ message: 'Tài khoản Google không có email' });
+
+    let user = await User.findOne({ firebase_uid: g.uid }) || await User.findOne({ email: g.email });
+    if (user) {
+      if (user.is_locked) return traLoiBiKhoa(res, user);
+      // Tài khoản đăng ký bằng email trước đó: gắn thêm Google. Google đã xác minh email
+      let doi = false;
+      if (!user.firebase_uid) { user.firebase_uid = g.uid; doi = true; }
+      if (!user.email) { user.email = g.email; doi = true; }
+      if (g.emailVerified && !user.email_verified) { user.email_verified = true; doi = true; }
+      if (doi) await user.save();
+    } else {
+      user = await User.create({
+        username: await taoTenDangNhap(g.email),
+        // Mật khẩu ngẫu nhiên: tài khoản Google không dùng mật khẩu CityScan.
+        // Muốn đăng nhập bằng mật khẩu thì dùng "Quên mật khẩu" để đặt mật khẩu mới
+        password: await maHoa(crypto.randomBytes(24).toString('hex')),
+        full_name: g.ten || g.email.split('@')[0],
+        email: g.email,
+        email_verified: g.emailVerified,
+        firebase_uid: g.uid,
+        auth_provider: 'google',
+        role: 'citizen'
+      });
+    }
+
+    res.json({ token: taoToken(user._id), user: thongTinUser(user) });
+  } catch (error) {
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+};
+
+// [PHIÊN 24] QUÊN MẬT KHẨU: nhập tên đăng nhập hoặc email -> Firebase gửi link đặt mật khẩu mới
+exports.forgotPassword = async (req, res) => {
+  try {
+    const nhap = (req.body.identifier || '').trim();
+    if (!nhap) return res.status(400).json({ message: 'Nhập tên đăng nhập hoặc email' });
+
+    const user = nhap.includes('@')
+      ? await User.findOne({ email: nhap.toLowerCase() })
+      : await User.findOne({ username: nhap });
+
+    // Nhập email mà không có tài khoản: báo chung chung, không để lộ email nào đã đăng ký
+    if (!user && nhap.includes('@')) {
+      return res.json({ message: 'Nếu email này đã đăng ký CityScan, bạn sẽ nhận được link đặt lại mật khẩu trong vài phút.' });
+    }
+    if (!user) return res.status(400).json({ message: 'Không tìm thấy tài khoản' });
+    if (!user.email || !user.firebase_uid) {
+      return res.status(400).json({
+        message: 'Tài khoản này tạo trước khi có email nên chưa tự đặt lại mật khẩu được. Liên hệ Ban quản lý để được hỗ trợ'
+      });
+    }
+
+    try {
+      await fb.guiDatLaiMatKhau(user.email);
+    } catch (e) {
+      return res.status(400).json({ message: e.message });
+    }
+    res.json({
+      message: `Đã gửi link đặt lại mật khẩu tới ${cheEmail(user.email)}. ` +
+        'Mở thư, bấm link để đặt mật khẩu mới rồi đăng nhập lại. Không thấy thư thì xem mục Spam.'
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+};
+
+// [PHIÊN 24] GỬI LẠI EMAIL XÁC MINH (đang đăng nhập)
+exports.resendVerification = async (req, res) => {
+  try {
+    const user = req.user;
+    if (!user.email) return res.status(400).json({ message: 'Tài khoản chưa có email' });
+    if (await fb.capNhatXacMinh(user)) {
+      return res.json({ verified: true, message: 'Email đã được xác minh. Bạn đã gửi báo cáo được' });
+    }
+    try {
+      await fb.guiLaiXacMinh(user.firebase_uid);
+    } catch (e) {
+      return res.status(400).json({ message: e.message });
+    }
+    res.json({ verified: false, message: `Đã gửi lại email xác minh tới ${user.email}. Không thấy thư thì xem mục Spam.` });
+  } catch (error) {
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+};
+
 // LẤY THÔNG TIN TÀI KHOẢN ĐANG ĐĂNG NHẬP
 // App gọi khi mở lại để kiểm tra token còn hạn và lấy role mới nhất
 exports.me = async (req, res) => {
+  await fb.capNhatXacMinh(req.user).catch(() => {}); // [PHIÊN 24]
   res.json({ user: thongTinUser(req.user) });
 };

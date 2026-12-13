@@ -48,6 +48,10 @@ exports.getMe = async (req, res) => {
   try {
     const u = await User.findById(req.user._id).lean();
     if (!u) return res.status(404).json({ message: 'Không tìm thấy tài khoản' });
+    // [PHIÊN 24] Chưa xác minh email thì hỏi lại Firebase (người dùng vừa bấm link xong)
+    if (u.email && !u.email_verified) {
+      await require('../services/firebaseAuth').capNhatXacMinh(u).catch(() => {});
+    }
 
     const [tongBaoCao, daDuyet] = await Promise.all([
       Report.countDocuments({ user_id: u._id }),
@@ -63,6 +67,10 @@ exports.getMe = async (req, res) => {
       username: u.username,
       full_name: u.full_name || '',
       avatar_url: u.avatar_url || '', // [PHIÊN 12]
+      // [PHIÊN 24] email + đã xác minh chưa (tài khoản cũ không có email coi như đã xác minh)
+      email: u.email || '',
+      email_verified: !u.email || u.email_verified === true,
+      auth_provider: u.auth_provider || 'password',
       role: chuanHoaRole(u.role),
       created_at: u.created_at,
       // [PHIÊN 21] vi phạm + khóa quyền gửi báo cáo (người dân xem ở Tài khoản)

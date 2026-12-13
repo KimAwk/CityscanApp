@@ -14,6 +14,13 @@ class AppConfig {
 
   static const String apiUrl = '$serverUrl/api';
 
+  // [PHIÊN 24] Mã "Web client" (client_type 3) trong android/app/google-services.json,
+  // Firebase tự tạo khi bật đăng nhập Google. Rỗng thì nút "Đăng nhập bằng Google" báo chưa cấu hình
+  static const String googleWebClientId = String.fromEnvironment(
+    'GOOGLE_WEB_CLIENT_ID',
+    defaultValue: '1065630661772-ji0kprod8s8ujlkmkmn4fae56ttmk0m4.apps.googleusercontent.com',
+  );
+
   // Ghép đường dẫn ảnh backend trả về (vd /uploads/abc.jpg) thành URL đầy đủ
   static String imageUrl(String path) => '$serverUrl$path';
 }

@@ -15,6 +15,12 @@ const userSchema = new mongoose.Schema({
     type: String,
     required: true
   },
+  // [PHIÊN 24] Email (đăng ký mới bắt buộc) + liên kết Firebase Authentication
+  // Tài khoản cũ không có email: KHÔNG tạo trường (sparse index bỏ qua) -> không bắt xác minh
+  email: { type: String, lowercase: true, trim: true, unique: true, sparse: true },
+  email_verified: { type: Boolean, default: false },
+  firebase_uid: { type: String, unique: true, sparse: true },
+  auth_provider: { type: String, enum: ['password', 'google'], default: 'password' },
   // [PHIÊN 21] 4 vai trò: citizen (Người dân), moderator (Kiểm duyệt viên),
   // field_officer (Nhân viên hiện trường), manager (Ban quản lý). Xem config/roles.js
   // 'user', 'admin' là tên cũ: giữ trong enum để đọc được dữ liệu cũ, khởi động sẽ tự đổi sang tên mới
@@ -76,4 +82,4 @@ const userSchema = new mongoose.Schema({
 userSchema.index({ last_location: '2dsphere' });
 userSchema.index({ home_location: '2dsphere' }); // [PHIÊN 9] tìm người có nhà gần sự cố
 
-module.exports = mongoose.model('User', userSchema);
+module.exports = mongoose.model('User', userSchema);

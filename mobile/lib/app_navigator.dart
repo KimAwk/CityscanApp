@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'services/auth_storage.dart';
+import 'services/dang_nhap_google.dart'; // [PHIÊN 24]
 import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';       // [PHIÊN 10] user vào màn khung có thanh tab
 import 'screens/admin_home_screen.dart'; // [PHIÊN 13] admin vào màn khung có thanh tab
@@ -37,6 +38,7 @@ class AppNavigator {
     _dangDangXuat = true;
     try {
       await AuthStorage.clear();
+      await DangNhapGoogle.dangXuat(); // [PHIÊN 24] lần sau được chọn lại tài khoản Google
     } catch (e) {
       debugPrint('Không xóa được phiên đăng nhập: $e'); // vẫn cho về màn đăng nhập
     }

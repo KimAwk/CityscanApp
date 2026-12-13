@@ -74,3 +74,19 @@ exports.chanKhoaBaoCao = (req, res, next) => {
   }
   next();
 };
+
+// [PHIÊN 24] Đăng ký bằng email mà chưa bấm link xác minh: chưa cho gửi báo cáo.
+// Hỏi lại Firebase ngay lúc gửi, để người vừa bấm link không phải đăng nhập lại
+// Tài khoản cũ không có email thì bỏ qua
+exports.chanChuaXacMinhEmail = async (req, res, next) => {
+  try {
+    if (await require('../services/firebaseAuth').capNhatXacMinh(req.user)) return next();
+  } catch (e) {
+    console.warn('Không kiểm tra được xác minh email:', e.message);
+  }
+  return res.status(403).json({
+    code: 'EMAIL_UNVERIFIED',
+    message: `Bạn cần xác minh email (${req.user.email}) trước khi gửi báo cáo. ` +
+      'Mở thư CityScan gửi và bấm vào link xác minh. Không thấy thư thì bấm "Gửi lại email".'
+  });
+};

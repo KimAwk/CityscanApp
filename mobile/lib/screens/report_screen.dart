@@ -18,6 +18,7 @@ import '../theme/app_motion.dart'; // [PHIÊN 16]
 import '../widgets/thong_bao_app.dart'; // [PHIÊN 16]
 import '../guide_content.dart';
 import '../services/vi_tri.dart'; // [PHIÊN 23]
+import '../widgets/the_xac_minh_email.dart'; // [PHIÊN 24]
 
 // [PHIÊN 4] Câu hỏi theo từng loại sự cố
 // Mã (bên trái) gửi lên server, PHẢI khớp với MUC_GOC trong backend/src/services/severityService.js
@@ -115,6 +116,8 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
   // [PHIÊN 21] Đủ 3 vi phạm thì bị khóa QUYỀN GỬI BÁO CÁO (vẫn xem bản đồ, nhận cảnh báo)
   bool _khoaGui = false;
   String _lyDoKhoaGui = '';
+  // [PHIÊN 24] Đăng ký bằng email mà chưa xác minh: email cần xác minh (rỗng = không cần / đã xác minh)
+  String _emailChuaXacMinh = '';
   String? _daXacNhanLoai; // loại người dùng xác nhận vẫn chọn dù khác loại AI nhận ra
 
   // [PHIÊN 14B] Phiên điền phản ánh: mã ngẫu nhiên, báo tiến độ lên server
@@ -147,6 +150,8 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
       setState(() {
         _khoaGui = u['report_locked'] == true;
         _lyDoKhoaGui = (u['report_locked_reason'] ?? '').toString();
+        _emailChuaXacMinh =
+            u['email_verified'] == false ? (u['email'] ?? '').toString() : ''; // [PHIÊN 24]
         if (u['strikes'] != null) _soLanViPham = (u['strikes'] as num).toInt();
         if (u['strike_limit'] != null) _gioiHanViPham = (u['strike_limit'] as num).toInt();
       });
@@ -711,6 +716,7 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
       _message = '${result['message']}';
     });
     if (result['code'] == 'REPORT_LOCKED') _kiemTraKhoaGui(); // [PHIÊN 21]
+    if (result['code'] == 'EMAIL_UNVERIFIED') _kiemTraKhoaGui(); // [PHIÊN 24] hiện khung nhắc xác minh
     hienThongBaoNhanh(context, _message, tieuDe: 'Chưa gửi được', loai: LoaiThongBao.loi);
   }
 
@@ -1942,7 +1948,20 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
                     padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [_buocAnh(), _buocAI(), _buocLoai(), _buocViTri(), _buocGui()],
+                      children: [
+                        // [PHIÊN 24] Chưa xác minh email: nhắc ngay đầu màn, trước khi điền
+                        if (_emailChuaXacMinh.isNotEmpty)
+                          TheXacMinhEmail(
+                            email: _emailChuaXacMinh,
+                            margin: const EdgeInsets.only(bottom: 12),
+                            khiDaXacMinh: () => setState(() => _emailChuaXacMinh = ''),
+                          ),
+                        _buocAnh(),
+                        _buocAI(),
+                        _buocLoai(),
+                        _buocViTri(),
+                        _buocGui(),
+                      ],
                     ),
                   ),
                 ),

@@ -17,6 +17,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final _fullNameController = TextEditingController();
   final _usernameController = TextEditingController();
+  final _emailController = TextEditingController(); // [PHIÊN 24]
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
   bool _loading = false;
@@ -26,6 +27,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   // Cùng quy tắc với backend để báo lỗi ngay trên app
   static final _usernameRegex = RegExp(r'^[a-zA-Z0-9_.]{3,30}$');
+  static final _emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$'); // [PHIÊN 24]
 
   // Bấm chữ "Đăng nhập" để quay lại màn đăng nhập
   late final TapGestureRecognizer _moDangNhap = TapGestureRecognizer()
@@ -38,6 +40,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _moDangNhap.dispose();
     _fullNameController.dispose();
     _usernameController.dispose();
+    _emailController.dispose();
     _passwordController.dispose();
     _confirmController.dispose();
     super.dispose();
@@ -55,6 +58,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       _usernameController.text.trim(),
       _passwordController.text,
       _fullNameController.text.trim(),
+      _emailController.text.trim(),
     );
     if (!mounted) return;
 
@@ -67,7 +71,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
       await hienThanhCong(
         context,
         tieuDe: 'Tạo tài khoản thành công',
-        noiDung: 'Tài khoản "$username" đã sẵn sàng. Đăng nhập để bắt đầu phản ánh.',
+        // [PHIÊN 24] Nhắc xác minh email trước khi gửi báo cáo
+        noiDung: 'Tài khoản "$username" đã sẵn sàng. CityScan đã gửi link xác minh tới '
+            '${_emailController.text.trim()}. Bấm vào link trong thư để gửi được báo cáo '
+            '(không thấy thì xem mục Spam).',
         nut: 'Đăng nhập',
       );
       if (!mounted) return;
@@ -119,6 +126,25 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 if (!_usernameRegex.hasMatch(value)) {
                   return 'Chỉ dùng chữ không dấu, số, _ hoặc . (3-30 ký tự)';
                 }
+                return null;
+              },
+            ),
+            const SizedBox(height: 14),
+            // [PHIÊN 24] Email: nhận link xác minh và link đặt lại mật khẩu khi quên
+            TextFormField(
+              controller: _emailController,
+              textInputAction: TextInputAction.next,
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
+              decoration: const InputDecoration(
+                labelText: 'Email',
+                helperText: 'Để xác minh tài khoản và lấy lại mật khẩu khi quên',
+                prefixIcon: Icon(Icons.alternate_email_rounded),
+              ),
+              validator: (v) {
+                final value = (v ?? '').trim();
+                if (value.isEmpty) return 'Vui lòng nhập email';
+                if (!_emailRegex.hasMatch(value)) return 'Email không hợp lệ';
                 return null;
               },
             ),
