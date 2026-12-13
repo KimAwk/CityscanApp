@@ -57,7 +57,11 @@ connectDB().then(async () => {
 
 // Route thử nghiệm
 app.get('/', (req, res) => {
-  res.json({ message: 'CityScan API đang chạy' });
+  // [PHIÊN 23] thong_bao_day: máy chủ đã đọc được khóa Firebase, gửi được thông báo đẩy chưa
+  res.json({
+    message: 'CityScan API đang chạy',
+    thong_bao_day: !!require('./services/pushService').khoiDong()
+  });
 });
 
 // Các route

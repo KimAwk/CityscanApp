@@ -9,7 +9,7 @@ class AppConfig {
   //   flutter run --dart-define=SERVER_URL=http://10.0.2.2:3000         (máy ảo Android)
   static const String serverUrl = String.fromEnvironment(
     'SERVER_URL',
-    defaultValue: 'https://cityscan-api.onrender.com',
+    defaultValue: 'https://cityscan-api-4byz.onrender.com',
   );
 
   static const String apiUrl = '$serverUrl/api';

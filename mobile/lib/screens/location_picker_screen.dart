@@ -3,8 +3,11 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart'; // [PHIÊN 15]
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:geolocator/geolocator.dart'; // [PHIÊN 23]
 import '../services/address_service.dart';
 import '../widgets/thong_bao_app.dart'; // [PHIÊN 16]
+import '../widgets/lop_ban_do.dart'; // [PHIÊN 23]
+import '../services/vi_tri.dart'; // [PHIÊN 23]
 
 // Kết quả trả về khi bấm "Chọn vị trí này": tọa độ + tên địa chỉ
 class ViTriDaChon {
@@ -46,6 +49,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
   bool _dangDocTen = false; // đang đọc tên địa chỉ dưới pin
   Timer? _henGio;           // hẹn giờ: dừng kéo một lúc mới đọc tên
   int _lanDoc = 0;          // đánh số mỗi lần đọc tên, chỉ nhận kết quả mới nhất
+  bool _dangLayGps = false; // [PHIÊN 23] đang chờ GPS khi bấm "Về GPS"
 
   @override
   void initState() {
@@ -56,6 +60,45 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
     // Có vị trí mà chưa có tên thì đọc tên ngay khi màn hình hiện lên
     if (widget.diaChiBanDau.isEmpty && widget.viTriBanDau != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _docTenDiaChi());
+    }
+    // [PHIÊN 23] Chưa có vị trí ban đầu thì tự đưa bản đồ tới chỗ người dùng đang đứng
+    if (widget.viTriBanDau == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _veGps(hoiQuyen: false));
+    }
+  }
+
+  // [PHIÊN 23] "Về GPS" = vị trí THẬT của điện thoại lúc bấm.
+  // Trước đây nút này chỉ quay về vị trí ban đầu truyền vào màn hình, nên khi sửa địa chỉ nhà
+  // nó quay về nhà đã lưu (VD chỗ đặt trên máy ảo) chứ không phải chỗ đang đứng
+  Future<void> _veGps({bool hoiQuyen = true}) async {
+    if (_dangLayGps) return;
+    setState(() => _dangLayGps = true);
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        if (hoiQuyen) _bao('GPS đang tắt. Bật Vị trí trên điện thoại rồi bấm lại');
+        return;
+      }
+      var quyen = await Geolocator.checkPermission();
+      if (quyen == LocationPermission.denied && hoiQuyen) {
+        quyen = await Geolocator.requestPermission();
+      }
+      if (quyen == LocationPermission.denied || quyen == LocationPermission.deniedForever) {
+        if (hoiQuyen) _bao('Chưa cấp quyền vị trí cho CityScan');
+        return;
+      }
+      final p = await layViTriHienTai();
+      if (!mounted) return;
+      if (p == null) {
+        if (hoiQuyen) _bao('Chưa bắt được GPS. Ra chỗ thoáng rồi thử lại');
+        return;
+      }
+      _mapController.move(LatLng(p.latitude, p.longitude), 17);
+      _henDocTen();
+      if (hoiQuyen && await chiChoViTriGanDung()) {
+        _bao('Đang dùng vị trí gần đúng nên có thể lệch. Bật "Dùng vị trí chính xác" cho CityScan');
+      }
+    } finally {
+      if (mounted) setState(() => _dangLayGps = false);
     }
   }
 
@@ -161,11 +204,8 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
               },
             ),
             children: [
-              TileLayer(
-                urlTemplate: 'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
-                subdomains: const ['a', 'b', 'c'],
-                userAgentPackageName: 'vn.edu.vlu.cityscan',
-              ),
+              lopNenBanDo(), // [PHIÊN 23] nền bản đồ dùng chung (widgets/lop_ban_do.dart)
+              ghiNguonBanDo(), // ghi nguồn bản đồ theo điều khoản OSM / CARTO
             ],
           ),
 
@@ -273,19 +313,21 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        if (widget.viTriBanDau != null) ...[
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () {
-                                _mapController.move(widget.viTriBanDau!, 17);
-                                _henDocTen();
-                              },
-                              icon: const Icon(Icons.my_location),
-                              label: const Text('Về GPS'),
-                            ),
+                        // [PHIÊN 23] Luôn có nút, lấy vị trí GPS thật lúc bấm
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _dangLayGps ? null : _veGps,
+                            icon: _dangLayGps
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.my_location),
+                            label: const Text('Về GPS'),
                           ),
-                          const SizedBox(width: 8),
-                        ],
+                        ),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: ElevatedButton(
                             // Đang đọc tên thì chờ xong mới cho chọn
@@ -312,4 +354,4 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
       ),
     );
   }
-}
+}

@@ -17,6 +17,7 @@ import '../theme/app_theme.dart'; // [PHIÊN 15]
 import '../theme/app_motion.dart'; // [PHIÊN 16]
 import '../widgets/thong_bao_app.dart'; // [PHIÊN 16]
 import '../guide_content.dart';
+import '../services/vi_tri.dart'; // [PHIÊN 23]
 
 // [PHIÊN 4] Câu hỏi theo từng loại sự cố
 // Mã (bên trái) gửi lên server, PHẢI khớp với MUC_GOC trong backend/src/services/severityService.js
@@ -534,7 +535,17 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
         return;
       }
 
-      final pos = await Geolocator.getCurrentPosition();
+      // [PHIÊN 23] Chờ GPS tối đa 15 giây, quá thì dùng vị trí gần nhất máy đã biết
+      final pos = await layViTriHienTai();
+      if (pos == null) {
+        _loiViTri = 'Chưa bắt được GPS. Ra chỗ thoáng rồi bấm lấy lại, hoặc chọn vị trí trên bản đồ';
+        return;
+      }
+      // Chỉ cho phép "vị trí gần đúng" thì tọa độ lệch cả km: nhắc bật "vị trí chính xác"
+      if (await chiChoViTriGanDung()) {
+        _loiViTri = 'Bạn đang cho CityScan dùng vị trí gần đúng nên có thể lệch xa. '
+            'Vào Cài đặt > Ứng dụng > CityScan > Quyền > Vị trí, bật "Dùng vị trí chính xác"';
+      }
       final ten = await AddressService.timTenDiaChi(LatLng(pos.latitude, pos.longitude));
       _latitude = pos.latitude;
       _longitude = pos.longitude;

@@ -15,6 +15,8 @@ import '../widgets/severity_chip.dart';
 import '../widgets/su_co_quanh_ban.dart' show soMet;
 import '../widgets/thong_bao_app.dart';
 import '../widgets/xu_ly_widgets.dart';
+import '../widgets/lop_ban_do.dart'; // [PHIÊN 23]
+import '../services/vi_tri.dart'; // [PHIÊN 23]
 
 // [PHIÊN 21] CHI TIẾT 1 VIỆC (Nhân viên hiện trường)
 // Xem ảnh người dân chụp, vị trí, hạn xử lý, nhật ký; nhận việc; báo đã sửa xong bằng ảnh chụp
@@ -66,8 +68,8 @@ class _FieldTaskDetailScreenState extends State<FieldTaskDetailScreen> {
     try {
       final quyen = await Geolocator.checkPermission();
       if (quyen == LocationPermission.denied || quyen == LocationPermission.deniedForever) return;
-      final p = await Geolocator.getCurrentPosition();
-      if (mounted) setState(() => _toi = LatLng(p.latitude, p.longitude));
+      final p = await layViTriHienTai(); // [PHIÊN 23] có giới hạn thời gian chờ GPS
+      if (p != null && mounted) setState(() => _toi = LatLng(p.latitude, p.longitude));
     } catch (_) {}
   }
 
@@ -333,12 +335,7 @@ class _FieldTaskDetailScreenState extends State<FieldTaskDetailScreen> {
                   interactionOptions: const InteractionOptions(flags: InteractiveFlag.none),
                 ),
                 children: [
-                  TileLayer(
-                    urlTemplate: 'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
-                    subdomains: const ['a', 'b', 'c'],
-                    userAgentPackageName: 'vn.edu.vlu.cityscan',
-                    fallbackUrl: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  ),
+                  lopNenBanDo(), // [PHIÊN 23] nền bản đồ dùng chung
                   MarkerLayer(
                     markers: [
                       if (_toi != null)
@@ -673,8 +670,12 @@ class _BangNghiemThuState extends State<_BangNghiemThu> {
         _loiViTri = 'Chưa cấp quyền vị trí cho CityScan';
         return;
       }
+      // [PHIÊN 23] Ảnh nghiệm thu cần vị trí mới, chính xác: chờ GPS tối đa 30 giây, không dùng vị trí cũ
       _viTri = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 30),
+        ),
       );
     } catch (_) {
       _loiViTri = 'Không lấy được GPS, thử lại';

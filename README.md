@@ -45,7 +45,7 @@ flutter run
 
 ## Đưa backend lên mạng (Render)
 
-App mặc định gọi backend ở máy chủ online `https://cityscan-api.onrender.com` (`mobile/lib/config.dart`), nên điện thoại dùng 5G hay Wi-Fi nào cũng được. Cơ sở dữ liệu vẫn là MongoDB Atlas như cũ.
+App mặc định gọi backend ở máy chủ online `https://cityscan-api-4byz.onrender.com` (`mobile/lib/config.dart`), nên điện thoại dùng 5G hay Wi-Fi nào cũng được. Cơ sở dữ liệu vẫn là MongoDB Atlas như cũ.
 
 - **Ảnh lưu trong MongoDB:** máy chủ online xóa ổ đĩa mỗi lần khởi động lại, nên mỗi ảnh gửi lên được chép thêm vào MongoDB (GridFS, `backend/src/services/khoAnh.js`). Đường dẫn ảnh giữ dạng `/uploads/...`, app không phải sửa. Ảnh cũ chỉ có trên laptop: backend tự chép lên MongoDB mỗi lần khởi động (chỉ chép ảnh chưa có), hoặc chạy tay `npm run chuyen-anh`.
 - **Cấu hình Render:** file `render.yaml` ở thư mục gốc (Node 22, gói miễn phí, Singapore). Khóa bí mật (`MONGODB_URI`, `JWT_SECRET`, `GEMINI_API_KEY`, `GEMINI_MODEL`) nhập trên Render, không đưa lên Git; file khóa Firebase thêm ở Secret Files tên `firebase-service-account.json`.

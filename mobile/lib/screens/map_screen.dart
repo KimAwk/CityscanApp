@@ -16,6 +16,8 @@ import '../widgets/help_button.dart'; // [PHIÊN 11]
 import '../widgets/thong_bao_app.dart'; // [PHIÊN 16]
 import '../widgets/su_co_quanh_ban.dart'; // [PHIÊN 19]
 import '../services/danger_watcher.dart'; // [PHIÊN 19]
+import '../widgets/lop_ban_do.dart'; // [PHIÊN 23]
+import '../services/vi_tri.dart'; // [PHIÊN 23]
 
 // Bản đồ sự cố cho mọi người dùng
 // - Icon = loại sự cố, màu = mức độ (không chỉ dùng màu, để người mù màu vẫn đọc được)
@@ -57,7 +59,9 @@ class _MapScreenState extends State<MapScreen> {
     // [PHIÊN 19] Chọn 1 sự cố trong danh sách "quanh bạn" (mở từ thanh cảnh báo)
     suCoCanXemTrenBanDo.addListener(_khiCoYeuCauXem);
     // Đã cấp quyền từ trước thì hiện luôn chấm vị trí, chưa thì không hỏi
-    _layViTriCuaToi(diChuyenToi: false, hoiQuyen: false);
+    // [PHIÊN 23] Mở bản đồ là đưa tới chỗ người dùng đang đứng (có quyền vị trí sẵn), không đứng yên ở
+    // trung tâm TP.HCM
+    _layViTriCuaToi(diChuyenToi: true, hoiQuyen: false);
   }
 
   @override
@@ -142,7 +146,11 @@ class _MapScreenState extends State<MapScreen> {
         if (hoiQuyen) _bao('Chưa cấp quyền vị trí');
         return;
       }
-      final pos = await Geolocator.getCurrentPosition();
+      final pos = await layViTriHienTai(); // [PHIÊN 23] có giới hạn thời gian chờ GPS
+      if (pos == null) {
+        if (hoiQuyen) _bao('Không lấy được vị trí. Hãy bật GPS rồi thử lại');
+        return;
+      }
       if (!mounted) return;
       final diem = LatLng(pos.latitude, pos.longitude);
       setState(() => _viTriCuaToi = diem);
@@ -707,11 +715,8 @@ class _MapScreenState extends State<MapScreen> {
               },
             ),
             children: [
-              TileLayer(
-                urlTemplate: 'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
-                subdomains: const ['a', 'b', 'c'],
-                userAgentPackageName: 'vn.edu.vlu.cityscan',
-              ),
+              lopNenBanDo(), // [PHIÊN 23] nền bản đồ dùng chung (widgets/lop_ban_do.dart)
+              ghiNguonBanDo(), // ghi nguồn bản đồ theo điều khoản OSM / CARTO
 
               // Các sự cố (đã gom cụm ở trên)
               MarkerLayer(markers: markers),
@@ -887,4 +892,4 @@ class _MapScreenState extends State<MapScreen> {
       ),
     );
   }
-}
+}

@@ -10,6 +10,7 @@ import '../widgets/thong_bao_app.dart'; // [PHIÊN 16]
 import '../theme/app_motion.dart'; // [PHIÊN 16]
 import '../services/auth_storage.dart'; // [PHIÊN 21]
 import '../widgets/xu_ly_widgets.dart'; // [PHIÊN 21]
+import '../widgets/lop_ban_do.dart'; // [PHIÊN 23]
 
 // Chi tiết 1 sự cố cho admin: xem tất cả báo cáo, chốt loại + mức, từ chối, đã xử lý
 // [PHIÊN 13C] Thêm: địa chỉ, bản đồ nhỏ, so sánh Người gửi / AI / Admin, dòng thời gian
@@ -613,15 +614,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
                 interactionOptions: const InteractionOptions(flags: InteractiveFlag.none),
               ),
               children: [
-                TileLayer(
-                  urlTemplate: 'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
-                  subdomains: const ['a', 'b', 'c'],
-                  userAgentPackageName: 'vn.edu.vlu.cityscan',
-                  // [PHIÊN 13E] Server Pháp lỗi thì lấy ô ảnh từ server OSM chính
-                  fallbackUrl: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  errorTileCallback: (tile, loi, _) =>
-                      debugPrint('Lỗi tải ô bản đồ ${tile.coordinates}: $loi'),
-                ),
+                lopNenBanDo(), // [PHIÊN 23] nền bản đồ dùng chung
                 MarkerLayer(
                   markers: [
                     Marker(
@@ -1219,4 +1212,4 @@ class _SuKien {
   final String tieuDe;
   final String? chiTiet;
   const _SuKien(this.thoiDiem, this.icon, this.mau, this.tieuDe, this.chiTiet);
-}
+}
