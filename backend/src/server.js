@@ -21,11 +21,15 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-app.use('/uploads', express.static('uploads'));
+// [PHIÊN 23] Ảnh: tìm trên ổ đĩa trước, không có thì lấy trong MongoDB (services/khoAnh.js).
+// Máy chủ online xóa ổ đĩa mỗi lần khởi động lại nên ảnh phải nằm trong cơ sở dữ liệu
+app.use('/uploads', express.static('uploads'), require('./services/khoAnh').phucVuAnh);
 
 // [PHIÊN 16] Kết nối xong thì tự dọn dữ liệu của loại sự cố đã bỏ (Ngập nước, Khác...),
 // để các loại đó không bao giờ hiện lại trên app. Không còn gì để dọn thì không làm gì
 connectDB().then(async () => {
+  // [PHIÊN 23] Tự chép ảnh cũ (chỉ có trên laptop) lên MongoDB, chạy nền
+  require('./services/khoAnh').dongBoAnhCu().catch(loi => console.error('Lỗi tự chép ảnh cũ:', loi.message));
   try {
     const kq = await require('./services/categoryCleanup').donDuLieuLoaiCu({ xacNhan: true });
     // [PHIÊN 20] Đổi mã cũ (landslide -> land_subsidence, crack -> road_crack): giữ nguyên dữ liệu

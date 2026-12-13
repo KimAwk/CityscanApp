@@ -61,6 +61,7 @@ const xoaAnh = (reports) => {
       try {
         if (fs.existsSync(file)) { fs.unlinkSync(file); so++; }
       } catch (_) { /* ảnh đang bị khóa / đã xóa: bỏ qua */ }
+      require('./khoAnh').xoaAnh(anh); // [PHIÊN 23] xóa cả bản trong MongoDB
     }
   }
   return so;

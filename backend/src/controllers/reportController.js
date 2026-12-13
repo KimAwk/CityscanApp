@@ -2,7 +2,8 @@ const fs = require('fs');
 const crypto = require('crypto');
 const Report = require('../models/Report');
 const Incident = require('../models/Incident');
-const { analyzeImage, tinhDiemTinCay } = require('../services/aiService');
+const { docKetQuaTuMay, tinhDiemTinCay } = require('../services/aiService'); // [PHIÊN 22] AI chạy trên điện thoại
+const { luuCacAnh } = require('../services/khoAnh'); // [PHIÊN 23] ảnh lưu cả trong MongoDB
 const { ganHoacTaoMoi, goNguoiBao, tinhLaiMucAI, tuDuyetSuCo } = require('../services/incidentService');
 const { coCauHoi, cauTraLoiHopLe, danhGiaMucDo } = require('../services/severityService');
 const { baoBiTuChoi } = require('../services/notificationService');
@@ -10,17 +11,9 @@ const { danhDauDaGui } = require('./reportSessionController'); // [PHIÊN 14B]
 const { SO_LAN_KHOA, ghiViPham, tomTatViPham } = require('../services/strikeService'); // [PHIÊN 14B]
 const { maViPham } = require('../config/violations'); // [PHIÊN 21]
 
-// [PHIÊN 14B] Lý do (dễ hiểu) khi AI không nhận ra sự cố, theo kết quả đo chất lượng ảnh của ai-service
-const LY_DO_ANH = {
-  too_dark: 'Ảnh quá tối: hãy chụp ở nơi đủ sáng hoặc bật đèn flash',
-  too_bright: 'Ảnh bị lóa / quá sáng: tránh chụp ngược sáng',
-  blurry: 'Ảnh bị mờ hoặc rung: giữ máy chắc tay, chạm vào sự cố trên màn hình để lấy nét',
-  too_small: 'Ảnh quá nhỏ (độ phân giải thấp): hãy chụp trực tiếp bằng camera'
-};
-
 // [PHIÊN 14B] Các loại model AI nhận diện được, và tên tiếng Việt để báo cho người dùng
 // [PHIÊN 14D] Lấy từ danh mục dùng chung (đã bỏ Ngập nước và Khác, thêm Nứt đường)
-const { LOAI, LOAI_AI, TEN_LOAI, TEN_LOAI_THUONG, laLoaiHopLe } = require('../config/categories');
+const { LOAI, LOAI_AI, laLoaiHopLe } = require('../config/categories');
 
 // [PHIÊN 14B] ĐIỀU KIỆN AI TỰ DUYỆT: loại AI tin nhất (detections[0]) TRÙNG loại người gửi chọn
 // và độ tin cậy >= ngưỡng. Còn lại để quản trị viên duyệt, kèm lý do
@@ -135,6 +128,7 @@ exports.createReport = async (req, res) => {
     const { incident, laMoi } = ketQuaGop;
 
     const imagePaths = req.files ? req.files.map(file => `/uploads/${file.filename}`) : [];
+    await luuCacAnh(req.files, imagePaths); // [PHIÊN 23] chép ảnh vào MongoDB (máy chủ online)
 
     // Tạo report với trạng thái pending_ai, gắn vào sự cố
     let report;
@@ -190,8 +184,10 @@ exports.createReport = async (req, res) => {
       }
     });
 
-    // ===== Sau khi đã trả lời: chạy AI ở nền =====
-    const aiResult = imagePaths.length > 0 ? await analyzeImage(imagePaths[0]) : null;
+    // ===== Sau khi đã trả lời: chấm theo kết quả AI =====
+    // [PHIÊN 22] AI đã chạy trên điện thoại, kết quả gửi kèm trong trường ai_result (chuỗi JSON).
+    // Server chỉ kiểm tra / làm sạch (services/aiService.js). Thiếu hoặc sai dạng -> null -> chờ duyệt
+    const aiResult = imagePaths.length > 0 ? docKetQuaTuMay(req.body.ai_result) : null;
 
     const capNhat = {};
     if (imagePaths.length > 0) {
@@ -233,7 +229,8 @@ exports.createReport = async (req, res) => {
       await Report.updateOne({ _id: report._id, status: 'pending_ai' }, { status: 'pending_review' });
     }
 
-    console.log(`✅ AI đã chấm report ${report._id}: tin cậy ${capNhat.ai_confidence_score ?? '-'}, ` +
+    console.log(`✅ AI (trên điện thoại${aiResult?.device?.ms ? `, ${aiResult.device.ms} ms` : ''}) ` +
+      `đã chấm report ${report._id}: tin cậy ${capNhat.ai_confidence_score ?? '-'}, ` +
       `mức ${danhGia.severity}, ${quyetDinh.auto ? 'AI TỰ DUYỆT' : `chờ admin (${quyetDinh.reason})`}`);
   } catch (error) {
     console.error('Lỗi createReport:', error.message);
@@ -244,72 +241,8 @@ exports.createReport = async (req, res) => {
   }
 };
 
-// [PHIÊN 14B] AI XEM TRƯỚC ẢNH ngay khi người dùng chụp / chọn ảnh, TRƯỚC khi gửi
-// POST /api/reports/ai-preview (form-data: image). Không lưu báo cáo, xem xong xóa ảnh tạm.
-// Trả về: { status: 'detected' | 'no_detection' | 'error', label, confidence, count, message }
-exports.previewAI = async (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ message: 'Không nhận được ảnh' });
-  }
-  try {
-    const kq = await analyzeImage(`/uploads/${req.file.filename}`);
-    if (!kq || !Array.isArray(kq.detections)) {
-      return res.json({
-        status: 'error',
-        loai_ai: LOAI_AI, // [PHIÊN 20] các loại model đang chạy nhận diện được (app dùng để báo đúng)
-        message: 'AI đang bận nên chưa nhận diện được. Bạn vẫn gửi phản ánh bình thường'
-      });
-    }
-
-    // detections đã xếp tin cậy cao nhất lên đầu (ai-service/app.py)
-    const hopLe = kq.detections.filter(d => LOAI_AI.includes(String(d.label).toLowerCase()));
-    if (hopLe.length === 0) {
-      // Giải thích vì sao: lỗi chất lượng ảnh (nếu đo được) + các nguyên nhân thường gặp
-      const loiAnh = (kq.quality?.issues || []).filter(v => LY_DO_ANH[v]).map(v => LY_DO_ANH[v]);
-      // [PHIÊN 20] Câu giải thích theo đúng các loại model đang chạy nhận diện được
-      const tenAI = LOAI_AI.map(l => TEN_LOAI_THUONG[l]);
-      const chuaHoc = LOAI.filter(l => !LOAI_AI.includes(l));
-      const reasons = [
-        ...loiAnh,
-        `Không thấy ${tenAI.length > 1 ? `${tenAI.slice(0, -1).join(', ')} hay ${tenAI.at(-1)}` : tenAI[0]} `
-          + 'trong ảnh: có thể chụp quá xa, sự cố bị che khuất, hoặc ảnh không phải hiện trường',
-        ...chuaHoc.map(l => `Nếu là ${TEN_LOAI_THUONG[l]}: AI chưa được huấn luyện nhận diện loại này, `
-          + `bạn chọn loại "${TEN_LOAI[l]}" và gửi bình thường, kiểm duyệt viên sẽ duyệt`)
-      ];
-      return res.json({
-        status: 'no_detection',
-        loai_ai: LOAI_AI,
-        count: 0,
-        reasons,
-        quality: kq.quality || null,
-        strikes: req.user.reject_strikes || 0,
-        strike_limit: SO_LAN_KHOA,
-        message: loiAnh.length
-          ? 'AI chưa nhận ra sự cố, có thể do chất lượng ảnh. Hãy chụp lại'
-          : 'AI chưa thấy sự cố rõ ràng trong ảnh. Hãy chụp lại gần hơn'
-      });
-    }
-
-    const dau = hopLe[0];
-    const label = String(dau.label).toLowerCase();
-    const soVatThe = hopLe.filter(d => String(d.label).toLowerCase() === label).length;
-    res.json({
-      status: 'detected',
-      loai_ai: LOAI_AI,
-      label,
-      confidence: dau.confidence,
-      count: soVatThe,
-      strikes: req.user.reject_strikes || 0, // [PHIÊN 14B] để app cảnh báo nếu chọn khác loại AI thấy
-      strike_limit: SO_LAN_KHOA,
-      message: `AI nhận diện: ${TEN_LOAI[label]} (độ tin cậy ${Math.round(dau.confidence * 100)}%`
-        + `${soVatThe > 1 ? `, ${soVatThe} vị trí` : ''})`
-    });
-  } catch (error) {
-    res.json({ status: 'error', message: 'Chưa nhận diện được ảnh. Bạn vẫn gửi phản ánh bình thường' });
-  } finally {
-    fs.unlink(req.file.path, () => {}); // ảnh xem trước không giữ lại
-  }
-};
+// [PHIÊN 22] AI xem trước ảnh nay chạy ngay trên điện thoại (mobile/lib/services/ai_tren_may.dart),
+// không còn gửi ảnh lên server để xem trước (đã bỏ POST /api/reports/ai-preview)
 
 // [PHIÊN 3] LẤY SỰ CỐ ĐÃ DUYỆT CHO BẢN ĐỒ (1 sự cố = 1 pin)
 exports.getMapReports = async (req, res) => {
@@ -560,4 +493,4 @@ exports.getMyReports = async (req, res) => {
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }
-};
+};

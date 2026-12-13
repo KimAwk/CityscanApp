@@ -14,8 +14,8 @@ const Map<String, String> kCategoryNames = {
 };
 
 // [PHIÊN 14D] Các loại model AI nhận diện được (khớp LOAI_AI ở backend).
-// [PHIÊN 20] Không còn cố định: server gửi kèm danh sách theo model đang chạy (loai_ai) mỗi lần
-// AI xem ảnh, app cập nhật lại bằng capNhatLoaiAI. Mặc định coi như model biết cả 4 loại.
+// [PHIÊN 22] Không cố định: lấy theo các lớp của model AI chạy trên điện thoại
+// (services/ai_tren_may.dart gọi capNhatLoaiAI sau mỗi lần nhận diện). Mặc định coi như model biết cả 4 loại.
 final List<String> kAiCategories = [...kCategoryNames.keys];
 
 void capNhatLoaiAI(dynamic ds) {

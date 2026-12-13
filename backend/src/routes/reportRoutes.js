@@ -9,8 +9,8 @@ const { verifyToken, requireAdmin, chanKhoaBaoCao } = require('../middleware/aut
 // [PHIÊN 21] chanKhoaBaoCao: người bị khóa quyền gửi báo cáo (đủ 3 vi phạm) nhận lỗi 403 REPORT_LOCKED
 router.post('/', verifyToken, chanKhoaBaoCao, upload.array('images', 3), reportController.createReport);
 
-// [PHIÊN 14B] AI xem trước 1 ảnh ngay khi người dùng chụp/chọn (chưa lưu báo cáo)
-router.post('/ai-preview', verifyToken, chanKhoaBaoCao, upload.single('image'), reportController.previewAI);
+// [PHIÊN 22] Đã bỏ POST /ai-preview: AI xem trước ảnh chạy ngay trên điện thoại.
+// Kết quả AI gửi kèm báo cáo trong trường ai_result (chuỗi JSON)
 // [PHIÊN 21] Danh sách lý do từ chối chuẩn (màn từ chối của Kiểm duyệt viên)
 router.get('/reject-reasons', verifyToken, requireAdmin, reportController.getRejectReasons);
 

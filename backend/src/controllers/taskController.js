@@ -2,7 +2,8 @@ const fs = require('fs');
 const mongoose = require('mongoose');
 const Incident = require('../models/Incident');
 const Report = require('../models/Report');
-const { analyzeImage } = require('../services/aiService');
+const { docKetQuaTuMay } = require('../services/aiService'); // [PHIÊN 22] AI chạy trên điện thoại
+const { luuCacAnh } = require('../services/khoAnh'); // [PHIÊN 23] ảnh lưu cả trong MongoDB
 const { khoangCach, baoCanNghiemThu } = require('../services/notificationService');
 const { khungAI, bamAnh } = require('./reportController');
 const { chiTietSuCo, nguoiGon } = require('./incidentController');
@@ -179,7 +180,8 @@ exports.claimTask = async (req, res) => {
 
 const xoaAnh = (files) => (files || []).forEach(f => fs.unlink(f.path, () => {}));
 
-// GỬI ẢNH SAU KHI SỬA (form-data: images[1..3], latitude, longitude, accuracy, note)
+// GỬI ẢNH SAU KHI SỬA (form-data: images[1..3], latitude, longitude, accuracy, note,
+//   ai_result = kết quả AI chạy trên điện thoại cho ảnh đầu tiên, chuỗi JSON [PHIÊN 22])
 // - Ảnh chụp bằng camera trong app (app không cho chọn từ thư viện)
 // - Vị trí lúc chụp phải cách vị trí sự cố <= 50 m
 // - Ảnh trùng ảnh báo cáo / ảnh nghiệm thu khác -> từ chối
@@ -231,6 +233,7 @@ exports.completeTask = async (req, res) => {
     }
 
     const anh = req.files.map(f => `/uploads/${f.filename}`);
+    await luuCacAnh(req.files, anh); // [PHIÊN 23] chép ảnh vào MongoDB (máy chủ online)
     const luc = new Date();
     const ghiChu = String(req.body.note || '').trim().slice(0, 300);
     // Có điều kiện: tránh gửi đúng lúc Kiểm duyệt viên vừa thu hồi
@@ -267,12 +270,13 @@ exports.completeTask = async (req, res) => {
       distance_m: met
     });
 
-    // ===== Sau khi trả lời: AI kiểm lại ảnh sau sửa + báo Kiểm duyệt viên =====
+    // ===== Sau khi trả lời: xem kết quả AI kiểm lại ảnh sau sửa + báo Kiểm duyệt viên =====
+    // [PHIÊN 22] AI đã chạy trên điện thoại của nhân viên, kết quả gửi kèm (ai_result)
     let capNhat;
     if (!LOAI_AI.includes(daGui.category_code)) {
       capNhat = { 'completion.ai_status': 'unsupported' }; // model chưa học loại này
     } else {
-      const kq = await analyzeImage(anh[0]);
+      const kq = docKetQuaTuMay(req.body.ai_result);
       if (!kq || !Array.isArray(kq.detections)) {
         capNhat = { 'completion.ai_status': 'error' };
       } else {

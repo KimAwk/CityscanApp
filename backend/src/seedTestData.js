@@ -11,7 +11,11 @@ const path = require('path');
 // cố ý bỏ ảnh cây đổ vào thư mục pothole...
 
 const API = `http://localhost:${process.env.PORT || 3000}/api`;
-const AI_URL = process.env.AI_SERVICE_URL || 'http://localhost:5000';
+// [PHIÊN 22] AI nay chạy trên điện thoại. Script này gửi từ máy tính nên dùng ai-service/app.py (Python,
+// chỉ để thử nghiệm) chấm ảnh thay cho điện thoại, rồi gửi kèm kết quả (ai_result) giống app.
+// Không chạy app.py thì báo cáo vẫn gửi được nhưng không có kết quả AI (chờ kiểm duyệt viên duyệt).
+const AI_URL = process.env.AI_TEST_URL || 'http://localhost:5000';
+let coAI = false;
 const MAT_KHAU = 'demo123';
 const { LOAI: LOAI_HOP_LE, chuanHoaNhan } = require('./config/categories'); // [PHIÊN 14D]
 const CAU_TRA_LOI = {
@@ -53,8 +57,25 @@ const goi = async (method, duongDan, token, body) => {
 const dangNhap = async (username, password) =>
   (await goi('POST', '/auth/login', null, { username, password })).data.token;
 
+// Nhờ ai-service (máy tính) chấm ảnh, trả về chuỗi JSON giống kết quả AI trên điện thoại
+const chamAnh = async (duongDanAnh) => {
+  if (!coAI) return null;
+  try {
+    const form = new FormData();
+    form.append('image', new Blob([fs.readFileSync(duongDanAnh)], { type: loaiFile(duongDanAnh) }),
+      path.basename(duongDanAnh));
+    const res = await fetch(AI_URL + '/predict', { method: 'POST', body: form });
+    if (!res.ok) return null;
+    return JSON.stringify({ ...(await res.json()), model: 'ai-service (thử nghiệm)' });
+  } catch {
+    return null;
+  }
+};
+
 const guiBaoCao = async (token, { category, answer, lat, lng, duongDanAnh }) => {
   const form = new FormData();
+  const aiResult = await chamAnh(duongDanAnh);
+  if (aiResult) form.append('ai_result', aiResult);
   form.append('category_code', category);
   form.append('latitude', String(lat));
   form.append('longitude', String(lng));
@@ -81,14 +102,15 @@ const chay = async () => {
     process.exit(1);
   }
 
-  // Backend và AI service phải đang chạy (không có AI thì số liệu AI sẽ trống)
+  // Backend phải đang chạy. AI service (thử nghiệm) có thì dùng, không có thì báo cáo không kèm kết quả AI
   try { await fetch(API + '/reports/map'); } catch {
     console.error(`❌ Không gọi được backend ${API}. Hãy chạy npm run dev trước`);
     process.exit(1);
   }
-  try { await fetch(AI_URL + '/'); } catch {
-    console.error(`❌ Không gọi được AI service ${AI_URL}. Hãy chạy python app.py trước`);
-    process.exit(1);
+  try { coAI = (await fetch(AI_URL + '/')).ok; } catch { coAI = false; }
+  if (!coAI) {
+    console.log(`⚠️ Không gọi được AI service thử nghiệm ${AI_URL}: báo cáo sẽ không kèm kết quả AI.`);
+    console.log('   Muốn có số liệu AI: chạy python app.py trong thư mục ai-service rồi chạy lại script này\n');
   }
 
   // Liệt kê ảnh theo thư mục loại
@@ -174,7 +196,7 @@ const chay = async () => {
       console.log(`  ❌ ${nhan} → ${r.status} ${r.data.message || ''}`);
     }
 
-    await cho(1500); // chờ AI service chấm xong ảnh này rồi mới gửi ảnh tiếp
+    await cho(500); // nghỉ chút giữa 2 lần gửi
   }
 
   console.log(`\nXONG: ${kq.moi} sự cố mới, ${kq.gop} báo cáo được gộp, ${kq.trung} ảnh trùng, ${kq.loi} lỗi`);
@@ -182,4 +204,4 @@ const chay = async () => {
   process.exit(0);
 };
 
-chay().catch(e => { console.error('Lỗi:', e.message); process.exit(1); });
+chay().catch(e => { console.error('Lỗi:', e.message); process.exit(1); });

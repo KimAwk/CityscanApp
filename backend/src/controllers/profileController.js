@@ -1,5 +1,3 @@
-const fs = require('fs');
-const path = require('path');
 const User = require('../models/User');
 const Report = require('../models/Report');
 const Incident = require('../models/Incident');
@@ -8,6 +6,7 @@ const { LOAI } = require('../config/categories'); // [PHIÊN 16]
 const { TRANG_THAI_BAN_DO } = require('../config/incidentFlow'); // [PHIÊN 21]
 const { chuanHoaRole } = require('../config/roles');
 const { SO_LAN_KHOA } = require('../config/violations');
+const khoAnh = require('../services/khoAnh'); // [PHIÊN 23] ảnh lưu cả trong MongoDB
 
 // [PHIÊN 9] TÀI KHOẢN NGƯỜI DÙNG: thông tin, địa chỉ nhà, cảnh báo quanh chỗ đang đi
 const BAN_KINH_CHO_PHEP = [1000, 2000, 5000]; // mét: người dùng chọn 1, 2 hoặc 5 km cho nhà
@@ -168,11 +167,11 @@ exports.checkNearbyDangers = async (req, res) => {
 
 // ===== [PHIÊN 12] ẢNH ĐẠI DIỆN =====
 
-// Xóa file ảnh đại diện cũ trên ổ đĩa (chỉ xóa trong thư mục avatars cho an toàn)
+// Xóa ảnh đại diện cũ (chỉ xóa trong thư mục avatars cho an toàn)
+// [PHIÊN 23] xóa cả bản trên ổ đĩa lẫn bản trong MongoDB
 const xoaAnhCu = (url) => {
   if (!url || !url.startsWith('/uploads/avatars/')) return;
-  const file = path.join(__dirname, '..', '..', url);
-  if (fs.existsSync(file)) fs.unlinkSync(file);
+  khoAnh.xoaAnh(url);
 };
 
 // ĐỔI ẢNH ĐẠI DIỆN (multipart, field tên "avatar")
@@ -185,6 +184,7 @@ exports.updateAvatar = async (req, res) => {
     xoaAnhCu(u?.avatar_url); // ảnh mới thay ảnh cũ, không để rác trên server
 
     const avatarUrl = `/uploads/avatars/${req.file.filename}`;
+    await khoAnh.luuCacAnh([req.file], [avatarUrl]); // [PHIÊN 23] chép ảnh vào MongoDB
     await User.updateOne({ _id: req.user._id }, { avatar_url: avatarUrl });
     res.json({ message: 'Đã đổi ảnh đại diện', avatar_url: avatarUrl });
   } catch (error) {
@@ -202,4 +202,4 @@ exports.deleteAvatar = async (req, res) => {
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }
-};
+};

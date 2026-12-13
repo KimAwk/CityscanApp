@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../app_constants.dart';
+import '../services/ai_tren_may.dart'; // [PHIÊN 22] AI chạy trên điện thoại
 import '../services/api_service.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
@@ -637,6 +638,7 @@ class _BangNghiemThuState extends State<_BangNghiemThu> {
   bool _dangLayViTri = false;
   String? _loiViTri;
   bool _dangGui = false;
+  bool _dangKiemAI = false; // [PHIÊN 22] AI trên máy đang kiểm lại ảnh sau sửa
   String? _loiGui;
 
   double? get _met =>
@@ -701,8 +703,14 @@ class _BangNghiemThuState extends State<_BangNghiemThu> {
     if (_viTri == null || _anh.isEmpty) return;
     setState(() {
       _dangGui = true;
+      _dangKiemAI = true;
       _loiGui = null;
     });
+    // [PHIÊN 22] AI chạy trên điện thoại kiểm lại ảnh đầu tiên (còn thấy sự cố thì gắn cờ cho
+    // người nghiệm thu). Máy không chạy được model thì vẫn gửi, kiểm duyệt viên tự so ảnh
+    final ketQuaAI = await AiTrenMay.phanTich(_anh.first.path);
+    if (!mounted) return;
+    setState(() => _dangKiemAI = false);
     final kq = await ApiService.completeTask(
       widget.taskId,
       imagePaths: _anh.map((f) => f.path).toList(),
@@ -710,6 +718,7 @@ class _BangNghiemThuState extends State<_BangNghiemThu> {
       longitude: _viTri!.longitude,
       accuracy: _viTri!.accuracy,
       note: _ghiChu.text.trim(),
+      aiResult: ketQuaAI,
     );
     if (!mounted) return;
     setState(() => _dangGui = false);
@@ -931,7 +940,13 @@ class _BangNghiemThuState extends State<_BangNghiemThu> {
                             child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                           )
                         : const Icon(Icons.send_rounded),
-                    label: Text(_dangGui ? 'Đang gửi...' : 'Gửi nghiệm thu'),
+                    label: Text(
+                      _dangKiemAI
+                          ? 'AI đang kiểm tra ảnh...'
+                          : _dangGui
+                              ? 'Đang gửi...'
+                              : 'Gửi nghiệm thu',
+                    ),
                   ),
                 ),
               ],

@@ -1,0 +1,20 @@
+{
+  "model": "cityscan_model.tflite",
+  "nguon": "cityscan_model.pt",
+  "imgsz": 1024,
+  "conf": 0.25,
+  "iou": 0.7,
+  "max_det": 300,
+  "labels_goc": [
+    "Land-Subsidence",
+    "fallen_tree",
+    "pothole",
+    "road_crack"
+  ],
+  "labels": [
+    "land_subsidence",
+    "fallen_tree",
+    "pothole",
+    "road_crack"
+  ]
+}

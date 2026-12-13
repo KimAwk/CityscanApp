@@ -11,14 +11,14 @@ CityScan cho phép người dân phản ánh các sự cố đường sá (ổ g
 - **Mobile:** Flutter / Dart
 - **Backend:** Node.js / Express
 - **Database:** MongoDB (MongoDB Atlas)
-- **AI Service:** Python, YOLO (Computer Vision)
+- **AI:** YOLO (Computer Vision) chạy **ngay trên điện thoại** bằng TensorFlow Lite / LiteRT (`flutter_litert`); Python chỉ dùng để chuyển model sau khi train
 - **Bản đồ:** OpenStreetMap (flutter_map)
 
 ## Cấu trúc dự án
 
 - `mobile/` — Ứng dụng Flutter
 - `backend/` — API server Node.js/Express
-- `ai-service/` — Dịch vụ AI nhận diện và chấm điểm (Python)
+- `ai-service/` — Công cụ Python cho model AI: chuyển `.pt` sang `.tflite` cho app (`chuyen_tflite.py`), kiểm tra nhãn. `app.py` (server AI cũ) không còn cần để chạy hệ thống, chỉ dùng khi gửi ảnh thử hàng loạt từ máy tính
 - `docs/` — Tài liệu thiết kế và khóa luận
 
 ## Chạy dự án trên máy mới
@@ -26,26 +26,46 @@ CityScan cho phép người dân phản ánh các sự cố đường sá (ổ g
 Những thứ không có trong Git, phải lấy riêng:
 
 1. `backend/.env`: copy từ `backend/.env.example` rồi điền chuỗi kết nối MongoDB và `JWT_SECRET` (hỏi thành viên còn lại, 2 máy phải dùng giống nhau).
-2. `ai-service/cityscan_model.pt`: lấy từ thành viên đã train (Drive/Zalo). Model đang dùng (18/11/2026): YOLO26m-seg, 4 lớp `Land-Subsidence`, `fallen_tree`, `pothole`, `road_crack`, ảnh 1024, mAP50 khung 0,55 / mặt nạ 0,52.
 
-Chạy 3 phần, mỗi phần một cửa sổ terminal:
+Model AI đã nằm sẵn trong app: `mobile/assets/models/cityscan_model.tflite` (có trong Git, không phải lấy riêng). Model đang dùng (18/11/2026): YOLO26m-seg, 4 lớp `Land-Subsidence`, `fallen_tree`, `pothole`, `road_crack`, ảnh 1024, mAP50 khung 0,55 / mặt nạ 0,52. File `.pt` gốc (`ai-service/cityscan_model.pt`) chỉ cần khi muốn chuyển lại model.
+
+Chạy 2 phần, mỗi phần một cửa sổ terminal (không còn phải chạy AI service):
 
 ```
-# 1. AI service
-cd ai-service
-venv\Scripts\activate
-python app.py
-
-# 2. Backend
+# 1. Backend
 cd backend
 npm install
 npm run dev
 
-# 3. App
+# 2. App
 cd mobile
 flutter pub get
 flutter run
 ```
+
+## Đưa backend lên mạng (Render)
+
+App mặc định gọi backend ở máy chủ online `https://cityscan-api.onrender.com` (`mobile/lib/config.dart`), nên điện thoại dùng 5G hay Wi-Fi nào cũng được. Cơ sở dữ liệu vẫn là MongoDB Atlas như cũ.
+
+- **Ảnh lưu trong MongoDB:** máy chủ online xóa ổ đĩa mỗi lần khởi động lại, nên mỗi ảnh gửi lên được chép thêm vào MongoDB (GridFS, `backend/src/services/khoAnh.js`). Đường dẫn ảnh giữ dạng `/uploads/...`, app không phải sửa. Ảnh cũ chỉ có trên laptop: backend tự chép lên MongoDB mỗi lần khởi động (chỉ chép ảnh chưa có), hoặc chạy tay `npm run chuyen-anh`.
+- **Cấu hình Render:** file `render.yaml` ở thư mục gốc (Node 22, gói miễn phí, Singapore). Khóa bí mật (`MONGODB_URI`, `JWT_SECRET`, `GEMINI_API_KEY`, `GEMINI_MODEL`) nhập trên Render, không đưa lên Git; file khóa Firebase thêm ở Secret Files tên `firebase-service-account.json`.
+- **MongoDB Atlas:** Network Access phải cho phép `0.0.0.0/0` vì máy chủ Render không có IP cố định.
+- **Gói miễn phí:** máy chủ ngủ sau 15 phút không ai dùng, lần mở app đầu tiên chờ khoảng 30 - 60 giây (app hiện "Đang kết nối máy chủ..."). Lúc ngủ thì việc tự nhắc sự cố quá hạn cũng tạm dừng.
+- **Chạy backend trên laptop như trước:** `flutter run --dart-define=SERVER_URL=http://<IP laptop>:3000` (cùng Wi-Fi) hoặc `http://10.0.2.2:3000` (máy ảo).
+
+## AI chạy trên điện thoại
+
+Ảnh không gửi lên server để nhận diện nữa: app tự chạy model YOLO ngay trên máy (`mobile/lib/services/ai_tren_may.dart`), không cần mạng ở bước này.
+
+1. Chọn / chụp ảnh xong, app đọc ảnh (xoay đúng chiều theo EXIF, ảnh JPEG lớn được giải mã thu nhỏ cho nhanh), đo độ sáng, độ nét, kích thước để giải thích khi AI không nhận ra.
+2. Letterbox ảnh vào khung 1024 x 1024, chạy model `.tflite` (CPU 4 luồng, trong 1 isolate riêng nên giao diện không bị đứng).
+3. Hậu xử lý: giữ khung có điểm ≥ 0,25, NMS theo từng lớp (IoU 0,7), đổi tọa độ về ảnh gốc. App điền sẵn loại sự cố và báo lời giải thích ngay.
+4. Khi gửi báo cáo, app gửi kèm kết quả AI (trường `ai_result`, chuỗi JSON). Backend (`backend/src/services/aiService.js`) **không tin số liệu từ app**: kiểm tra từng trường, chặn tọa độ trong ảnh, tính lại diện tích và bảng tổng hợp, rồi dùng như trước (AI tự duyệt, KNN đánh giá mức độ, khung vẽ trên ảnh). Thiếu hoặc sai dạng thì báo cáo chờ kiểm duyệt viên duyệt.
+5. Ảnh nghiệm thu của Nhân viên hiện trường cũng được AI trên máy kiểm lại trước khi gửi (còn thấy sự cố thì gắn cờ cho kiểm duyệt viên).
+
+Model trên điện thoại được chuyển từ model train (Colab) bằng `ai-service/chuyen_tflite.py`: chép trọng số model phân vùng sang model phát hiện cùng cấu trúc (khung ra giống hệt, bỏ nhánh mặt nạ app không dùng), xuất LiteRT ảnh 1024, lượng tử hóa trọng số INT8: 78 MB còn 21 MB, nhanh hơn khoảng 2,5 lần, độ tin cậy lệch trung bình khoảng 0,02 so với bản đầy đủ. **Train model mới:** chép `best.pt` vào `ai-service`, chạy `python chuyen_tflite.py best.pt` (cài `pip install "ultralytics>=8.4.200" litert-torch ai-edge-litert ai-edge-quantizer`), rồi chạy lại app. Tên lớp lấy từ file `mobile/assets/models/cityscan_model.json` đi kèm.
+
+Đổi lại: kết quả AI do app gửi lên nên về lý thuyết có thể bị làm giả bằng cách gọi API trực tiếp. Backend đã kiểm tra dữ liệu, giới hạn 5 báo cáo / 10 phút, chặn ảnh trùng, và kiểm duyệt viên vẫn mở lại được mọi sự cố AI đã duyệt.
 
 Lần đầu dùng database mới: `npm run seed:categories` (tạo các loại vấn đề) và `npm run seed:admin -- <matkhau>` (KimAnh làm Ban quản lý, QuangDieu làm Kiểm duyệt viên, tạo 2 Nhân viên hiện trường `nhanvien1`, `nhanvien2` nếu chưa có), chạy trong thư mục `backend`.
 
@@ -65,9 +85,9 @@ Dữ liệu loại cũ (Ngập nước, Khác): backend **tự xóa mỗi lần 
 - Khai báo chung ở `backend/src/config/categories.js`, `mobile/lib/app_constants.dart` và `ai-service/nhan.py`.
 - Nhãn của model cũ vẫn đọc được: `landslide` thành `land_subsidence`, `crack` thành `road_crack`, `fallen-tree` thành `fallen_tree`. Lớp `flood` bị bỏ qua.
 - **Kiểm tra nhãn của model:** trong thư mục `ai-service` chạy `python kiem_tra_nhan.py` (model đang dùng) hoặc `python kiem_tra_nhan.py duong_dan/best.pt` (model mới train, trước khi thay vào) để xem model có đủ 4 loại không. Dùng được cả với file `data.yaml` của dataset trước khi train. Model được train trên Colab, dataset và kết quả train không để trong project.
-- **AI tự biết model học những loại nào:** backend hỏi AI service danh sách lớp của model đang chạy (lúc khởi động, rồi 5 phút một lần). Model chưa học loại nào (vd model cũ chưa có nứt đường) thì báo cáo loại đó luôn chờ kiểm duyệt viên duyệt. Train xong, chép `best.pt` thành `ai-service/cityscan_model.pt` rồi chạy lại AI service là hệ thống tự dùng đủ 4 loại, không phải sửa code.
+- **AI tự biết model học những loại nào:** app gửi kèm danh sách lớp của model trên điện thoại trong kết quả AI, backend cập nhật theo. Model chưa học loại nào (vd model cũ chưa có nứt đường) thì báo cáo loại đó luôn chờ kiểm duyệt viên duyệt. Train xong, chạy `python chuyen_tflite.py best.pt` rồi chạy lại app là hệ thống tự dùng đủ 4 loại, không phải sửa code.
 - **Đổi mã cũ:** `landslide` thành `land_subsidence` (Sụt lở đổi thành Sụt lún), `crack` thành `road_crack`. Dữ liệu cũ trong database được backend **tự đổi tên mã khi khởi động** (giữ nguyên dữ liệu). Dữ liệu loại đã bỏ (Ngập nước, Khác) thì bị xóa. Muốn xem trước số liệu mà không đổi gì: `npm run migrate:categories`.
-- Ảnh thử hàng loạt (`node src/seedTestData.js`): thư mục con đặt theo mã hoặc nhãn train (`pothole`, `road_crack`, `fallen_tree`, `Land-Subsidence`...).
+- Ảnh thử hàng loạt (`node src/seedTestData.js`): thư mục con đặt theo mã hoặc nhãn train (`pothole`, `road_crack`, `fallen_tree`, `Land-Subsidence`...). Script gửi từ máy tính nên nhờ `ai-service/app.py` (đang chạy) chấm ảnh thay điện thoại; không chạy thì báo cáo vẫn gửi được nhưng không kèm kết quả AI.
 
 ## 4 vai trò và luồng xử lý
 

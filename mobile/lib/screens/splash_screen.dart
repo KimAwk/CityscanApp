@@ -16,6 +16,7 @@ class SplashScreen extends StatefulWidget {
 // [PHIÊN 15] Nền nhựa đường, vạch kẻ vàng chạy dọc như đang lái xe trên đường trong lúc chờ
 class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
   String? _loi; // khác null = có lỗi, hiện ra màn hình thay vì quay mãi
+  bool _choMayChu = false; // [PHIÊN 23] đang chờ máy chủ online thức dậy (quá 3 giây)
   late final AnimationController _chay = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 700),
@@ -52,6 +53,15 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
         await AppNavigator.logout();
         return;
       }
+
+      // [PHIÊN 23] Máy chủ online đang ngủ thì chờ nó thức (tối đa ~1 phút), quá 3 giây thì báo
+      var xongDanhThuc = false;
+      Future.delayed(const Duration(seconds: 3), () {
+        if (mounted && !xongDanhThuc) setState(() => _choMayChu = true);
+      });
+      await ApiService.danhThucMayChu();
+      xongDanhThuc = true;
+      if (mounted && _choMayChu) setState(() => _choMayChu = false);
 
       final result = await ApiService.me();
       if (!mounted) return;
@@ -128,6 +138,14 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                     'Đường đẹp hơn từ một tấm ảnh',
                     style: TextStyle(fontSize: 14, color: Color(0xFFAEB9C4)),
                   ),
+                  if (_choMayChu && _loi == null) ...[
+                    const SizedBox(height: 20),
+                    const Text(
+                      'Đang kết nối máy chủ...\nLần đầu mở app có thể mất tới 1 phút',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Color(0xFFAEB9C4), fontSize: 12),
+                    ),
+                  ],
                   if (_loi != null) ...[
                     const SizedBox(height: 20),
                     const Text(

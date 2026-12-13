@@ -1,0 +1,29 @@
+# [PHIÊN 23] ĐƯA BACKEND LÊN RENDER (render.com) - file "Blueprint"
+# Render đọc file này khi tạo dịch vụ: chạy thư mục backend, Node 22, gói miễn phí, máy chủ Singapore.
+# Các khóa bí mật (sync: false) KHÔNG nằm trong Git: Render hỏi khi tạo, bạn dán giá trị từ backend/.env.
+# File khóa Firebase thêm ở mục Secret Files của dịch vụ, tên firebase-service-account.json
+# (Render đặt file đó ở /etc/secrets/firebase-service-account.json).
+services:
+  - type: web
+    name: cityscan-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT
+        value: /etc/secrets/firebase-service-account.json

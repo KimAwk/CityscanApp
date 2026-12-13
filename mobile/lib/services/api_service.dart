@@ -11,6 +11,20 @@ class ApiService {
   static const Duration _timeout = Duration(seconds: 15);
   static const String _loiKetNoi = 'Không kết nối được máy chủ';
 
+  // [PHIÊN 23] Máy chủ online gói miễn phí "ngủ" khi lâu không ai dùng, lần gọi đầu mất khoảng
+  // 30 - 60 giây để thức dậy (các API thường chỉ chờ 15 giây). Gọi trang gốc với thời gian chờ dài
+  // trước khi đăng nhập / kiểm tra phiên. Đã thức thì trả về ngay (nhớ kết quả)
+  static Future<bool>? _dangDanhThuc;
+  static Future<bool> danhThucMayChu() => _dangDanhThuc ??= _danhThuc();
+  static Future<bool> _danhThuc() async {
+    try {
+      final r = await http.get(Uri.parse(AppConfig.serverUrl)).timeout(const Duration(seconds: 75));
+      if (r.statusCode < 500) return true;
+    } catch (_) {}
+    _dangDanhThuc = null; // lần sau thử lại
+    return false;
+  }
+
   // Header kèm token đăng nhập (nếu có)
   static Future<Map<String, String>> _headers({bool json = true}) async {
     final token = await AuthStorage.getToken();
@@ -49,6 +63,7 @@ class ApiService {
 
   // ĐĂNG NHẬP (thành công thì lưu token + thông tin tài khoản)
   static Future<Map<String, dynamic>> login(String username, String password) async {
+    await danhThucMayChu(); // [PHIÊN 23]
     try {
       final response = await http
           .post(
@@ -73,6 +88,7 @@ class ApiService {
   // ĐĂNG KÝ (chỉ tạo tài khoản, người dùng tự đăng nhập sau đó)
   static Future<Map<String, dynamic>> register(
       String username, String password, String fullName) async {
+    await danhThucMayChu(); // [PHIÊN 23]
     try {
       final response = await http
           .post(
@@ -126,6 +142,7 @@ class ApiService {
     required String imagePath,
     String? answer, // [PHIÊN 4] câu trả lời theo loại, null nếu loại không có câu hỏi
     String? sessionKey, // [PHIÊN 14B] mã phiên điền phản ánh, để server đánh dấu đã gửi (100%)
+    Map<String, dynamic>? aiResult, // [PHIÊN 22] kết quả AI chạy trên điện thoại (null: không có)
   }) async {
     try {
       final uri = Uri.parse('$baseUrl/reports');
@@ -139,6 +156,7 @@ class ApiService {
       request.fields['address_text'] = addressText;
       if (answer != null) request.fields['answer'] = answer;
       if (sessionKey != null) request.fields['session_key'] = sessionKey;
+      if (aiResult != null) request.fields['ai_result'] = jsonEncode(aiResult);
 
       request.files.add(await http.MultipartFile.fromPath(
         'images',
@@ -560,36 +578,8 @@ class ApiService {
 
   // ===== [PHIÊN 14B] GỬI PHẢN ÁNH THEO BƯỚC =====
 
-  // AI xem trước 1 ảnh ngay khi người dùng chọn (chưa lưu báo cáo)
-  // Trả về { status: 'detected' | 'no_detection' | 'error', label, confidence, count, message }
-  static Future<Map<String, dynamic>> previewAI(String imagePath) async {
-    try {
-      final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/reports/ai-preview'));
-      request.headers.addAll(await _headers(json: false));
-      request.files.add(await http.MultipartFile.fromPath(
-        'image',
-        imagePath,
-        contentType: MediaType('image', 'jpeg'),
-      ));
-      final streamed = await request.send().timeout(const Duration(seconds: 40));
-      final response = await http.Response.fromStream(streamed);
-      _checkAuth(response);
-      final data = _decode(response);
-      if (response.statusCode == 200 && data is Map && data['status'] != null) {
-        return Map<String, dynamic>.from(data);
-      }
-      return {
-        'status': 'error',
-        'message': _message(data, 'Chưa nhận diện được ảnh'),
-        'code': data is Map ? data['code'] : null, // [PHIÊN 21] REPORT_LOCKED
-      };
-    } catch (_) {
-      return {
-        'status': 'error',
-        'message': 'Chưa nhận diện được ảnh (mạng chậm). Bạn vẫn gửi phản ánh bình thường',
-      };
-    }
-  }
+  // [PHIÊN 22] Đã bỏ previewAI (gửi ảnh lên server để AI xem trước): AI chạy ngay trên điện thoại,
+  // xem services/ai_tren_may.dart. Kết quả gửi kèm báo cáo trong createReport(aiResult: ...)
 
   // Báo tiến độ điền phản ánh lên server (để Ban quản lý thống kê). Lỗi thì bỏ qua, không làm phiền
   // steps: các bước đã xong trong 'photo' | 'ai' | 'category' | 'location'
@@ -697,6 +687,7 @@ class ApiService {
     required double longitude,
     double? accuracy,
     String note = '',
+    Map<String, dynamic>? aiResult, // [PHIÊN 22] kết quả AI trên điện thoại cho ảnh đầu tiên
   }) async {
     try {
       final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/tasks/$id/complete'));
@@ -705,6 +696,7 @@ class ApiService {
       request.fields['longitude'] = longitude.toString();
       if (accuracy != null) request.fields['accuracy'] = accuracy.toStringAsFixed(1);
       request.fields['note'] = note;
+      if (aiResult != null) request.fields['ai_result'] = jsonEncode(aiResult);
       for (final p in imagePaths) {
         request.files.add(await http.MultipartFile.fromPath(
           'images',

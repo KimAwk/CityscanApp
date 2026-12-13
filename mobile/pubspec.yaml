@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+1
+version: 1.0.1+2 #mới update icon với gemini
 
 environment:
   sdk: ^3.13.3
@@ -48,6 +48,10 @@ dependencies:
   firebase_core: ^4.15.0
   firebase_messaging: ^16.7.0
   fl_chart: ^1.3.0
+  # [PHIÊN 22] AI chạy trên điện thoại: chạy model YOLO (.tflite) và đọc / xoay / thu nhỏ ảnh
+  # flutter_litert: bản tiếp nối tflite_flutter (API giống hệt), kèm sẵn LiteRT cho Android, hỗ trợ AGP 9
+  flutter_litert: ^4.3.0
+  image: ^4.13.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -69,6 +73,11 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # [PHIÊN 22] Model AI chạy trên điện thoại (tạo bằng ai-service/chuyen_tflite.py)
+  assets:
+    - assets/models/cityscan_model.tflite
+    - assets/models/cityscan_model.json
 
   # [PHIÊN 15] Font Be Vietnam Pro (giấy phép SIL OFL, xem assets/fonts/OFL.txt)
   fonts:

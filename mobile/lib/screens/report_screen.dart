@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../services/ai_tren_may.dart'; // [PHIÊN 22] AI chạy trên điện thoại
 import '../services/api_service.dart';
 import '../services/address_service.dart';
 import '../services/auth_storage.dart'; // [PHIÊN 21] biết đang bị khóa quyền gửi báo cáo không
@@ -103,9 +104,11 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
   bool _loaiTuAI = false; // loại đang chọn là do AI điền (người dùng chưa tự đổi)
   int _lanNhanDien = 0; // chọn ảnh liên tục: chỉ nhận kết quả của ảnh mới nhất
   List<String> _aiLyDo = []; // lý do AI không nhận ra sự cố (để giải thích cho người dùng)
+  // [PHIÊN 22] Kết quả AI chạy trên điện thoại cho ảnh đang chọn, gửi kèm báo cáo (null: chưa có / lỗi)
+  Map<String, dynamic>? _aiKetQua;
 
   // [PHIÊN 14B] Cảnh báo vi phạm: báo cáo bị kiểm duyệt viên từ chối đủ 3 lần thì khóa tài khoản
-  int? _soLanViPham; // số lần đã bị từ chối (server trả về khi AI xem ảnh)
+  int? _soLanViPham; // số lần đã bị từ chối (lấy từ hồ sơ khi mở màn hình)
   int _gioiHanViPham = 3;
   bool _daXacNhanAnh = false; // người dùng xác nhận vẫn gửi ảnh AI không nhận ra
   // [PHIÊN 21] Đủ 3 vi phạm thì bị khóa QUYỀN GỬI BÁO CÁO (vẫn xem bản đồ, nhận cảnh báo)
@@ -133,6 +136,7 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
     // [PHIÊN 10] Xin quyền thông báo + bật cảnh báo đi đường đã chuyển sang màn khung (home_screen)
     WidgetsBinding.instance.addPostFrameCallback((_) => _getLocation());
     _kiemTraKhoaGui();
+    AiTrenMay.khoiDong(); // [PHIÊN 22] nạp sẵn model AI để chụp ảnh xong là nhận diện ngay
   }
 
   // [PHIÊN 21] Đọc trạng thái khóa quyền gửi: dữ liệu đã lưu trước (hiện ngay), rồi hỏi server
@@ -183,7 +187,7 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
   String? get _lyDoChoDuyet {
     if (_image == null || !_aiXong || _selectedCategory == null) return null;
     if (_seTuDuyet) return null;
-    if (_aiTrangThai == 'error') return 'AI đang bận nên chưa xem được ảnh';
+    if (_aiTrangThai == 'error') return 'AI trên máy chưa xem được ảnh';
     if (_aiLoai != null && _selectedCategory != _aiLoai) {
       return 'bạn chọn "${_ten(_selectedCategory)}", khác loại AI nhận ra "${_ten(_aiLoai)}"';
     }
@@ -248,7 +252,8 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
   // Lấy ảnh từ camera hoặc thư viện, rồi cho AI nhận diện ngay
   Future<void> _pickImage(ImageSource source) async {
     final picker = ImagePicker();
-    final picked = await picker.pickImage(source: source);
+    // [PHIÊN 22] Giới hạn cạnh dài 2048 px: ảnh gửi lên nhẹ hơn, AI trên máy đọc ảnh nhanh hơn
+    final picked = await picker.pickImage(source: source, maxWidth: 2048, maxHeight: 2048, imageQuality: 90);
     if (picked == null || !mounted) return;
     setState(() {
       _image = File(picked.path);
@@ -259,7 +264,8 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
     _nhanDienAnh(_image!);
   }
 
-  // [PHIÊN 14B] Gửi ảnh cho AI xem trước: AI trả về loại sự cố, app điền sẵn loại cho người dùng
+  // [PHIÊN 14B] AI xem trước ảnh: trả về loại sự cố, app điền sẵn loại cho người dùng
+  // [PHIÊN 22] AI chạy ngay trên điện thoại (services/ai_tren_may.dart), không gửi ảnh lên server
   Future<void> _nhanDienAnh(File anh) async {
     final lan = ++_lanNhanDien;
     setState(() {
@@ -270,27 +276,23 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
       _aiLyDo = [];
       _daXacNhanAnh = false; // ảnh mới thì phải xác nhận lại
       _daXacNhanLoai = null;
+      _aiKetQua = null;
     });
 
-    final kq = await ApiService.previewAI(anh.path);
+    final ketQua = await AiTrenMay.phanTich(anh.path);
     if (!mounted || lan != _lanNhanDien) return;
     _quet.stop();
 
-    if (kq['code'] == 'REPORT_LOCKED') {
-      // [PHIÊN 21] Vừa bị khóa quyền gửi (vd bị từ chối báo cáo thứ 3 trong lúc đang điền)
-      _kiemTraKhoaGui();
-    }
+    final kq = AiTrenMay.xemTruoc(ketQua); // trạng thái + lời báo cho người dùng
     final trangThai = (kq['status'] ?? 'error').toString();
-    capNhatLoaiAI(kq['loai_ai']); // [PHIÊN 20] các loại model đang chạy nhận diện được
     final loai = kq['label']?.toString();
     setState(() {
+      _aiKetQua = ketQua;
       _aiTrangThai = trangThai;
       _aiThongBao = (kq['message'] ?? '').toString();
       _aiLoai = trangThai == 'detected' && kCategoryNames.containsKey(loai) ? loai : null;
       _aiTinCay = (kq['confidence'] as num?)?.toDouble();
       _aiLyDo = ((kq['reasons'] as List?) ?? []).map((e) => e.toString()).toList();
-      if (kq['strikes'] != null) _soLanViPham = (kq['strikes'] as num).toInt();
-      if (kq['strike_limit'] != null) _gioiHanViPham = (kq['strike_limit'] as num).toInt();
       // Người dùng chưa chọn loại (hoặc loại đang chọn cũng do AI điền) thì điền theo AI
       if (_aiLoai != null && (_selectedCategory == null || _loaiTuAI)) {
         if (_selectedCategory != _aiLoai) _traLoi = null;
@@ -655,6 +657,7 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
       imagePath: _image!.path,
       answer: _traLoi,
       sessionKey: _maPhien, // [PHIÊN 14B] server đánh dấu phiên này đã gửi (100%)
+      aiResult: _aiKetQua, // [PHIÊN 22] kết quả AI chạy trên điện thoại
     );
     if (!mounted) return;
 
@@ -674,6 +677,7 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
         _aiTinCay = null;
         _aiThongBao = '';
         _aiLyDo = [];
+        _aiKetQua = null;
         _daXacNhanAnh = false;
         _daXacNhanLoai = null;
         _descriptionController.clear();

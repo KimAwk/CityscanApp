@@ -26,8 +26,8 @@ const List<MucHuongDan> kGioiThieuTinhNang = [
   MucHuongDan(Icons.add_a_photo, 'Báo cáo sự cố',
       'Chụp ảnh ổ gà, sụt lún, cây đổ, nứt đường và gửi chỉ trong vài bước.'),
   MucHuongDan(Icons.auto_awesome, 'AI kiểm tra ảnh',
-      'AI nhận diện sự cố trong ảnh và đánh giá mức độ nguy hiểm. AI nhận ra đúng loại bạn chọn '
-      'thì tự duyệt báo cáo ngay, không cần chờ.'),
+      'AI chạy ngay trên điện thoại nhận diện sự cố trong ảnh, sau đó hệ thống đánh giá mức độ '
+      'nguy hiểm. AI nhận ra đúng loại bạn chọn thì tự duyệt báo cáo ngay, không cần chờ.'),
   MucHuongDan(Icons.verified_user, 'Kiểm duyệt viên duyệt',
       'Báo cáo AI chưa chắc chắn được kiểm duyệt viên kiểm tra trước khi hiện lên bản đồ, '
       'tránh thông tin sai.'),
@@ -106,7 +106,8 @@ const Map<String, HuongDanManHinh> kHuongDanManHinh = {
     MucHuongDan(Icons.photo_camera, '1. Ảnh hiện trường',
         'Bắt buộc. Chụp rõ sự cố, đủ sáng. Không gửi lại ảnh đã gửi trước đó.'),
     MucHuongDan(Icons.auto_awesome, '2. AI nhận diện',
-        'Chọn ảnh xong AI tự nhận diện loại sự cố và điền sẵn cho bạn. Nếu AI chưa nhận ra, '
+        'Chọn ảnh xong AI (chạy ngay trên điện thoại, không cần gửi ảnh đi) tự nhận diện loại sự cố '
+        'và điền sẵn cho bạn, mất vài giây tùy máy. Nếu AI chưa nhận ra, '
         'app báo lý do (ảnh tối, mờ, chụp quá xa...) và mời chụp lại. Vẫn gửi được nhưng phải '
         'xác nhận chịu trách nhiệm nếu ảnh sai. Nếu model AI chưa học vết nứt, app có nút '
         '"Là vết nứt đường" để chọn nhanh, kiểm duyệt viên sẽ duyệt.'),
@@ -176,4 +177,4 @@ const Map<String, HuongDanManHinh> kHuongDanManHinh = {
     MucHuongDan(Icons.school, 'Xem lại hướng dẫn', 'Mở lại phần giới thiệu và hướng dẫn từng mục.'),
     MucHuongDan(Icons.logout, 'Đăng xuất', 'Thoát tài khoản trên máy này.'),
   ]),
-};
+};

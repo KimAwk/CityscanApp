@@ -57,10 +57,9 @@ const chuanHoaNhan = (nhan) => {
 };
 
 // Các loại model AI (YOLO) đang nhận diện được.
-// [PHIÊN 20] Không còn phải sửa tay: backend hỏi AI service danh sách lớp của model đang chạy
-// (services/aiService.js -> capNhatLoaiAI) rồi ghi đè vào mảng này. Train model mới có thêm
-// lớp road_crack, thay file .pt là hệ thống tự biết AI duyệt được nứt đường.
-// Mặc định (chưa hỏi được AI service): coi như model biết cả 4 loại.
+// [PHIÊN 22] Không phải sửa tay: app (AI chạy trên điện thoại) gửi kèm danh sách lớp của model trong
+// kết quả AI (ai_result.classes), services/aiService.js -> docKetQuaTuMay ghi đè vào mảng này.
+// Mặc định: coi như model biết cả 4 loại.
 // LƯU Ý: luôn sửa TẠI CHỖ (splice), vì các file khác giữ chung tham chiếu tới mảng này
 const LOAI_AI = [...LOAI];
 const datLoaiAI = (ds) => {
