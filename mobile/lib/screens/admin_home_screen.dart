@@ -13,6 +13,7 @@ import 'manager_dashboard_screen.dart'; // [PHIÊN 14]
 import 'map_screen.dart';
 import 'profile_screen.dart';
 import '../services/danger_watcher.dart'; // [PHIÊN 19]
+import '../services/cap_nhat_app.dart'; // [PHIÊN 26]
 
 // [PHIÊN 13] MÀN KHUNG CỦA QUẢN TRỊ: các tab ở dưới, đồng bộ kiểu với màn người dùng
 // [PHIÊN 21] Theo vai trò:
@@ -53,7 +54,11 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     _demChoDuyet();
     _hoiDinhKy = Timer.periodic(const Duration(seconds: 60), (_) => _demChoDuyet());
     // [PHIÊN 21] Nhân sự nhận thông báo đẩy: có việc chờ nghiệm thu, sự cố quá hạn...
-    WidgetsBinding.instance.addPostFrameCallback((_) => dangKyThongBaoDay());
+    // [PHIÊN 26] Kiểm duyệt viên / Ban quản lý cũng được hỏi cập nhật khi có bản mới
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await dangKyThongBaoDay();
+      if (mounted) await CapNhatApp.tuKiemTra(context);
+    });
     // [PHIÊN 19] Bấm 1 sự cố trong danh sách "quanh bạn" (từ thanh cảnh báo): mở tab Bản đồ
     DangerWatcher.khiMoTrenBanDo = (_) {
       if (mounted) _chonTab(_Tab.banDo);

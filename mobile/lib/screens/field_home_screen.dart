@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../services/api_service.dart';
+import '../services/cap_nhat_app.dart'; // [PHIÊN 26]
 import '../services/danger_watcher.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
@@ -49,6 +50,7 @@ class _FieldHomeScreenState extends State<FieldHomeScreen> with SingleTickerProv
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await _xinQuyenViTri(); // nhân viên cần GPS để chụp ảnh nghiệm thu
       await dangKyThongBaoDay(); // nhận thông báo được giao việc / nghiệm thu không đạt
+      if (mounted) await CapNhatApp.tuKiemTra(context); // [PHIÊN 26] có bản mới thì hỏi cập nhật
     });
     _demViec();
     _hoiDinhKy = Timer.periodic(const Duration(seconds: 60), (_) => _demViec());

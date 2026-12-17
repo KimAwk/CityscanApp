@@ -25,6 +25,7 @@ class BanCapNhat {
 
 class CapNhatApp {
   static bool _daHoiLanNay = false; // mỗi lần mở app chỉ tự hỏi 1 lần
+  static bool _loiLanCuoi = false; // [PHIÊN 26] lần hỏi GitHub gần nhất bị lỗi mạng / giới hạn
 
   static Future<String> phienBanHienTai() async {
     try {
@@ -61,13 +62,19 @@ class CapNhatApp {
 
   // Hỏi GitHub bản mới nhất. null = không có bản mới / lỗi mạng (bỏ qua, không làm phiền)
   static Future<BanCapNhat?> kiemTra() async {
+    _loiLanCuoi = false;
     if (AppConfig.releaseRepo.isEmpty) return null;
     try {
       final res = await http.get(
         Uri.parse('https://api.github.com/repos/${AppConfig.releaseRepo}/releases/latest'),
         headers: {'Accept': 'application/vnd.github+json'},
       ).timeout(const Duration(seconds: 8));
-      if (res.statusCode != 200) return null;
+      if (res.statusCode != 200) {
+        // 403/429: GitHub giới hạn 60 lần hỏi / giờ cho mỗi mạng; 404: chưa có Release nào
+        debugPrint('GitHub trả ${res.statusCode} khi kiểm tra cập nhật');
+        _loiLanCuoi = res.statusCode != 404;
+        return null;
+      }
       final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
       final moi = (data['tag_name'] ?? '').toString();
       final dangCai = await phienBanHienTai();
@@ -88,6 +95,7 @@ class CapNhatApp {
       );
     } catch (e) {
       debugPrint('Không kiểm tra được cập nhật: $e');
+      _loiLanCuoi = true;
       return null;
     }
   }
@@ -100,10 +108,11 @@ class CapNhatApp {
     if (ban != null && context.mounted) await hienHopCapNhat(context, ban);
   }
 
-  // Bấm "Kiểm tra cập nhật" trong Tài khoản. Trả về false nếu đang là bản mới nhất
-  static Future<bool> kiemTraThuCong(BuildContext context) async {
+  // Bấm "Kiểm tra cập nhật" trong Tài khoản.
+  // [PHIÊN 26] true: có bản mới (đã hiện hộp) · false: đang là bản mới nhất · null: không hỏi được GitHub
+  static Future<bool?> kiemTraThuCong(BuildContext context) async {
     final ban = await kiemTra();
-    if (ban == null) return false;
+    if (ban == null) return _loiLanCuoi ? null : false;
     if (context.mounted) await hienHopCapNhat(context, ban);
     return true;
   }

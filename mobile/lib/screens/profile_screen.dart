@@ -257,8 +257,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final coBanMoi = await CapNhatApp.kiemTraThuCong(context);
     if (!mounted) return;
     setState(() => _dangKiemTraCapNhat = false);
-    if (!coBanMoi) {
+    if (coBanMoi == false) {
       hienThongBaoNhanh(context, 'Bạn đang dùng phiên bản mới nhất', loai: LoaiThongBao.thanhCong);
+    } else if (coBanMoi == null) {
+      // [PHIÊN 26] Không báo nhầm "mới nhất" khi mất mạng / GitHub tạm chặn
+      hienThongBaoNhanh(context, 'Chưa kiểm tra được bản mới, thử lại sau ít phút',
+          loai: LoaiThongBao.canhBao);
     }
   }
 
