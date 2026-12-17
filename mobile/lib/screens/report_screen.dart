@@ -1937,8 +1937,11 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
         actions: const [HelpButton(manHinh: 'bao_cao')], // [PHIÊN 11]
       ),
       // [PHIÊN 21] Bị khóa quyền gửi báo cáo: hiện màn giải thích thay cho các bước
+      // [PHIÊN 24] Chưa xác minh email: hiện màn yêu cầu xác minh thay cho các bước (không cho điền form)
       body: _khoaGui
           ? _manKhoaGui()
+          : _emailChuaXacMinh.isNotEmpty
+          ? _manXacMinhEmail()
           : Column(
               children: [
                 _thanhTienDo(),
@@ -1948,20 +1951,7 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
                     padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // [PHIÊN 24] Chưa xác minh email: nhắc ngay đầu màn, trước khi điền
-                        if (_emailChuaXacMinh.isNotEmpty)
-                          TheXacMinhEmail(
-                            email: _emailChuaXacMinh,
-                            margin: const EdgeInsets.only(bottom: 12),
-                            khiDaXacMinh: () => setState(() => _emailChuaXacMinh = ''),
-                          ),
-                        _buocAnh(),
-                        _buocAI(),
-                        _buocLoai(),
-                        _buocViTri(),
-                        _buocGui(),
-                      ],
+                      children: [_buocAnh(), _buocAI(), _buocLoai(), _buocViTri(), _buocGui()],
                     ),
                   ),
                 ),
@@ -1969,6 +1959,13 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
             ),
     );
   }
+
+  // [PHIÊN 24] Màn yêu cầu xác minh email: đăng ký bằng email mà chưa bấm link xác minh thì
+  // chưa điền / gửi báo cáo được (chống tạo tài khoản rác). Các tab khác vẫn dùng bình thường
+  Widget _manXacMinhEmail() => TheXacMinhEmail.trang(
+    email: _emailChuaXacMinh,
+    khiDaXacMinh: () => setState(() => _emailChuaXacMinh = ''),
+  );
 
   // [PHIÊN 21] Màn khi bị khóa quyền gửi báo cáo: nói rõ vì sao, cái gì vẫn dùng được, cách mở khóa
   Widget _manKhoaGui() => ListView(

@@ -189,6 +189,7 @@ class _HopThongBaoState extends State<HopThongBao> {
               key: ValueKey('${widget.lan}_${widget.chu}'),
               loai: widget.thanhCong ? LoaiThongBao.thanhCong : LoaiThongBao.loi,
               noiDung: widget.chu,
+              coIcon: false, // [PHIÊN 24] chỉ chữ + khung màu, không icon X / dấu tích
               margin: const EdgeInsets.only(top: 14),
             )
           : const SizedBox.shrink(key: ValueKey('an')),

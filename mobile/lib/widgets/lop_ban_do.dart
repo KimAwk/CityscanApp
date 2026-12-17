@@ -17,6 +17,20 @@ TileLayer lopNenBanDo() => TileLayer(
       errorTileCallback: (tile, loi, _) => debugPrint('Lỗi tải ô bản đồ ${tile.coordinates}: $loi'),
     );
 
-// Dòng ghi nguồn nhỏ ở góc bản đồ
-Widget ghiNguonBanDo() =>
-    SimpleAttributionWidget(source: const Text('© OpenStreetMap contributors, Esri'));
+// Ghi nguồn bản đồ: điều khoản của OpenStreetMap và Esri bắt buộc ghi nguồn khi dùng bản đồ của họ,
+// nên không bỏ hẳn mà thu thành 1 dòng chữ rất nhỏ, không nền, giữa đáy bản đồ
+// (bỏ chữ "flutter_map |" và khung trắng của SimpleAttributionWidget)
+Widget ghiNguonBanDo() => const Align(
+      alignment: Alignment.bottomCenter,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: 3),
+        child: Text(
+          '© OpenStreetMap · Esri',
+          style: TextStyle(
+            fontSize: 9,
+            color: Color(0x995A6774),
+            shadows: [Shadow(color: Color(0xCCFFFFFF), blurRadius: 3)],
+          ),
+        ),
+      ),
+    );

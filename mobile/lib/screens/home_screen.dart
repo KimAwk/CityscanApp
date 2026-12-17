@@ -5,6 +5,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../guide_content.dart';
 import '../services/api_service.dart';
+import '../services/cap_nhat_app.dart'; // [PHIÊN 25]
 import '../services/danger_watcher.dart';
 import '../theme/app_motion.dart'; // [PHIÊN 16]
 import '../theme/app_theme.dart'; // [PHIÊN 15]
@@ -63,6 +64,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       DangerWatcher.batDau(); // [PHIÊN 9] cảnh báo sự cố nguy hiểm khi đang đi
       _demChuaDoc();
       await _kiemTraLanDau(); // [PHIÊN 11] xin quyền xong mới giới thiệu, tránh chồng hộp thoại
+      if (mounted) await CapNhatApp.tuKiemTra(context); // [PHIÊN 25] có bản mới thì hỏi cập nhật
     });
     _hoiDinhKy = Timer.periodic(const Duration(seconds: 60), (_) => _demChuaDoc());
     // [PHIÊN 19] Bấm 1 sự cố trong danh sách "quanh bạn" (từ thanh cảnh báo): mở tab Bản đồ,
@@ -438,4 +440,4 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       ),
     );
   }
-}
+}

@@ -13,6 +13,7 @@ import '../theme/app_theme.dart'; // [PHIÊN 15]
 import '../theme/app_motion.dart'; // [PHIÊN 16]
 import '../widgets/thong_bao_app.dart'; // [PHIÊN 16]
 import '../widgets/the_xac_minh_email.dart'; // [PHIÊN 24]
+import '../services/cap_nhat_app.dart'; // [PHIÊN 25]
 import 'location_picker_screen.dart';
 
 // [PHIÊN 9] MÀN TÀI KHOẢN: thông tin, thống kê, địa chỉ nhà, cảnh báo khi di chuyển
@@ -247,6 +248,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ? 'Đã bật cảnh báo khi di chuyển'
             : 'Cần cấp quyền vị trí để bật cảnh báo',
         ok: !bat || ok);
+  }
+
+  // [PHIÊN 25] Kiểm tra cập nhật thủ công
+  bool _dangKiemTraCapNhat = false;
+  Future<void> _kiemTraCapNhat() async {
+    setState(() => _dangKiemTraCapNhat = true);
+    final coBanMoi = await CapNhatApp.kiemTraThuCong(context);
+    if (!mounted) return;
+    setState(() => _dangKiemTraCapNhat = false);
+    if (!coBanMoi) {
+      hienThongBaoNhanh(context, 'Bạn đang dùng phiên bản mới nhất', loai: LoaiThongBao.thanhCong);
+    }
   }
 
   // ---------- Đăng xuất ----------
@@ -741,6 +754,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 ),
                                 const Divider(indent: 66),
                               ],
+                              // [PHIÊN 25] Phiên bản đang cài + kiểm tra bản mới
+                              ListTile(
+                                leading: const OBieuTuong(
+                                    Icons.system_update_rounded, AppColors.xanh, size: 38),
+                                title: const Text('Kiểm tra cập nhật'),
+                                subtitle: FutureBuilder<String>(
+                                  future: CapNhatApp.phienBanHienTai(),
+                                  builder: (_, s) => Text(
+                                    s.data?.isNotEmpty == true ? 'Phiên bản ${s.data}' : 'Phiên bản',
+                                  ),
+                                ),
+                                trailing: _dangKiemTraCapNhat
+                                    ? const SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                                      )
+                                    : const Icon(Icons.chevron_right_rounded),
+                                onTap: _dangKiemTraCapNhat ? null : _kiemTraCapNhat,
+                              ),
+                              const Divider(indent: 66),
                               ListTile(
                                 leading:
                                     const OBieuTuong(Icons.logout_rounded, AppColors.nguy, size: 38),

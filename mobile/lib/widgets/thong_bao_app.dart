@@ -323,7 +323,7 @@ class _HopThoai<T> extends StatelessWidget {
   }
 }
 
-// Hộp báo thành công có dấu tích tự vẽ (vd: gửi báo cáo xong)
+// Hộp báo thành công (vd: gửi báo cáo xong). [PHIÊN 24] Đã bỏ dấu tích tự vẽ
 Future<void> hienThanhCong(
   BuildContext context, {
   required String tieuDe,
@@ -353,8 +353,7 @@ Future<void> hienThanhCong(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const DauTichVe(size: 92),
-                    const SizedBox(height: 16),
+                    // [PHIÊN 24] Bỏ dấu tích: chỉ tiêu đề + nội dung
                     XuatHien(
                       treo: const Duration(milliseconds: 350),
                       child: Text(
@@ -425,7 +424,7 @@ void hienThongBaoNhanh(
     SnackBar(
       duration: thoiGian,
       backgroundColor: AppColors.nhua,
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppTheme.boThe),
         side: BorderSide(color: mau.withValues(alpha: 0.85), width: 1.5),
@@ -433,15 +432,9 @@ void hienThongBaoNhanh(
       action: nutHanhDong == null
           ? null
           : SnackBarAction(label: nutHanhDong, onPressed: khiBam ?? () {}),
+      // [PHIÊN 24] Bỏ ô biểu tượng: chỉ chữ, màu viền cho biết loại thông báo
       content: Row(
         children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(color: mau, borderRadius: BorderRadius.circular(11)),
-            child: Icon(loai.icon, color: Colors.white, size: 20),
-          ),
-          const SizedBox(width: 12),
           Expanded(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -485,6 +478,7 @@ class KhungThongBao extends StatelessWidget {
   final List<Widget> hanhDong;
   final IconData? icon;
   final EdgeInsets margin;
+  final bool coIcon; // [PHIÊN 24] false: chỉ chữ + khung màu, không ô biểu tượng
 
   const KhungThongBao({
     super.key,
@@ -495,6 +489,7 @@ class KhungThongBao extends StatelessWidget {
     this.hanhDong = const [],
     this.icon,
     this.margin = EdgeInsets.zero,
+    this.coIcon = true,
   });
 
   @override
@@ -511,20 +506,22 @@ class KhungThongBao extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppTheme.boO + 2),
           border: Border.all(color: mau.withValues(alpha: 0.45), width: 1.5),
         ),
-        padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+        padding: EdgeInsets.fromLTRB(coIcon ? 12 : 14, 12, 14, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(color: mau, borderRadius: BorderRadius.circular(10)),
-                  child: Icon(icon ?? loai.icon, color: Colors.white, size: 19),
-                ),
-                const SizedBox(width: 11),
+                if (coIcon) ...[
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(color: mau, borderRadius: BorderRadius.circular(10)),
+                    child: Icon(icon ?? loai.icon, color: Colors.white, size: 19),
+                  ),
+                  const SizedBox(width: 11),
+                ],
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.only(top: 1),
@@ -562,7 +559,7 @@ class KhungThongBao extends StatelessWidget {
             if (hanhDong.isNotEmpty) ...[
               const SizedBox(height: 10),
               Padding(
-                padding: const EdgeInsets.only(left: 43),
+                padding: EdgeInsets.only(left: coIcon ? 43 : 0),
                 child: Wrap(spacing: 8, runSpacing: 6, children: hanhDong),
               ),
             ],

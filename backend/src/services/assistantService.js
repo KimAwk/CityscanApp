@@ -25,8 +25,11 @@ const TRONG_SO_MUC = { danger: 4, high: 3, medium: 2, low: 1, none: 2 }; // chư
 const DIEM_MUC = { danger: 100, high: 60, medium: 30, low: 10, none: 25 };
 
 // Model Gemini dùng lần lượt: model đầu hết lượt miễn phí / lỗi thì thử model sau.
-// Đổi model trong .env: GEMINI_MODEL=gemini-2.5-flash,gemini-2.5-flash-lite
-const MODEL_MAC_DINH = 'gemini-2.5-flash,gemini-2.5-flash-lite';
+// Đổi model trong .env: GEMINI_MODEL=gemini-3.5-flash,gemini-3.5-flash-lite
+// [PHIÊN 24] Google đã ngừng gemini-2.5-flash / flash-lite cho khóa mới (lỗi 404) -> dùng dòng 3.5.
+// Các model mặc định luôn được thử SAU danh sách trong .env, nên .env còn ghi model cũ vẫn chạy được;
+// gemini-flash-latest là tên tự trỏ tới bản Flash mới nhất, để lần sau Google đổi model vẫn không hỏng
+const MODEL_MAC_DINH = 'gemini-3.5-flash,gemini-3.5-flash-lite,gemini-flash-latest';
 const URL_GEMINI = 'https://generativelanguage.googleapis.com/v1beta';
 
 // ===================== KIẾN THỨC XỬ LÝ SỰ CỐ =====================
@@ -440,7 +443,17 @@ ${vanBanKienThuc()}`;
 
 // ===================== 3. GỌI GEMINI =====================
 
-const cacModel = () => (process.env.GEMINI_MODEL || MODEL_MAC_DINH).split(',').map(s => s.trim()).filter(Boolean);
+const cacModel = () => [...new Set(
+  `${process.env.GEMINI_MODEL || ''},${MODEL_MAC_DINH}`.split(',').map(s => s.trim()).filter(Boolean)
+)];
+
+// [PHIÊN 24] Tắt / giảm "suy nghĩ" để trả lời nhanh và tiết kiệm lượt miễn phí. Mỗi dòng model nhận
+// tham số khác nhau (flash-lite 3.5 báo lỗi nếu gửi thinkingBudget = 0) -> lỗi 400 thì gửi lại không có tham số này
+const cauHinhSuyNghi = (model) => {
+  if (/flash-lite/.test(model) && !/2\.5/.test(model)) return null; // flash-lite mới: mặc định đã nhẹ
+  if (/flash/.test(model)) return { thinkingBudget: 0 };
+  return null;
+};
 exports.thongTinAI = () => ({
   enabled: Boolean(process.env.GEMINI_API_KEY),
   provider: 'Google Gemini',
@@ -459,19 +472,29 @@ const goiGemini = async ({ heThong, lichSu, cauHoi }) => {
     { role: 'user', parts: [{ text: cauHoi }] }
   ];
   let loiCuoi = loiAI('error');
+  const guiYeuCau = (model, body) =>
+    axios.post(`${goc}/models/${encodeURIComponent(model)}:generateContent`, body, {
+      headers: { 'x-goog-api-key': khoa, 'Content-Type': 'application/json' },
+      timeout: 30000
+    });
   for (const model of cacModel()) {
     const body = {
       systemInstruction: { parts: [{ text: heThong }] },
       contents,
       generationConfig: { temperature: 0.4, maxOutputTokens: 1500 }
     };
-    // Gemini 2.5 Flash / Flash-Lite: tắt "suy nghĩ" để trả lời nhanh và tiết kiệm lượt miễn phí
-    if (/^gemini-2\.5-flash/.test(model)) body.generationConfig.thinkingConfig = { thinkingBudget: 0 };
+    const suyNghi = cauHinhSuyNghi(model);
+    if (suyNghi) body.generationConfig.thinkingConfig = suyNghi;
     try {
-      const r = await axios.post(`${goc}/models/${encodeURIComponent(model)}:generateContent`, body, {
-        headers: { 'x-goog-api-key': khoa, 'Content-Type': 'application/json' },
-        timeout: 30000
-      });
+      let r;
+      try {
+        r = await guiYeuCau(model, body);
+      } catch (e) {
+        // Model không nhận tham số suy nghĩ: gửi lại không có tham số đó
+        if (e.response?.status !== 400 || !body.generationConfig.thinkingConfig) throw e;
+        delete body.generationConfig.thinkingConfig;
+        r = await guiYeuCau(model, body);
+      }
       const ung = r.data?.candidates?.[0];
       const text = (ung?.content?.parts || []).filter(x => x.text && !x.thought).map(x => x.text).join('').trim();
       if (text) return { text, model };
