@@ -334,6 +334,9 @@ exports.tinhDashboard = ({
     // [PHIÊN 14B] Tỉ lệ AI tự duyệt trên các báo cáo AI đã xét
     const daXetDuyet = bc.filter(r => r.auto_decision);
     const tuDuyet = daXetDuyet.filter(r => r.auto_approved).length;
+    // [PHIÊN 26] Xử lý đúng hạn: sự cố đóng qua nghiệm thu trong kỳ, đóng trước hạn theo mức độ
+    const coHanKy = scXuLy.filter(i => i.resolved_via === 'verification' && hanXuLy(i) !== null);
+    const dungHanKy = coHanKy.filter(i => msCua(i.resolved_at) <= hanXuLy(i)).length;
 
     return {
       reports: bc.length,
@@ -356,7 +359,9 @@ exports.tinhDashboard = ({
       submission_rate: tiLe(phienGui, phien.length),
       avg_progress: trungBinh(phien.map(s => s.progress || 0)),
       auto_approved: tuDuyet,
-      auto_rate: tiLe(tuDuyet, daXetDuyet.length)
+      auto_rate: tiLe(tuDuyet, daXetDuyet.length),
+      on_time_rate: tiLe(dungHanKy, coHanKy.length), // [PHIÊN 26]
+      on_time_samples: coHanKy.length
     };
   };
 
@@ -884,21 +889,24 @@ exports.tinhDashboard = ({
   if (backlog.overdue_danger > 0) {
     highlights.push({
       type: 'critical',
+      action: true, // [PHIÊN 26] việc gấp: app hiện ở thẻ "Cần xử lý ngay", không lặp ở "Điểm nổi bật"
       text: `${backlog.overdue_danger} sự cố Nguy hiểm đã duyệt quá ${HAN_XU_LY_GIO.danger} giờ chưa xử lý`
     });
   } else if (backlog.overdue > 0) {
-    highlights.push({ type: 'warning', text: `${backlog.overdue} sự cố đã quá hạn xử lý đề xuất` });
+    highlights.push({ type: 'warning', action: true, text: `${backlog.overdue} sự cố đã quá hạn xử lý đề xuất` });
   }
   // [PHIÊN 21] Điều phối xử lý
   if (operations.pipeline.pending_verification > 0) {
     highlights.push({
       type: 'info',
+      action: true,
       text: `${operations.pipeline.pending_verification} việc nhân viên đã báo sửa xong đang chờ nghiệm thu`
     });
   }
   if (operations.overdue.unassigned > 0) {
     highlights.push({
       type: 'warning',
+      action: true,
       text: `${operations.overdue.unassigned} sự cố quá hạn mà chưa có nhân viên nhận: nên giao trực tiếp`
     });
   }
@@ -913,6 +921,7 @@ exports.tinhDashboard = ({
   if (moderation.flagged_moderators > 0) {
     highlights.push({
       type: 'warning',
+      action: true,
       text: `${moderation.flagged_moderators} kiểm duyệt viên có dấu hiệu từ chối / ghi vi phạm sai, ` +
         'xem mục Kiểm tra chéo kiểm duyệt viên'
     });

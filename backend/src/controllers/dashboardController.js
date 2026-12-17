@@ -11,7 +11,11 @@ exports.getDashboard = async (req, res) => {
   try {
     const ky = docKy(req.query, KHOANG);
     const duLieu = await layDuLieu();
-    res.json(tinhDashboard({ ...duLieu, now: Date.now(), ...ky }));
+    const kq = tinhDashboard({ ...duLieu, now: Date.now(), ...ky });
+    // [PHIÊN 26] Yêu cầu kiểm tra lại đang chờ (cho thẻ "Cần xử lý ngay")
+    kq.moderation.appeals_pending = await require('./appealController')
+      .demChoXem(req.user).catch(() => 0);
+    res.json(kq);
   } catch (error) {
     console.error('Lỗi getDashboard:', error.message);
     res.status(500).json({ message: 'Lỗi server', error: error.message });

@@ -15,6 +15,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // [PHIÊN 26] ota_update (cập nhật trong app) cần bật desugaring
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -50,4 +52,9 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+// [PHIÊN 26] Thư viện desugaring cho ota_update
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }

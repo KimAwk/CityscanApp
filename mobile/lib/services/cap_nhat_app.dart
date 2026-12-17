@@ -3,6 +3,7 @@ import 'dart:ffi' show Abi;
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:ota_update/ota_update.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -13,7 +14,8 @@ import '../theme/app_theme.dart';
 // Mỗi lần phát hành: tăng version trong pubspec.yaml, build APK, tạo Release mới trên repo
 // AppConfig.releaseRepo (tag vd "v1.0.2", đính kèm file APK, ghi chú thay đổi ở phần mô tả).
 // App mở lên tự hỏi GitHub bản mới nhất; mới hơn bản đang cài thì hiện hộp "Cập nhật".
-// Bấm Cập nhật -> mở link tải APK -> cài đè lên bản cũ (giữ nguyên dữ liệu, không phải gỡ app)
+// Bấm Cập nhật -> app tự tải APK (có thanh tiến độ) -> mở màn cài đặt của Android -> bấm "Cập nhật"
+// là xong, cài đè lên bản cũ (giữ nguyên dữ liệu, không phải gỡ app). Tải lỗi thì mở trình duyệt tải thay
 class BanCapNhat {
   final String phienBan; // vd 1.0.2
   final String ghiChu; // phần mô tả của Release
@@ -121,7 +123,8 @@ class CapNhatApp {
                 const SizedBox(height: 12),
               ],
               const Text(
-                'Tải xong, mở file để cài. Bản mới cài đè lên bản cũ, không mất dữ liệu và không phải đăng nhập lại.',
+                'App tự tải bản mới rồi mở màn cài đặt, bạn chỉ cần bấm "Cập nhật". '
+                'Bản mới cài đè lên bản cũ, không mất dữ liệu và không phải đăng nhập lại.',
                 style: TextStyle(color: AppColors.chu2, fontSize: 13, height: 1.45),
               ),
             ],
@@ -133,9 +136,74 @@ class CapNhatApp {
         ],
       ),
     );
-    if (dongY == true) {
-      final ok = await launchUrl(ban.linkTai, mode: LaunchMode.externalApplication);
-      if (!ok) debugPrint('Không mở được link tải ${ban.linkTai}');
+    if (dongY == true && context.mounted) await _taiVaCai(context, ban);
+  }
+
+  // Mở trình duyệt tải file (cách dự phòng khi tải trong app lỗi)
+  static Future<void> _moTrinhDuyet(BanCapNhat ban) async {
+    final ok = await launchUrl(ban.linkTai, mode: LaunchMode.externalApplication);
+    if (!ok) debugPrint('Không mở được link tải ${ban.linkTai}');
+  }
+
+  // Tải APK ngay trong app, hiện % tiến độ; tải xong ota_update tự mở màn cài đặt của Android.
+  // Lần đầu Android hỏi "Cho phép cài ứng dụng từ nguồn này" cho CityScan: bật lên rồi quay lại
+  static Future<void> _taiVaCai(BuildContext context, BanCapNhat ban) async {
+    if (!ban.linkTai.path.toLowerCase().endsWith('.apk')) {
+      await _moTrinhDuyet(ban); // release không có file APK: mở trang release
+      return;
     }
+    final tienDo = ValueNotifier<String>('Đang bắt đầu tải...');
+    final phanTram = ValueNotifier<double?>(null);
+    var loi = false;
+    var dongHop = false;
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: Text('Đang tải bản ${ban.phienBan}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ValueListenableBuilder<double?>(
+              valueListenable: phanTram,
+              builder: (_, v, _) => LinearProgressIndicator(value: v),
+            ),
+            const SizedBox(height: 12),
+            ValueListenableBuilder<String>(
+              valueListenable: tienDo,
+              builder: (_, chu, _) => Text(chu, style: const TextStyle(color: AppColors.chu2)),
+            ),
+          ],
+        ),
+      ),
+    ).then((_) => dongHop = true);
+
+    void dong() {
+      if (!dongHop && context.mounted) Navigator.of(context, rootNavigator: true).pop();
+    }
+
+    try {
+      await for (final e in OtaUpdate().execute(ban.linkTai.toString(), destinationFilename: 'cityscan_update.apk')) {
+        if (e.status == OtaStatus.DOWNLOADING) {
+          final p = double.tryParse(e.value ?? '');
+          phanTram.value = p == null ? null : p / 100;
+          tienDo.value = p == null ? 'Đang tải...' : 'Đang tải ${p.round()}%';
+        } else if (e.status == OtaStatus.INSTALLING) {
+          tienDo.value = 'Đã tải xong, đang mở màn cài đặt...';
+          break; // Android đã mở màn cài đặt, phần còn lại do người dùng bấm "Cập nhật"
+        } else {
+          loi = true;
+          debugPrint('Tải cập nhật lỗi: ${e.status} ${e.value}');
+          break;
+        }
+      }
+    } catch (e) {
+      loi = true;
+      debugPrint('Tải cập nhật lỗi: $e');
+    }
+    dong();
+    if (loi) await _moTrinhDuyet(ban); // dự phòng: tải bằng trình duyệt như cũ
   }
 }
