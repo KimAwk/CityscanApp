@@ -10,7 +10,8 @@ const {
   baoNghiemThuDat,
   baoTraLaiViec,
   baoThuHoiViec,
-  baoGiaoViec
+  baoGiaoViec,
+  baoDuyetNhungViPham // [PHIÊN 25]
 } = require('../services/notificationService');
 const { ghiViPham, tomTatViPham } = require('../services/strikeService'); // [PHIÊN 14B]
 const { lamMoiTapMau } = require('../services/severityService'); // [PHIÊN 14B]
@@ -316,7 +317,7 @@ exports.approveIncident = async (req, res) => {
     const reportSapDuyet = await Report.find({
       incident_id: suCo._id,
       status: { $in: REPORT_CHO_DUYET }
-    }).select('user_id').lean();
+    }).select('_id user_id auto_approved auto_decision category_code ai_predicted_category').lean();
 
     // Duyệt sự cố = duyệt luôn các báo cáo đang chờ bên trong
     const kq = await Report.updateMany(
@@ -324,12 +325,43 @@ exports.approveIncident = async (req, res) => {
       { status: 'confirmed', reviewed_by: req.user._id, reviewed_at: new Date() }
     );
 
+    // [PHIÊN 25] CỐ TÌNH CHỌN SAI LOẠI NHƯNG SỰ CỐ CÓ THẬT: Kiểm duyệt viên sửa đúng loại rồi duyệt
+    // (giữ sự cố để xử lý) mà người gửi VẪN bị tính 1 vi phạm, giống khi từ chối vì "Sai loại".
+    // Chỉ tính khi chắc là cố ý: AI đã cảnh báo khác loại (category_mismatch), người gửi vẫn chọn loại khác,
+    // và loại Kiểm duyệt viên chốt TRÙNG loại AI đã nhận ra (AI đúng, người gửi sai).
+    // AI cũng sai (chốt loại thứ 3) hoặc AI không cảnh báo thì coi là nhầm, không tính
+    const chonSai = reportSapDuyet.filter(r =>
+      !r.auto_approved &&
+      r.auto_decision === 'category_mismatch' &&
+      r.category_code !== suCo.category_code &&
+      r.ai_predicted_category === suCo.category_code);
+    let viPham = new Map();
+    if (chonSai.length) {
+      await Report.updateMany({ _id: { $in: chonSai.map(r => r._id) } }, { violation_counted: true });
+      viPham = await ghiViPham(chonSai.map(r => ({
+        user_id: r.user_id,
+        report_id: r._id,
+        incident_id: suCo._id,
+        category_code: r.category_code,
+        reason_code: 'wrong_type_warned',
+        note: 'Kiểm duyệt viên sửa đúng loại khi duyệt (sự cố có thật)'
+      })), req.user._id);
+    }
+    const biTinh = new Set(chonSai.map(r => String(r.user_id)));
+
     // [PHIÊN 7] Thông báo cho người gửi + cảnh báo người ở gần nếu vừa thành mức Nguy hiểm
-    await baoDaDuyet(reportSapDuyet.map(r => r.user_id), suCo);
+    await baoDaDuyet(reportSapDuyet.map(r => r.user_id).filter(id => !biTinh.has(String(id))), suCo);
+    for (const r of chonSai) {
+      const v = viPham.get(String(r.user_id));
+      if (v) await baoDuyetNhungViPham(r.user_id, r.category_code, suCo, v);
+    }
     // [PHIÊN 9] Hàm tự quyết định báo gần nhà (Cao/Nguy hiểm) và/hoặc đang đi (Nguy hiểm)
     await canhBaoSuCoGanDay(suCo, mucCu);
 
-    res.json({ message: `Đã duyệt sự cố và ${kq.modifiedCount} báo cáo`, incident: suCo });
+    res.json({
+      message: `Đã duyệt sự cố và ${kq.modifiedCount} báo cáo` + (chonSai.length ? tomTatViPham(viPham) : ''),
+      incident: suCo
+    });
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }
@@ -746,6 +778,8 @@ exports.getAdminStats = async (req, res) => {
         danger_open: dangMo.filter(s => s.severity === 'danger').length,
         overdue: suCo.filter(s => daQuaHan(s)).length // [PHIÊN 21] quá hạn xử lý theo mức độ
       },
+      // [PHIÊN 25] yêu cầu kiểm tra lại đang chờ người này xem (số đỏ trên tab Duyệt)
+      appeals_pending: await require('./appealController').demChoXem(req.user).catch(() => 0),
       users: soNguoiDung,
       reports: tongBaoCao,
       reports_last_7_days: theoNgay,

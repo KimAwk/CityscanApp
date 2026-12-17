@@ -129,7 +129,10 @@ const Map<String, HuongDanManHinh> kHuongDanManHinh = {
         'Còn lại báo cáo chờ kiểm duyệt viên duyệt, khi đó bước 5 có khung nhắc bạn mô tả rõ sự cố.'),
     MucHuongDan(Icons.gpp_maybe, 'Gửi sai cố ý sẽ bị khóa quyền gửi',
         'Báo cáo bị từ chối vì ảnh giả, spam, sai vị trí hoặc cố chọn sai loại khi AI đã cảnh báo '
-        'tính 1 vi phạm. Đủ 3 vi phạm thì tạm khóa quyền gửi báo cáo (vẫn xem bản đồ, nhận cảnh báo). '
+        'tính 1 vi phạm. Cố chọn sai loại khi AI đã cảnh báo mà kiểm duyệt viên sửa lại đúng loại AI thấy '
+        'thì vẫn tính 1 vi phạm dù sự cố được duyệt. '
+        'Đủ 3 vi phạm trong 1 tháng thì tạm khóa quyền gửi báo cáo (vẫn xem bản đồ, nhận cảnh báo); '
+        'chưa đủ 3 thì sang tháng mới số vi phạm được đếm lại từ 0. '
         'Trùng sự cố, sự cố đã xử lý, thiếu thông tin không tính vi phạm. Ban quản lý có thể mở khóa.'),
   ]),
   'thong_bao': HuongDanManHinh('Thông báo', [

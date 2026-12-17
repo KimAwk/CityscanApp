@@ -5,8 +5,9 @@
 //   Không tính     : trùng sự cố đã có, sự cố đã được xử lý, thiếu thông tin,
 //                    sai loại mà AI không cảnh báo (người dân nhầm, không cố ý)
 // AI KHÔNG BAO GIỜ tự ghi vi phạm: chỉ Kiểm duyệt viên (có ghi lại ai từ chối) mới ghi.
-// Vi phạm không tự hết hạn. Đủ SO_LAN_KHOA lần thì chỉ bị khóa QUYỀN GỬI BÁO CÁO
-// (vẫn đăng nhập, xem bản đồ, nhận cảnh báo nguy hiểm). Ban quản lý mở khóa kèm lý do.
+// [PHIÊN 25] Vi phạm tính theo tháng: đủ SO_LAN_KHOA lần trong 1 tháng thì bị khóa QUYỀN GỬI BÁO CÁO
+// (vẫn đăng nhập, xem bản đồ, nhận cảnh báo nguy hiểm). Chưa đủ thì sang tháng mới đếm lại từ 0.
+// Đã khóa thì Ban quản lý mở khóa kèm lý do.
 
 const SO_LAN_KHOA = 3;
 

@@ -10,6 +10,7 @@ import '../widgets/severity_chip.dart';
 import '../theme/app_theme.dart'; // [PHIÊN 15]
 import '../theme/app_motion.dart'; // [PHIÊN 16]
 import '../widgets/thong_bao_app.dart'; // [PHIÊN 16]
+import 'moderator_log_screen.dart'; // [PHIÊN 25]
 
 // [PHIÊN 14] DASHBOARD ĐIỀU HÀNH - CHỈ BAN QUẢN LÝ
 // [PHIÊN 14B] Làm lại theo góp ý:
@@ -2287,8 +2288,8 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
           '• Chỉ lỗi cố ý mới tính vi phạm: ảnh giả, spam, sai vị trí, sai loại dù AI đã cảnh báo. '
           'Trùng, đã xử lý, thiếu thông tin không tính.\n'
           '• AI không bao giờ tự ghi vi phạm; chỉ Kiểm duyệt viên ghi (có lưu người ghi).\n'
-          '• Đủ ${Fmt.so(md['strike_limit'])} vi phạm: khóa QUYỀN GỬI BÁO CÁO (vẫn đăng nhập, xem bản đồ, '
-          'nhận cảnh báo). Vi phạm không tự hết hạn; Ban quản lý mở khóa kèm lý do.\n'
+          '• Đủ ${Fmt.so(md['strike_limit'])} vi phạm trong 1 tháng: khóa QUYỀN GỬI BÁO CÁO (vẫn đăng nhập, '
+          'xem bản đồ, nhận cảnh báo); Ban quản lý mở khóa kèm lý do. Chưa đủ thì sang tháng mới đếm lại từ 0.\n'
           '• Thu hồi: Ban quản lý thấy kiểm duyệt từ chối nhầm.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2364,8 +2365,13 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       subtitle: 'Ai duyệt / từ chối / nghiệm thu bao nhiêu trong $_tenKy',
       info:
           '• Duyệt / từ chối: số báo cáo người đó xét (không tính phần AI tự duyệt).\n'
-          '• Ghi vi phạm: số vi phạm người đó ghi. Bị thu hồi: số vi phạm Ban quản lý thấy ghi nhầm '
-          'và thu hồi; càng nhiều càng cần xem lại cách kiểm duyệt.\n'
+          '• Ghi vi phạm: số vi phạm người đó ghi. Bị thu hồi: số vi phạm bị xác định ghi nhầm '
+          '(qua kiểm tra lại hoặc Ban quản lý thu hồi). Tỉ lệ bị thu hồi càng cao càng cần xem lại.\n'
+          '• AI không đồng ý: từ chối vì ảnh giả / sai loại / spam trong khi AI nhận đúng loại người dân '
+          'chọn (độ tin cậy từ 60%).\n'
+          '• Gắn cờ đỏ khi: từ 30% vi phạm đã ghi bị thu hồi (ít nhất 2), tỉ lệ từ chối cao gấp đôi '
+          'trung bình nhóm (xét từ 10 báo cáo), hoặc từ 3 lần AI không đồng ý.\n'
+          '• Bấm vào từng người để xem nhật ký, thu hồi vi phạm sai hoặc gửi cảnh cáo.\n'
           '• Nghiệm thu: đạt / chưa đạt người đó quyết định.',
       child: ds.isEmpty
           ? const DashEmpty('Chưa có hoạt động kiểm duyệt trong kỳ')
@@ -2382,7 +2388,24 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
 
   Widget _dongKiemDuyet(Map<String, dynamic> x) {
     final biThuHoi = Fmt.so(x['overturned']);
-    return Padding(
+    final coCo = _l(x['flags']).map((e) => '$e').toList(); // [PHIÊN 25] dấu hiệu từ chối sai
+    final aiKhac = Fmt.so(x['ai_disagree']);
+    final canhCao = Fmt.so(x['warnings']);
+    return InkWell(
+      // [PHIÊN 25] Bấm vào: nhật ký kiểm duyệt trong kỳ đang xem
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ModeratorLogScreen(
+            id: '${x['id']}',
+            ten: '${x['name']}',
+            tenKy: _tenKy,
+            from: _ky['from']?.toString(),
+            to: _ky['to']?.toString(),
+          ),
+        ),
+      ),
+      child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2415,6 +2438,28 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                   'Nghiệm thu: ${Fmt.so(x['verified_pass'])} đạt · ${Fmt.so(x['verified_fail'])} chưa đạt',
                   style: const TextStyle(fontSize: 12, color: DashColors.ink2),
                 ),
+                // [PHIÊN 25] tỉ lệ bị thu hồi, AI không đồng ý, cảnh cáo
+                if (Fmt.so(x['violations']) > 0 || aiKhac > 0 || canhCao > 0)
+                  Text(
+                    [
+                      if (Fmt.so(x['violations']) > 0) 'bị thu hồi ${Fmt.phanTram(x['overturn_rate'])}',
+                      if (aiKhac > 0) '$aiKhac lần AI không đồng ý',
+                      if (canhCao > 0) '$canhCao lần bị cảnh cáo',
+                    ].join(' · '),
+                    style: const TextStyle(fontSize: 12, color: DashColors.ink2),
+                  ),
+                for (final c in coCo)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(
+                      c,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.nguy,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -2434,7 +2479,9 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                 ),
               ),
             ),
+          const Icon(Icons.chevron_right_rounded, color: DashColors.ink2),
         ],
+      ),
       ),
     );
   }

@@ -284,5 +284,9 @@ exports.resendVerification = async (req, res) => {
 // App gọi khi mở lại để kiểm tra token còn hạn và lấy role mới nhất
 exports.me = async (req, res) => {
   await fb.capNhatXacMinh(req.user).catch(() => {}); // [PHIÊN 24]
+  // [PHIÊN 25] Sang tháng mới thì số vi phạm (chưa bị khóa) đếm lại theo tháng mới
+  if (req.user.reject_strikes > 0 && !req.user.report_locked) {
+    req.user.reject_strikes = await require('../services/strikeService').demLai(req.user._id).catch(() => req.user.reject_strikes);
+  }
   res.json({ user: thongTinUser(req.user) });
 };

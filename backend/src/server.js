@@ -76,8 +76,10 @@ app.use('/api/dashboard', require('./routes/dashboardRoutes')); // [PHIÊN 14] D
 app.use('/api/report-sessions', require('./routes/reportSessionRoutes')); // [PHIÊN 14B] tiến độ gửi phản ánh
 app.use('/api/assistant', require('./routes/assistantRoutes')); // [PHIÊN 14E] trợ lý điều hành AI (Gemini)
 app.use('/api/tasks', require('./routes/taskRoutes')); // [PHIÊN 21] việc của Nhân viên hiện trường
+app.use('/api/appeals', require('./routes/appealRoutes')); // [PHIÊN 25] yêu cầu kiểm tra lại khi bị khóa
 require('./services/pushService').khoiDong(); // [PHIÊN 7B] kiểm tra Firebase khi khởi động
 require('./services/overdueService').khoiDong(); // [PHIÊN 21] nhắc Ban quản lý sự cố quá hạn xử lý
+require('./services/strikeService').khoiDongLamMoiThang(); // [PHIÊN 25] vi phạm đếm lại từ 0 mỗi tháng
 // [PHIÊN 14D] Đã bỏ loại Ngập nước nên không còn hẹn giờ cho sự cố ngập tự hết hạn (expiryService)
 
 // Bắt lỗi chung (vd: ảnh quá 5MB, không phải file ảnh) để trả JSON thay vì trang lỗi HTML

@@ -21,6 +21,12 @@ const userSchema = new mongoose.Schema({
   email_verified: { type: Boolean, default: false },
   firebase_uid: { type: String, unique: true, sparse: true },
   auth_provider: { type: String, enum: ['password', 'google'], default: 'password' },
+  // [PHIÊN 25] Ban quản lý cảnh cáo Kiểm duyệt viên (từ chối / ghi vi phạm sai), lưu lại để theo dõi
+  moderator_warnings: [{
+    at: { type: Date, default: Date.now },
+    by: { type: require('mongoose').Schema.Types.ObjectId, ref: 'User', default: null },
+    reason: { type: String, default: '' }
+  }],
   // [PHIÊN 21] 4 vai trò: citizen (Người dân), moderator (Kiểm duyệt viên),
   // field_officer (Nhân viên hiện trường), manager (Ban quản lý). Xem config/roles.js
   // 'user', 'admin' là tên cũ: giữ trong enum để đọc được dữ liệu cũ, khởi động sẽ tự đổi sang tên mới

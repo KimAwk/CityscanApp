@@ -73,7 +73,8 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     final sc = tk['incidents'] ?? {};
     int so(dynamic x) => (x as num?)?.toInt() ?? 0;
     setState(() {
-      _choDuyet = so(sc['pending_review']) + so(sc['pending_verification']);
+      // [PHIÊN 25] + yêu cầu kiểm tra lại đang chờ mình xem
+      _choDuyet = so(sc['pending_review']) + so(sc['pending_verification']) + so(tk['appeals_pending']);
       _quaHan = so(sc['overdue']);
     });
   }

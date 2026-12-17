@@ -19,6 +19,7 @@ import '../widgets/thong_bao_app.dart'; // [PHIÊN 16]
 import '../guide_content.dart';
 import '../services/vi_tri.dart'; // [PHIÊN 23]
 import '../widgets/the_xac_minh_email.dart'; // [PHIÊN 24]
+import '../widgets/the_kiem_tra_lai.dart'; // [PHIÊN 25]
 
 // [PHIÊN 4] Câu hỏi theo từng loại sự cố
 // Mã (bên trái) gửi lên server, PHẢI khớp với MUC_GOC trong backend/src/services/severityService.js
@@ -321,10 +322,12 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
   Widget _nhacViPham() => KhungThongBao(
     loai: LoaiThongBao.loi,
     icon: Icons.gpp_maybe_rounded,
-    tieuDe: 'Đủ $_gioiHanViPham vi phạm sẽ bị khóa quyền gửi báo cáo',
+    // [PHIÊN 25] Vi phạm tính theo tháng
+    tieuDe: 'Đủ $_gioiHanViPham vi phạm trong 1 tháng sẽ bị khóa quyền gửi báo cáo',
     noiDung:
-        'Ảnh giả, spam, sai vị trí hoặc cố chọn sai loại khi AI đã cảnh báo sẽ tính 1 vi phạm.'
-        '${_soLanViPham == null ? '' : ' Bạn đang có $_soLanViPham/$_gioiHanViPham vi phạm.'}',
+        'Ảnh giả, spam, sai vị trí hoặc cố chọn sai loại khi AI đã cảnh báo sẽ tính 1 vi phạm. '
+        'Chưa đủ $_gioiHanViPham thì sang tháng mới được đếm lại từ 0.'
+        '${_soLanViPham == null ? '' : ' Tháng này bạn có $_soLanViPham/$_gioiHanViPham vi phạm.'}',
   );
 
   // Hộp cảnh báo chung: trả về true (bấm nút đồng ý), false (bấm nút còn lại), null (bấm ra ngoài)
@@ -402,7 +405,10 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
       tieuDe: 'Có thể bạn chọn sai loại sự cố',
       noiDung:
           'AI nhận ra ảnh là "${_ten(_aiLoai)}"$tinCay nhưng bạn chọn "${_ten(loaiChon)}". '
-          'Báo cáo sẽ chờ kiểm duyệt viên duyệt và bạn cần mô tả rõ sự cố.',
+          'Báo cáo sẽ chờ kiểm duyệt viên duyệt và bạn cần mô tả rõ sự cố. '
+          // [PHIÊN 25] Sửa đúng loại rồi duyệt vẫn tính vi phạm
+          'Nếu kiểm duyệt viên xác nhận đúng là "${_ten(_aiLoai)}", bạn bị tính 1 vi phạm '
+          'kể cả khi sự cố vẫn được duyệt.',
       nutDongY: 'Vẫn chọn ${_ten(loaiChon)}',
       nutKhac: 'Dùng ${_ten(_aiLoai)}',
       iconNutKhac: kCategoryIcons[_aiLoai] ?? Icons.auto_awesome_rounded,
@@ -1982,8 +1988,8 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
       ),
       const SizedBox(height: 6),
       Text(
-        'Tài khoản có $_gioiHanViPham báo cáo bị từ chối vì lỗi cố ý '
-        '(ảnh giả, spam, sai vị trí hoặc sai loại dù AI đã cảnh báo).',
+        'Tài khoản có $_gioiHanViPham vi phạm trong 1 tháng vì lỗi cố ý '
+        '(ảnh giả, spam, sai vị trí hoặc cố chọn sai loại dù AI đã cảnh báo).',
         textAlign: TextAlign.center,
         style: const TextStyle(color: AppColors.chu2, fontSize: 14),
       ),
@@ -2001,12 +2007,8 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
             'xem lịch sử báo cáo, xác nhận "Vẫn còn / Đã hết".',
       ),
       const SizedBox(height: 10),
-      const KhungThongBao(
-        loai: LoaiThongBao.thongTin,
-        icon: Icons.support_agent_rounded,
-        tieuDe: 'Muốn mở khóa?',
-        noiDung: 'Liên hệ Ban quản lý để được xem lại. Khi được mở khóa, số vi phạm đếm lại từ 0.',
-      ),
+      // [PHIÊN 25] Yêu cầu kiểm tra lại (tối đa 2 lần mỗi lần bị khóa) thay cho "liên hệ Ban quản lý"
+      TheKiemTraLai(khiDuocMoKhoa: _kiemTraKhoaGui),
       const SizedBox(height: 16),
       OutlinedButton.icon(
         onPressed: _kiemTraKhoaGui,

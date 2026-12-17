@@ -25,6 +25,8 @@ const {
   HAN_XU_LY_GIO, TRANG_THAI_MO, daQuaHan, hanXuLy, lucDuyet
 } = require('../config/incidentFlow');
 const { SO_LAN_KHOA, TEN_VI_PHAM } = require('../config/violations');
+// [PHIÊN 25] AI nhận đúng loại người dân chọn với độ tin cậy từ mức này mà vẫn bị từ chối -> "AI không đồng ý"
+const NGUONG_AI_DONG_Y = 0.6;
 
 // Phiên gửi phản ánh không thao tác quá lâu thì coi là bỏ dở
 const PHUT_BO_DO = 30;
@@ -240,6 +242,7 @@ const xacDinhKy = (now, { range, month, compare, from, to } = {}) => {
 // ===================== TÍNH TOÁN CHÍNH =====================
 
 exports.KHOANG = KHOANG;
+exports.xacDinhKy = xacDinhKy; // [PHIÊN 25] nhật ký kiểm duyệt viên dùng chung cách tính kỳ
 exports.ketQuaAI = ketQuaAI;
 exports.khuVuc = khuVuc;
 exports.HAN_XU_LY_GIO = HAN_XU_LY_GIO; // [PHIÊN 14E] trợ lý điều hành dùng chung hạn xử lý
@@ -716,6 +719,14 @@ exports.tinhDashboard = ({
       approved: bcXet.filter(r => r.status === 'confirmed').length,
       rejected: bcXet.filter(r => r.status === 'rejected').length,
       violations: vpCua.length,
+      // [PHIÊN 25] "AI không đồng ý": từ chối vì ảnh giả / sai loại / spam trong khi AI nhận đúng loại
+      // người dân chọn với độ tin cậy cao -> dấu hiệu từ chối sai
+      ai_disagree: bcXet.filter(r => r.status === 'rejected' &&
+        ['fake_image', 'wrong_type', 'spam'].includes(r.reject_code) &&
+        r.ai_predicted_category && r.ai_predicted_category === r.category_code &&
+        (r.ai_confidence_score || 0) >= NGUONG_AI_DONG_Y).length,
+      // [PHIÊN 25] số lần bị Ban quản lý cảnh cáo trong kỳ
+      warnings: (u.moderator_warnings || []).filter(w => trong(w.at, tu, den)).length,
       // Vi phạm người này ghi mà Ban quản lý thu hồi (từ chối sai): chỉ số kiểm tra chéo
       overturned: violations.filter(v => String(v.moderator_id) === id && v.revoked && v.revoked_kind === 'single' &&
         trong(v.created_at, tu, den)).length,
@@ -724,9 +735,30 @@ exports.tinhDashboard = ({
     };
   })
     .filter(m => m.approved + m.rejected + m.verified_pass + m.verified_fail > 0 || m.role === 'moderator')
-    .map(m => ({ ...m, reject_rate: tiLe(m.rejected, m.approved + m.rejected) }))
-    .sort((a, b) => (b.approved + b.rejected + b.verified_pass + b.verified_fail) -
-      (a.approved + a.rejected + a.verified_pass + a.verified_fail));
+    .map(m => ({
+      ...m,
+      reject_rate: tiLe(m.rejected, m.approved + m.rejected),
+      overturn_rate: tiLe(m.overturned, m.violations) // [PHIÊN 25] tỉ lệ vi phạm ghi ra bị thu hồi
+    }));
+  // [PHIÊN 25] CẢNH BÁO KIỂM DUYỆT VIÊN có dấu hiệu từ chối sai (so với trung bình cả nhóm trong kỳ)
+  const coMau = moderators.filter(m => m.approved + m.rejected >= 5);
+  const tongXet = coMau.reduce((t, m) => t + m.approved + m.rejected, 0);
+  const tbTuChoi = tongXet ? coMau.reduce((t, m) => t + m.rejected, 0) / tongXet : null;
+  moderators.forEach(m => {
+    const co = [];
+    if (m.overturned >= 2 && (m.overturn_rate || 0) >= 0.3) {
+      co.push(`${Math.round(m.overturn_rate * 100)}% vi phạm đã ghi bị thu hồi`);
+    }
+    if (tbTuChoi !== null && m.approved + m.rejected >= 10 && m.reject_rate !== null &&
+        m.reject_rate >= Math.max(tbTuChoi * 2, tbTuChoi + 0.2)) {
+      co.push(`Từ chối ${Math.round(m.reject_rate * 100)}%, trung bình nhóm ${Math.round(tbTuChoi * 100)}%`);
+    }
+    if (m.ai_disagree >= 3) co.push(`${m.ai_disagree} lần từ chối dù AI nhận đúng loại`);
+    m.flags = co;
+  });
+  moderators.sort((a, b) => (b.flags.length - a.flags.length) ||
+    ((b.approved + b.rejected + b.verified_pass + b.verified_fail) -
+      (a.approved + a.rejected + a.verified_pass + a.verified_fail)));
   const biKhoaGui = users.filter(u => u.report_locked);
   const theoLyDoTuChoi = {};
   bcKy.filter(r => r.status === 'rejected').forEach(r => {
@@ -743,8 +775,11 @@ exports.tinhDashboard = ({
     active_violations: violations.filter(v => !v.revoked).length,
     locked_accounts: biKhoaGui.length,
     newly_locked: biKhoaGui.filter(u => trong(u.report_locked_at, tu, den)).length,
+    // [PHIÊN 25] vi phạm tính theo tháng: dùng số vi phạm tháng này đã lưu trên tài khoản
     near_lock: users.filter(u => !u.report_locked && u.role === 'citizen' &&
-      violations.filter(v => !v.revoked && String(v.user_id) === String(u._id)).length === SO_LAN_KHOA - 1).length,
+      (u.reject_strikes || 0) === SO_LAN_KHOA - 1).length,
+    average_reject_rate: tbTuChoi, // [PHIÊN 25]
+    flagged_moderators: moderators.filter(m => m.flags.length).length,
     moderators
   };
 
@@ -872,6 +907,14 @@ exports.tinhDashboard = ({
       type: operations.verification.first_pass_rate >= 0.8 ? 'good' : 'warning',
       text: `${pct(operations.verification.first_pass_rate)} việc nghiệm thu đạt ngay lần đầu ` +
         `(${quaNghiemThu.length} việc đóng qua nghiệm thu trong ${ky.label})`
+    });
+  }
+  // [PHIÊN 25] Kiểm duyệt viên có dấu hiệu từ chối sai
+  if (moderation.flagged_moderators > 0) {
+    highlights.push({
+      type: 'warning',
+      text: `${moderation.flagged_moderators} kiểm duyệt viên có dấu hiệu từ chối / ghi vi phạm sai, ` +
+        'xem mục Kiểm tra chéo kiểm duyệt viên'
     });
   }
   if (moderation.locked_accounts > 0) {

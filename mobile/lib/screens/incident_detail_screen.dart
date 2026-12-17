@@ -122,6 +122,45 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     }
   }
 
+  // [PHIÊN 25] Số người sẽ bị tính vi phạm nếu duyệt với loại đang chọn: người gửi cố tình chọn sai
+  // (AI đã cảnh báo khác loại, người gửi vẫn chọn loại khác) và loại đang chọn trùng loại AI nhận ra.
+  // Giống luật ở backend (approveIncident)
+  int _soBiTinhKhiDuyet([String? loai]) {
+    final l = loai ?? _loaiChon;
+    return _reports.where((r) =>
+        (r['status'] == 'pending_ai' || r['status'] == 'pending_review') &&
+        r['auto_approved'] != true &&
+        r['auto_decision'] == 'category_mismatch' &&
+        r['category_code'] != l &&
+        r['ai_predicted_category'] == l).length;
+  }
+
+  // [PHIÊN 25] Đổi loại sự cố: hỏi lại cho chắc (đổi loại có thể làm người gửi bị tính vi phạm)
+  Future<void> _doiLoai(String? moi) async {
+    if (moi == null || moi == _loaiChon) return;
+    final tenCu = kCategoryNames[_loaiChon] ?? 'loại hiện tại';
+    final tenMoi = kCategoryNames[moi] ?? moi;
+    final soBiTinh = _soBiTinhKhiDuyet(moi);
+    final dongY = await hienHopThoai<bool>(
+      context,
+      loai: LoaiThongBao.canhBao,
+      icon: Icons.swap_horiz_rounded,
+      tieuDe: 'Đổi sang $tenMoi?',
+      noiDung: 'Bạn có chắc muốn đổi loại sự cố từ $tenCu sang $tenMoi không?',
+      chiTiet: [
+        if (soBiTinh > 0)
+          '$soBiTinh người gửi đã chọn loại khác dù AI cảnh báo ảnh là $tenMoi. '
+              'Khi bấm Duyệt, mỗi người bị tính 1 vi phạm và nhận thông báo đã bị sửa loại.',
+        'Loại mới áp dụng khi bạn bấm Duyệt / Cập nhật.',
+      ],
+      nut: [
+        const NutHopThoai('Hủy', false),
+        NutHopThoai('Đổi sang $tenMoi', true, chinh: true),
+      ],
+    );
+    if (dongY == true && mounted) setState(() => _loaiChon = moi);
+  }
+
   void _duyet() {
     if (_mucChon == null) {
       _bao('Chọn mức độ trước khi duyệt', loai: LoaiThongBao.canhBao);
@@ -828,8 +867,19 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
               // [PHIÊN 21] Đã có nhân viên nhận việc thì không đổi loại nữa
               onChanged: _dangGui || _dangXuLy.contains(_suCo!['status'])
                   ? null
-                  : (v) => setState(() => _loaiChon = v),
+                  : _doiLoai, // [PHIÊN 25] hỏi lại trước khi đổi loại
             ),
+            // [PHIÊN 25] Báo trước: duyệt với loại này sẽ tính vi phạm cho người cố tình chọn sai loại
+            if (_soBiTinhKhiDuyet() > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 2, bottom: 4),
+                child: Text(
+                  '${_soBiTinhKhiDuyet()} người gửi đã chọn loại khác dù AI cảnh báo đây là '
+                  '${kCategoryNames[_loaiChon] ?? 'loại này'}. Duyệt với loại này sẽ tính mỗi người 1 vi phạm '
+                  '(sự cố vẫn được giữ để xử lý).',
+                  style: const TextStyle(fontSize: 12, color: AppColors.nguy, height: 1.4),
+                ),
+              ),
             const SizedBox(height: 8),
             Text(aiGoiY != null
                 ? 'Mức độ (AI gợi ý: $aiGoiY):'

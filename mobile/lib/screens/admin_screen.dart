@@ -4,6 +4,7 @@ import '../config.dart';
 import '../services/api_service.dart';
 import '../widgets/severity_chip.dart';
 import 'admin_users_screen.dart';
+import 'appeal_review_screen.dart'; // [PHIÊN 25]
 import 'incident_detail_screen.dart';
 import '../theme/app_theme.dart'; // [PHIÊN 15]
 import '../widgets/thong_bao_app.dart'; // [PHIÊN 16]
@@ -39,6 +40,7 @@ class _AdminScreenState extends State<AdminScreen> {
   List<dynamic>? _choDuyet; // null = đang tải
   List<dynamic>? _dangXuLy;
   List<dynamic>? _choNghiemThu; // [PHIÊN 21]
+  List<dynamic>? _kiemTraLai; // [PHIÊN 25] yêu cầu kiểm tra lại đang chờ mình xem
 
   final _timController = TextEditingController();
   String _tuKhoa = '';
@@ -65,11 +67,13 @@ class _AdminScreenState extends State<AdminScreen> {
       _choDuyet = null;
       _dangXuLy = null;
       _choNghiemThu = null;
+      _kiemTraLai = null;
     });
     final ketQua = await Future.wait([
       ApiService.getAdminIncidents('pending'),
       ApiService.getAdminIncidents('approved'),
       ApiService.getAdminIncidents('verify'),
+      ApiService.getAppeals(), // [PHIÊN 25]
     ]);
     if (!mounted) return;
 
@@ -80,6 +84,7 @@ class _AdminScreenState extends State<AdminScreen> {
       _choDuyet = ketQua[0] ?? [];
       _dangXuLy = ketQua[1] ?? [];
       _choNghiemThu = ketQua[2] ?? [];
+      _kiemTraLai = ketQua[3] ?? [];
     });
   }
 
@@ -305,8 +310,8 @@ class _AdminScreenState extends State<AdminScreen> {
     final choNghiemThu = _loc(_choNghiemThu, true);
 
     return DefaultTabController(
-      length: 3,
-      initialIndex: widget.tabBanDau.clamp(0, 2),
+      length: 4,
+      initialIndex: widget.tabBanDau.clamp(0, 3),
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Duyệt và nghiệm thu'),
@@ -334,6 +339,7 @@ class _AdminScreenState extends State<AdminScreen> {
               Tab(text: 'Chờ duyệt${_dem(_choDuyet, choDuyet)}'),
               Tab(text: 'Chờ nghiệm thu${_dem(_choNghiemThu, choNghiemThu)}'),
               Tab(text: 'Đang xử lý${_dem(_dangXuLy, dangXuLy)}'),
+              Tab(text: 'Kiểm tra lại${_kiemTraLai == null || _kiemTraLai!.isEmpty ? '' : ' (${_kiemTraLai!.length})'}'),
             ],
           ),
         ),
@@ -346,12 +352,79 @@ class _AdminScreenState extends State<AdminScreen> {
                   _danhSach(_choDuyet, choDuyet, false, 'Không có sự cố chờ duyệt'),
                   _danhSach(_choNghiemThu, choNghiemThu, true, 'Không có việc chờ nghiệm thu'),
                   _danhSach(_dangXuLy, dangXuLy, true, 'Không có sự cố đang chờ xử lý'),
+                  _dsKiemTraLai(), // [PHIÊN 25]
                 ],
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  // [PHIÊN 25] Tab "Kiểm tra lại": người dân bị khóa quyền gửi báo cáo yêu cầu xem lại vi phạm.
+  // Kiểm duyệt viên chỉ thấy yêu cầu lần 1 và không phải vi phạm do mình ghi; lần 2 lên Ban quản lý
+  Widget _dsKiemTraLai() {
+    final ds = _kiemTraLai;
+    if (ds == null) return const DanhSachXuong();
+    return RefreshIndicator(
+      onRefresh: _taiLai,
+      child: ds.isEmpty
+          ? ListView(
+              padding: const EdgeInsets.all(32),
+              children: const [
+                SizedBox(height: 40),
+                Center(child: OBieuTuong(Icons.gavel_rounded, AppColors.tot, size: 60)),
+                SizedBox(height: 14),
+                Text(
+                  'Không có yêu cầu kiểm tra lại',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                ),
+                SizedBox(height: 6),
+                Text(
+                  'Người dân bị khóa quyền gửi báo cáo được yêu cầu xem lại tối đa 2 lần. '
+                  'Vi phạm do bạn ghi sẽ do người khác xem.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.chu2),
+                ),
+              ],
+            )
+          : ListView.builder(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+              itemCount: ds.length,
+              itemBuilder: (_, i) {
+                final a = Map<String, dynamic>.from(ds[i] as Map);
+                final u = a['user'] as Map?;
+                final soViPham = ((a['violations'] as List?) ?? []).length;
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+                    title: Text('${u?['name'] ?? 'Người dân'}',
+                        style: const TextStyle(fontWeight: FontWeight.w800)),
+                    subtitle: Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Lần ${a['attempt']}/2 · $soViPham vi phạm'
+                        '${a['level'] == 'manager' ? ' · chuyển Ban quản lý' : ''}\n${a['message'] ?? ''}',
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(height: 1.4),
+                      ),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () async {
+                      final xong = await Navigator.push<bool>(
+                        context,
+                        MaterialPageRoute(builder: (_) => AppealReviewScreen(appeal: a)),
+                      );
+                      if (xong == true && mounted) _taiLai();
+                    },
+                  ),
+                );
+              },
+            ),
     );
   }
 
@@ -663,4 +736,4 @@ class _AdminScreenState extends State<AdminScreen> {
       ),
     ],
   );
-}
+}

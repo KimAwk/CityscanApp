@@ -25,7 +25,8 @@ exports.layDuLieu = async () => {
         'approved_at auto_approved_at reviewed_by assignee assigned_at completion.by completion.submitted_at ' +
         'completion.ai_status completion.distance_m verification return_count ai_flag_count resolved_via history')
       .lean(),
-    User.find().select('username full_name avatar_url is_locked created_at role report_locked report_locked_at').lean(),
+    User.find().select('username full_name avatar_url is_locked created_at role report_locked report_locked_at ' +
+      'reject_strikes moderator_warnings').lean(), // [PHIÊN 25]
     ReportSession.find().lean(),
     Violation.find().select('user_id reason_code moderator_id created_at revoked revoked_at revoked_kind').lean()
   ]);

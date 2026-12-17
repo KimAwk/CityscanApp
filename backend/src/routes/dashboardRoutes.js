@@ -7,5 +7,8 @@ const { verifyToken, requireManager } = require('../middleware/auth');
 router.use(verifyToken, requireManager);
 
 router.get('/', dashboardController.getDashboard);
+// [PHIÊN 25] Soát kiểm duyệt viên: nhật ký từ chối / ghi vi phạm, cảnh cáo
+router.get('/moderators/:id', require('../controllers/moderatorReviewController').getLog);
+router.post('/moderators/:id/warn', require('../controllers/moderatorReviewController').warn);
 
 module.exports = router;

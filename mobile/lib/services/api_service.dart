@@ -301,6 +301,57 @@ class ApiService {
     }
   }
 
+  // ================= [PHIÊN 25] YÊU CẦU KIỂM TRA LẠI KHI BỊ KHÓA =================
+
+  // Người dân: tình trạng yêu cầu { locked, max, used, can_appeal, pending, last }. null = lỗi mạng
+  static Future<Map<String, dynamic>?> getMyAppeal() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/appeals/mine'), headers: await _headers())
+          .timeout(_timeout);
+      _checkAuth(response);
+      if (response.statusCode == 200) return Map<String, dynamic>.from(_decode(response));
+    } catch (_) {}
+    return null;
+  }
+
+  // Người dân gửi yêu cầu kiểm tra lại (kèm lời giải thích)
+  static Future<Map<String, dynamic>> createAppeal(String message) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/appeals'),
+            headers: await _headers(),
+            body: jsonEncode({'message': message}),
+          )
+          .timeout(_timeout);
+      _checkAuth(response);
+      final data = _decode(response);
+      return {
+        'success': response.statusCode == 201,
+        'message': _message(data, 'Không gửi được yêu cầu'),
+      };
+    } catch (_) {
+      return {'success': false, 'message': _loiKetNoi};
+    }
+  }
+
+  // Kiểm duyệt viên / Ban quản lý: các yêu cầu đang chờ mình xem. null = lỗi
+  static Future<List<dynamic>?> getAppeals() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/appeals'), headers: await _headers())
+          .timeout(_timeout);
+      _checkAuth(response);
+      if (response.statusCode == 200) return (_decode(response)['appeals'] as List?) ?? [];
+    } catch (_) {}
+    return null;
+  }
+
+  // Xét yêu cầu: thu hồi các vi phạm ghi sai (rỗng = giữ nguyên) + kết luận
+  static Future<Map<String, dynamic>> decideAppeal(String id, List<String> revokeIds, String note) =>
+      _postAdmin('/appeals/$id/decide', {'revoke_ids': revokeIds, 'note': note}, 'Không gửi được kết quả');
+
   // Duyệt sự cố: chốt mức độ, sửa loại nếu cần
   static Future<Map<String, dynamic>> approveIncident(
           String id, String severity, String? categoryCode) =>
@@ -821,6 +872,21 @@ class ApiService {
   static Future<Map<String, dynamic>> revokeViolation(String violationId, String reason) =>
       _goi('POST', '/users/violations/$violationId/revoke',
           body: {'reason': reason}, loiMacDinh: 'Thu hồi vi phạm thất bại');
+
+  // [PHIÊN 25] Ban quản lý soát kiểm duyệt viên: nhật ký từ chối / ghi vi phạm trong kỳ đang xem
+  // from / to: mốc ISO lấy từ period của Dashboard
+  static Future<Map<String, dynamic>> getModeratorLog(String id, {String? from, String? to}) {
+    final q = [
+      if (from != null) 'from=${Uri.encodeQueryComponent(from)}',
+      if (to != null) 'to=${Uri.encodeQueryComponent(to)}',
+    ].join('&');
+    return _goi('GET', '/dashboard/moderators/$id${q.isEmpty ? '' : '?$q'}',
+        loiMacDinh: 'Không tải được nhật ký kiểm duyệt');
+  }
+
+  static Future<Map<String, dynamic>> warnModerator(String id, String reason) =>
+      _goi('POST', '/dashboard/moderators/$id/warn',
+          body: {'reason': reason}, loiMacDinh: 'Gửi cảnh cáo thất bại');
 
   static Future<Map<String, dynamic>> unlockReport(String userId, String reason) =>
       _goi('POST', '/users/$userId/unlock-report',

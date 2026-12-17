@@ -33,6 +33,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     'report_locked': Icons.lock_person_rounded,
     'report_unlocked': Icons.lock_open_rounded,
     'violation_revoked': Icons.gpp_good_rounded,
+    'appeal_new': Icons.rate_review_rounded, // [PHIÊN 25]
+    'appeal_result': Icons.gavel_rounded,
+    'moderator_warning': Icons.report_gmailerrorred_rounded,
+    'moderator_flag': Icons.flag_rounded,
   };
   static const Map<String, Color> _mau = {
     'report_approved': AppColors.tot,
@@ -49,6 +53,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     'report_locked': AppColors.nguy,
     'report_unlocked': AppColors.tot,
     'violation_revoked': AppColors.tot,
+    'appeal_new': AppColors.cam, // [PHIÊN 25]
+    'appeal_result': AppColors.chu2,
+    'moderator_warning': AppColors.nguy,
+    'moderator_flag': AppColors.cam,
   };
 
   @override
@@ -235,4 +243,4 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             ),
     );
   }
-}
+}
