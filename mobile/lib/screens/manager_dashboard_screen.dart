@@ -2233,10 +2233,10 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
           '• Duyệt / từ chối: số báo cáo người đó xét (không tính phần AI tự duyệt).\n'
           '• Ghi vi phạm: số vi phạm người đó ghi. Bị thu hồi: số vi phạm bị xác định ghi nhầm '
           '(qua kiểm tra lại hoặc Ban quản lý thu hồi). Tỉ lệ bị thu hồi càng cao càng cần xem lại.\n'
-          '• AI không đồng ý: từ chối vì ảnh giả / sai loại / spam trong khi AI nhận đúng loại người dân '
+          '• Từ chối ngược với AI: từ chối vì ảnh giả / sai loại / spam trong khi AI nhận đúng loại người dân '
           'chọn (độ tin cậy từ 60%).\n'
           '• Gắn cờ đỏ khi: từ 30% vi phạm đã ghi bị thu hồi (ít nhất 2), tỉ lệ từ chối cao gấp đôi '
-          'trung bình nhóm (xét từ 10 báo cáo), hoặc từ 3 lần AI không đồng ý.\n'
+          'trung bình nhóm (xét từ 10 báo cáo), hoặc từ 3 lần từ chối ngược với AI.\n'
           '• Bấm vào từng người để xem nhật ký, thu hồi vi phạm sai hoặc gửi cảnh cáo.\n'
           '• Nghiệm thu: đạt / chưa đạt người đó quyết định.',
       child: ds.isEmpty
@@ -2309,7 +2309,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                   Text(
                     [
                       if (Fmt.so(x['violations']) > 0) 'bị thu hồi ${Fmt.phanTram(x['overturn_rate'])}',
-                      if (aiKhac > 0) '$aiKhac lần AI không đồng ý',
+                      if (aiKhac > 0) '$aiKhac lần từ chối ngược với AI',
                       if (canhCao > 0) '$canhCao lần bị cảnh cáo',
                     ].join(' · '),
                     style: const TextStyle(fontSize: 12, color: DashColors.ink2),

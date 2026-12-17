@@ -10,6 +10,10 @@ import '../widgets/thong_bao_app.dart';
 // Các lần từ chối + ghi vi phạm trong kỳ đang xem: ảnh, loại người dân chọn, loại AI thấy,
 // "AI không đồng ý", vi phạm còn hiệu lực hay đã bị thu hồi. Thu hồi vi phạm sai ngay tại đây,
 // hoặc gửi cảnh cáo cho kiểm duyệt viên
+// [PHIÊN 26] - Chọn khoảng xem ngay tại màn này: kỳ đang xem trên Dashboard · chọn 1 tháng bất kỳ ·
+//              3 tháng qua · tất cả (không còn bị giới hạn trong tháng đang xem)
+//            - Đổi "AI không đồng ý" thành "Ngược với AI", có nút giải thích riêng
+//            - Ô số liệu và bộ lọc không còn bị che chữ trên màn hình hẹp
 class ModeratorLogScreen extends StatefulWidget {
   final String id;
   final String ten;
@@ -32,7 +36,83 @@ class ModeratorLogScreen extends StatefulWidget {
 class _ModeratorLogScreenState extends State<ModeratorLogScreen> {
   Map<String, dynamic>? _d;
   String? _loi;
-  bool _chiAiKhac = false; // lọc: chỉ các lần AI không đồng ý
+  bool _chiAiKhac = false; // lọc: chỉ các lần từ chối ngược với AI
+  // [PHIÊN 26] ky: kỳ Dashboard · thang: 1 tháng chọn · 3t: 3 tháng qua · all: từ trước đến nay
+  String _khoang = 'ky';
+  DateTime? _thangChon; // tháng đang chọn (chế độ 'thang'), theo giờ Việt Nam
+
+  static String _hai(int n) => n.toString().padLeft(2, '0');
+  static String _tenThang(DateTime t) => 'tháng ${_hai(t.month)}/${t.year}';
+
+  String get _tenKhoang => switch (_khoang) {
+    'thang' => _tenThang(_thangChon!),
+    '3t' => '3 tháng qua',
+    'all' => 'từ trước đến nay',
+    _ => widget.tenKy,
+  };
+
+  // Mốc đầu tháng theo giờ Việt Nam (UTC+7), đổi ra UTC
+  static DateTime _dauThangVN(int nam, int thang) =>
+      DateTime.utc(nam, thang, 1).subtract(const Duration(hours: 7));
+
+  (String?, String?) get _tuDen {
+    final nay = DateTime.now();
+    final t = _thangChon;
+    return switch (_khoang) {
+      'thang' => (
+          _dauThangVN(t!.year, t.month).toIso8601String(),
+          _dauThangVN(t.year, t.month + 1).subtract(const Duration(milliseconds: 1)).toIso8601String(),
+        ),
+      '3t' => (nay.subtract(const Duration(days: 90)).toUtc().toIso8601String(), nay.toUtc().toIso8601String()),
+      'all' => (DateTime.utc(2024).toIso8601String(), nay.toUtc().toIso8601String()),
+      _ => (widget.from, widget.to),
+    };
+  }
+
+  // Chọn 1 trong 12 tháng gần nhất
+  Future<void> _chonThang() async {
+    final nay = DateTime.now();
+    final cacThang = [for (var i = 0; i < 12; i++) DateTime(nay.year, nay.month - i)];
+    final chon = await showModalBottomSheet<DateTime>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text('Xem nhật ký của tháng', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            ),
+            for (final t in cacThang)
+              ListTile(
+                title: Text(_tenThang(t)),
+                trailing: _khoang == 'thang' && _thangChon?.year == t.year && _thangChon?.month == t.month
+                    ? const Icon(Icons.check_rounded)
+                    : null,
+                onTap: () => Navigator.pop(ctx, t),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (chon == null || !mounted) return;
+    setState(() {
+      _khoang = 'thang';
+      _thangChon = chon;
+      _d = null;
+    });
+    _tai();
+  }
+
+  void _doiKhoang(String k) {
+    if (k == _khoang) return;
+    setState(() {
+      _khoang = k;
+      _d = null;
+    });
+    _tai();
+  }
 
   @override
   void initState() {
@@ -42,7 +122,8 @@ class _ModeratorLogScreenState extends State<ModeratorLogScreen> {
 
   Future<void> _tai() async {
     setState(() => _loi = null);
-    final kq = await ApiService.getModeratorLog(widget.id, from: widget.from, to: widget.to);
+    final (tu, den) = _tuDen;
+    final kq = await ApiService.getModeratorLog(widget.id, from: tu, to: den);
     if (!mounted) return;
     setState(() {
       if (kq['success'] == true && kq['data'] is Map) {
@@ -114,8 +195,27 @@ class _ModeratorLogScreenState extends State<ModeratorLogScreen> {
         child: Column(
           children: [
             Text('$so', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: mau)),
-            Text(nhan, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: AppColors.chu2)),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(nhan, maxLines: 1, style: const TextStyle(fontSize: 12, color: AppColors.chu2)),
+            ),
           ],
+        ),
+      );
+
+  void _giaiThichNguocAI() => showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Từ chối ngược với AI'),
+          content: const Text(
+            'Kiểm duyệt viên từ chối báo cáo với lý do ảnh giả, sai loại hoặc spam, '
+            'trong khi AI nhận ra trong ảnh đúng loại sự cố người dân đã chọn '
+            '(độ tin cậy từ 60%).\n\n'
+            'Không có nghĩa kiểm duyệt viên sai, chỉ là trường hợp nên xem lại ảnh. '
+            'Nếu đúng là từ chối nhầm, bấm "Thu hồi" ở vi phạm đó.\n\n'
+            'Từ 3 lần trong kỳ, kiểm duyệt viên bị gắn cờ trên Dashboard.',
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đã hiểu'))],
         ),
       );
 
@@ -180,7 +280,7 @@ class _ModeratorLogScreenState extends State<ModeratorLogScreen> {
                         const Padding(
                           padding: EdgeInsets.only(top: 3),
                           child: Text(
-                            'AI không đồng ý: AI nhận đúng loại người dân chọn',
+                            'Ngược với AI: AI thấy đúng loại người dân chọn',
                             style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.nguy),
                           ),
                         ),
@@ -252,18 +352,66 @@ class _ModeratorLogScreenState extends State<ModeratorLogScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
                 children: [
-                  Text('Nhật ký kiểm duyệt ${widget.tenKy}',
-                      style: const TextStyle(color: AppColors.chu2, fontSize: 13)),
+                  // [PHIÊN 26] Chọn khoảng xem: cuộn ngang, không bị che chữ
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final (ma, ten) in [
+                          ('ky', widget.tenKy.isEmpty ? 'Kỳ đang xem' : widget.tenKy),
+                          ('3t', '3 tháng qua'),
+                          ('all', 'Tất cả'),
+                        ]) ...[
+                          ChoiceChip(
+                            label: Text(ten),
+                            selected: _khoang == ma,
+                            onSelected: (_) => _doiKhoang(ma),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        ChoiceChip(
+                          avatar: const Icon(Icons.calendar_month_rounded, size: 18),
+                          label: Text(_khoang == 'thang' ? _tenThang(_thangChon!) : 'Chọn tháng'),
+                          selected: _khoang == 'thang',
+                          onSelected: (_) => _chonThang(),
+                        ),
+                      ],
+                    ),
+                  ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      _so('Từ chối', Fmt.so(tom['rejected'])),
-                      _so('Ghi vi phạm', Fmt.so(tom['violations'])),
-                      _so('Bị thu hồi', Fmt.so(tom['revoked']),
-                          mau: Fmt.so(tom['revoked']) > 0 ? AppColors.cam : null),
-                      _so('AI không\nđồng ý', Fmt.so(tom['ai_disagree']),
-                          mau: Fmt.so(tom['ai_disagree']) > 0 ? AppColors.nguy : null),
-                    ],
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
+                    decoration: BoxDecoration(
+                      color: AppColors.nen,
+                      borderRadius: BorderRadius.circular(AppTheme.boThe),
+                      border: Border.all(color: AppColors.vien),
+                    ),
+                    child: Column(
+                      children: [
+                        Text('Nhật ký kiểm duyệt $_tenKhoang',
+                            style: const TextStyle(color: AppColors.chu2, fontSize: 13)),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            _so('Từ chối', Fmt.so(tom['rejected'])),
+                            _so('Ghi vi phạm', Fmt.so(tom['violations'])),
+                            _so('Bị thu hồi', Fmt.so(tom['revoked']),
+                                mau: Fmt.so(tom['revoked']) > 0 ? AppColors.cam : null),
+                            _so('Ngược với AI', Fmt.so(tom['ai_disagree']),
+                                mau: Fmt.so(tom['ai_disagree']) > 0 ? AppColors.nguy : null),
+                          ],
+                        ),
+                        TextButton.icon(
+                          onPressed: _giaiThichNguocAI,
+                          icon: const Icon(Icons.info_outline, size: 16),
+                          label: const Text('"Ngược với AI" là gì?', style: TextStyle(fontSize: 12.5)),
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.chu2,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 14),
                   OutlinedButton.icon(
@@ -280,23 +428,31 @@ class _ModeratorLogScreenState extends State<ModeratorLogScreen> {
                         )),
                   ],
                   const SizedBox(height: 14),
-                  Row(
+                  const Text('Các lần từ chối / ghi vi phạm',
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                  const SizedBox(height: 6),
+                  // [PHIÊN 26] Lọc danh sách: 2 nút ngắn, tự xuống dòng nếu màn hẹp
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
                     children: [
-                      Text('Các lần từ chối / ghi vi phạm (${ds.length})',
-                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                      const Spacer(),
-                      FilterChip(
-                        label: const Text('AI không đồng ý'),
+                      ChoiceChip(
+                        label: Text('Tất cả (${tatCa.length})'),
+                        selected: !_chiAiKhac,
+                        onSelected: (_) => setState(() => _chiAiKhac = false),
+                      ),
+                      ChoiceChip(
+                        label: Text('Ngược với AI (${tatCa.where((x) => x['ai_disagree'] == true).length})'),
                         selected: _chiAiKhac,
-                        onSelected: (b) => setState(() => _chiAiKhac = b),
+                        onSelected: (_) => setState(() => _chiAiKhac = true),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 4),
                   if (ds.isEmpty)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 24),
-                      child: Text('Không có mục nào trong kỳ này',
+                      child: Text('Không có mục nào trong khoảng này',
                           textAlign: TextAlign.center, style: TextStyle(color: AppColors.chu2)),
                     ),
                   ...ds.map(_the),
