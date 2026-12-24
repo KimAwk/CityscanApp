@@ -5,6 +5,7 @@ import '../config.dart';
 import '../services/api_service.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
+import '../widgets/luoi_rong.dart'; // [PHIÊN 27]
 import '../widgets/notification_bell.dart';
 import '../widgets/severity_chip.dart';
 import '../widgets/thong_bao_app.dart';
@@ -375,7 +376,8 @@ class _CoordinationScreenState extends State<CoordinationScreen> {
           ? const DanhSachXuong(anh: 0, soThe: 4)
           : RefreshIndicator(
               onRefresh: _tai,
-              child: ListView(
+              // [PHIÊN 27] Màn rộng (web): thẻ việc chia 2-3 cột
+              child: LayoutBuilder(builder: (context, c) => ListView(
                 padding: const EdgeInsets.only(bottom: 24),
                 children: [
                   XuatHien(child: _bangChuyen()),
@@ -411,10 +413,12 @@ class _CoordinationScreenState extends State<CoordinationScreen> {
                         ],
                       ),
                     ),
-                  for (var i = 0; i < ds.length; i++)
-                    XuatHien.thuTu(i, key: ValueKey('${_loc}_${ds[i]['id']}'), child: _the(ds[i])),
+                  ...hangLuoi([
+                    for (var i = 0; i < ds.length; i++)
+                      XuatHien.thuTu(i, key: ValueKey('${_loc}_${ds[i]['id']}'), child: _the(ds[i])),
+                  ], soCotLuoi(c.maxWidth)),
                 ],
-              ),
+              )),
             ),
     );
   }

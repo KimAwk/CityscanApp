@@ -181,22 +181,9 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   };
 
   // [PHIÊN 27] Màn rộng (web trên máy tính): thanh điều hướng bên trái thay cho thanh dưới.
-  // Danh sách (Tổng quan, Điều phối, Duyệt, Tài khoản) nằm giữa, rộng tối đa 1100;
-  // Dashboard và Bản đồ dùng hết bề ngang
+  // Mọi tab dùng hết bề ngang còn lại (không chừa dải xám 2 bên)
   Widget _manRong(int viTri) {
     final moRong = MediaQuery.sizeOf(context).width >= 1280; // đủ chỗ thì hiện chữ cạnh biểu tượng
-    Widget gioiHan(_Tab t, Widget w) => t == _Tab.dashboard || t == _Tab.banDo
-        ? w
-        : ColoredBox(
-            color: const Color(0xFFE6E9EC),
-            child: Center(
-              child: ConstrainedBox(
-                // Bảng tài khoản cần rộng hơn danh sách thẻ
-                constraints: BoxConstraints(maxWidth: t == _Tab.nguoiDung ? 1400 : 1100),
-                child: Material(elevation: 2, child: w),
-              ),
-            ),
-          );
     return Scaffold(
       body: Row(
         children: [
@@ -244,7 +231,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
           Expanded(
             child: IndexedStack(
               index: viTri,
-              children: [for (final t in _cacTab) gioiHan(t, _man(t))],
+              children: _cacTab.map(_man).toList(), // [PHIÊN 27] dùng hết bề ngang, không chừa 2 bên
             ),
           ),
         ],

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../app_constants.dart';
 import '../config.dart';
 import '../services/api_service.dart';
+import '../widgets/luoi_rong.dart'; // [PHIÊN 27]
 import '../widgets/severity_chip.dart';
 import 'appeal_review_screen.dart'; // [PHIÊN 25]
 import 'incident_detail_screen.dart';
@@ -381,7 +382,7 @@ class _AdminScreenState extends State<AdminScreen> {
                 ),
               ],
             )
-          : ListView.builder(
+          : LuoiThe(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
               itemCount: ds.length,
               itemBuilder: (_, i) {
@@ -389,7 +390,7 @@ class _AdminScreenState extends State<AdminScreen> {
                 final u = a['user'] as Map?;
                 final soViPham = ((a['violations'] as List?) ?? []).length;
                 return Card(
-                  margin: const EdgeInsets.only(bottom: 10),
+                  margin: const EdgeInsets.fromLTRB(4, 0, 4, 10),
                   child: ListTile(
                     contentPadding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
                     title: Text('${u?['name'] ?? 'Người dân'}',
@@ -449,7 +450,8 @@ class _AdminScreenState extends State<AdminScreen> {
                   ),
               ],
             )
-          : ListView.builder(
+          // [PHIÊN 27] Màn rộng (web): chia 2-3 cột
+          : LuoiThe(
               padding: const EdgeInsets.fromLTRB(0, 4, 0, 16),
               itemCount: ds.length,
               // [PHIÊN 16] Thẻ hiện lần lượt, bấm có nhún

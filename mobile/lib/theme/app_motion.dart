@@ -307,16 +307,13 @@ class ChuyenTrangMuot extends PageTransitionsBuilder {
       reverseCurve: Curves.easeInCubic,
     );
     final lui = CurvedAnimation(parent: secondaryAnimation, curve: Nhip.ra);
-    // [PHIÊN 27] Web, màn hình rộng: trang mở thêm (chi tiết sự cố, nhật ký, thông báo...) nằm giữa
-    // như một tờ giấy rộng tối đa 960, không bị kéo giãn hết bề ngang màn hình máy tính
+    // [PHIÊN 27] Web, màn hình rộng: trang mở thêm (chi tiết sự cố, nhật ký, thông báo...) rộng tối đa
+    // 1200 cho dễ đọc, nền 2 bên cùng màu nền trang (không dùng dải xám)
     if (kIsWeb && !route.isFirst && MediaQuery.sizeOf(context).width >= 1000) {
       child = ColoredBox(
-        color: const Color(0xFFE6E9EC),
+        color: Theme.of(context).scaffoldBackgroundColor,
         child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 960),
-            child: Material(elevation: 3, child: child),
-          ),
+          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1200), child: child),
         ),
       );
     }
