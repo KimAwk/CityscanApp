@@ -595,10 +595,11 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
         final dau = [for (final w in cacThe) if (w is _ToanBo) w];
         final cuoi = [for (final w in cacThe) if (w is _Cuoi) w];
         final giua = [for (final w in cacThe) if (w is! _ToanBo && w is! _Cuoi) w];
+        // [PHIÊN 27] Dùng hết bề ngang (không chừa dải nền 2 bên)
         return Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1500),
+            constraints: const BoxConstraints(maxWidth: double.infinity),
             child: ListView(
               padding: const EdgeInsets.fromLTRB(12, 6, 12, 88),
               children: [
