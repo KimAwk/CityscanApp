@@ -584,7 +584,15 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
         Widget hien(Widget w) => XuatHien.thuTu(k, key: ValueKey('${_tenKy}_${k++}'), child: w);
 
         if (c.maxWidth < 1100) {
-          final phang = [for (final w in cacThe) ...(w is _Hang ? w.the : [w])];
+          // [PHIÊN 27] Điện thoại: cùng thứ tự với web (ô chỉ số lên đầu, thẻ theo hàng từ trái sang phải)
+          final phang = [
+            for (final w in cacThe)
+              if (w is _ToanBo) w,
+            for (final w in cacThe)
+              if (w is _Hang) ...w.the else if (w is! _ToanBo && w is! _Cuoi) w,
+            for (final w in cacThe)
+              if (w is _Cuoi) w,
+          ];
           return ListView(
             padding: const EdgeInsets.only(top: 6, bottom: 88),
             children: [for (final w in phang) hien(w)],

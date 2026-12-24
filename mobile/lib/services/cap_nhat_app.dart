@@ -38,7 +38,7 @@ class CapNhatApp {
   // So 2 phiên bản dạng 1.0.2 (bỏ "v" ở đầu và phần "+số build"). >0 nếu a mới hơn b
   static int _soSanh(String a, String b) {
     List<int> tach(String s) => s
-        .replaceFirst(RegExp(r'^[vV]'), '')
+        .replaceFirst(RegExp(r'^[^0-9]+'), '') // [PHIÊN 27] bỏ mọi chữ đầu tag: v1.0.7, v.1.0.7, V 1.0.7
         .split('+')
         .first
         .split('.')
@@ -84,7 +84,7 @@ class CapNhatApp {
       final chon = hop.isNotEmpty ? hop.first : (apk.isNotEmpty ? apk.first : null);
       final link = chon != null ? '${chon['browser_download_url']}' : '${data['html_url']}';
       return BanCapNhat(
-        moi.replaceFirst(RegExp(r'^[vV]'), ''),
+        moi.replaceFirst(RegExp(r'^[^0-9]+'), ''),
         (data['body'] ?? '').toString().trim(),
         Uri.parse(link),
       );
