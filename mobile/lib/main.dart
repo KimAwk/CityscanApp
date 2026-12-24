@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'; // [PHIÊN 14D]
 import 'app_navigator.dart';
@@ -11,8 +12,11 @@ import 'theme/app_theme.dart'; // [PHIÊN 15] giao diện "Mặt đường"
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // [PHIÊN 7B] Kết nối Firebase trước khi chạy app
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  debugPrint('✅ Firebase đã khởi động: ${Firebase.apps.length} app');
+  // [PHIÊN 27] Bản web (Kiểm duyệt viên, Ban quản lý) không dùng thông báo đẩy nên không cần Firebase
+  if (!kIsWeb) {
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    debugPrint('✅ Firebase đã khởi động: ${Firebase.apps.length} app');
+  }
 
   runApp(const MyApp());
 }
@@ -23,7 +27,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'CityScan',
+      title: kIsWeb ? 'CityScan - Quản trị' : 'CityScan',
       navigatorKey: AppNavigator.navigatorKey,
       theme: AppTheme.light,
       home: const SplashScreen(),

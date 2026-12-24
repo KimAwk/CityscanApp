@@ -972,7 +972,9 @@ class TwoColumnGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, c) {
-        final rong = (c.maxWidth - gap) / 2;
+        // [PHIÊN 27] Màn rộng (web): tối đa 4 ô / hàng
+        final cot = c.maxWidth >= 900 ? children.length.clamp(2, 4) : 2;
+        final rong = (c.maxWidth - gap * (cot - 1)) / cot;
         return Wrap(
           spacing: gap,
           runSpacing: gap,

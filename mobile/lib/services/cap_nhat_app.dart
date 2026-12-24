@@ -1,6 +1,5 @@
 import 'dart:convert';
-import 'dart:ffi' show Abi;
-
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:ota_update/ota_update.dart';
@@ -8,6 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config.dart';
+import 'loai_chip_web.dart' if (dart.library.io) 'loai_chip.dart'; // [PHIÊN 27]
 import '../theme/app_theme.dart';
 
 // [PHIÊN 25] CẬP NHẬT APP QUA GITHUB RELEASES
@@ -53,12 +53,7 @@ class CapNhatApp {
   }
 
   // Chọn file APK hợp với chip của máy (build --split-per-abi ra 3 file)
-  static String _loaiChip() {
-    final abi = Abi.current();
-    if (abi == Abi.androidArm) return 'armeabi-v7a';
-    if (abi == Abi.androidX64) return 'x86_64';
-    return 'arm64-v8a';
-  }
+  static String _loaiChip() => loaiChip();
 
   // Hỏi GitHub bản mới nhất. null = không có bản mới / lỗi mạng (bỏ qua, không làm phiền)
   static Future<BanCapNhat?> kiemTra() async {
@@ -102,7 +97,7 @@ class CapNhatApp {
 
   // Tự hỏi khi mở app (màn chính). Không có bản mới thì im lặng
   static Future<void> tuKiemTra(BuildContext context) async {
-    if (_daHoiLanNay) return;
+    if (kIsWeb || _daHoiLanNay) return; // [PHIÊN 27] bản web luôn là bản mới nhất khi tải trang
     _daHoiLanNay = true;
     final ban = await kiemTra();
     if (ban != null && context.mounted) await hienHopCapNhat(context, ban);

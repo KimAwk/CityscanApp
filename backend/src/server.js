@@ -1,5 +1,6 @@
 require('dotenv').config();
 const express = require('express');
+const path = require('path');
 const cors = require('cors');
 const connectDB = require('./config/database');
 const authRoutes = require('./routes/authRoutes');
@@ -54,6 +55,20 @@ connectDB().then(async () => {
     console.error('Lỗi đổi dữ liệu 4 vai trò:', loi.message);
   }
 });
+
+// [PHIÊN 27] TRANG QUẢN TRỊ WEB (Kiểm duyệt viên, Ban quản lý): bản Flutter Web build sẵn,
+// nằm ở backend/public/admin, mở tại /admin/. Cùng thư mục này còn được Render Static Site
+// "cityscan" phục vụ ở https://cityscan.onrender.com/admin/ (xem backend/public/index.html)
+const thuMucWeb = path.join(__dirname, '..', 'public', 'admin');
+app.use('/admin', express.static(thuMucWeb, {
+  setHeaders(res, duongDan) {
+    // Trang chính và file khởi động luôn hỏi lại server để thấy ngay bản mới sau mỗi lần deploy
+    if (/(index\.html|flutter_bootstrap\.js|flutter_service_worker\.js|version\.json)$/.test(duongDan)) {
+      res.setHeader('Cache-Control', 'no-cache');
+    }
+  }
+}));
+app.get(['/quan-tri', '/web', '/web/'], (req, res) => res.redirect('/admin/'));
 
 // Route thử nghiệm
 app.get('/', (req, res) => {

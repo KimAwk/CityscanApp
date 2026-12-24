@@ -24,8 +24,85 @@ class KhungXacThuc extends StatelessWidget {
     this.coNutQuayLai = false,
   });
 
+  // [PHIÊN 27] Màn hình rộng (trình duyệt máy tính): mảng nhựa đường bên trái, biểu mẫu bên phải
+  Widget _manRong(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: Row(
+        children: [
+          Expanded(
+            child: Container(
+              color: AppColors.nhua,
+              padding: const EdgeInsets.fromLTRB(56, 48, 56, 48),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      LogoCityScan(size: 56),
+                      SizedBox(width: 14),
+                      Text(
+                        'CityScan',
+                        style: TextStyle(
+                          fontSize: 34,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.8,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 460),
+                    child: const Text(
+                      'Duyệt báo cáo của người dân, điều phối nhân viên hiện trường và theo dõi '
+                      'tình hình sự cố đô thị trên một màn hình.',
+                      style: TextStyle(fontSize: 17, height: 1.5, color: Color(0xFFB7C2CC)),
+                    ),
+                  ),
+                  const SizedBox(height: 30),
+                  const SizedBox(width: 460, child: _VachChay()),
+                ],
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 520,
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 56, vertical: 40),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (coNutQuayLai)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: IconButton(
+                          onPressed: () => Navigator.maybePop(context),
+                          icon: const Icon(Icons.arrow_back_rounded),
+                          tooltip: 'Quay lại',
+                        ),
+                      ),
+                    Text(tieuDe, style: Theme.of(context).textTheme.headlineSmall),
+                    const SizedBox(height: 4),
+                    Text(moTa, style: const TextStyle(fontSize: 14, color: AppColors.chu2)),
+                    const SizedBox(height: 22),
+                    child,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (MediaQuery.sizeOf(context).width >= 900) return _manRong(context); // [PHIÊN 27]
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light, // chữ thanh trạng thái màu trắng trên nền tối
       child: Scaffold(

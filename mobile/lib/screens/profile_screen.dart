@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
@@ -296,7 +297,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       button: true,
       label: 'Đổi ảnh đại diện',
       child: GestureDetector(
-        onTap: _dangDoiAnh ? null : _chonAnhDaiDien,
+        // [PHIÊN 27] Bản web không đổi ảnh đại diện (chọn ảnh từ máy dùng File của điện thoại)
+        onTap: _dangDoiAnh || kIsWeb ? null : _chonAnhDaiDien,
         child: Stack(
           clipBehavior: Clip.none,
           children: [
@@ -759,7 +761,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 const Divider(indent: 66),
                               ],
                               // [PHIÊN 25] Phiên bản đang cài + kiểm tra bản mới
-                              ListTile(
+                              // [PHIÊN 27] Bản web luôn mới nhất khi tải lại trang: không hiện
+                              if (!kIsWeb) ListTile(
                                 leading: const OBieuTuong(
                                     Icons.system_update_rounded, AppColors.xanh, size: 38),
                                 title: const Text('Kiểm tra cập nhật'),
@@ -778,7 +781,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     : const Icon(Icons.chevron_right_rounded),
                                 onTap: _dangKiemTraCapNhat ? null : _kiemTraCapNhat,
                               ),
-                              const Divider(indent: 66),
+                              if (!kIsWeb) const Divider(indent: 66),
                               ListTile(
                                 leading:
                                     const OBieuTuong(Icons.logout_rounded, AppColors.nguy, size: 38),

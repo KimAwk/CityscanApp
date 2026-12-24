@@ -511,17 +511,17 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     return TabBarView(
       children: [
         _tab([
-          if (_ky['kind'] == 'compare') _theSoSanh(),
+          if (_ky['kind'] == 'compare') _ToanBo(_theSoSanh()),
           _theCanXuLy(),
           _theNoiBat(),
           _theBaoCaoNhan(),
           _theBaoCaoTon(),
-          _nhanMuc('Chỉ số chính', _infoKpi()),
-          _luoiKpi(),
+          _ToanBo(_nhanMuc('Chỉ số chính', _infoKpi())),
+          _ToanBo(_luoiKpi()),
           _theXuHuongThang(),
           _theTheoLoai(),
           _theKhuVuc(),
-          _chanTrang(),
+          _Cuoi(_chanTrang()),
         ]),
         _tab([
           _theLuongXuLy(),
@@ -530,25 +530,25 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
           _theNghiemThu(),
           _theNhanVien(),
           _theTopSuCo(),
-          _chanTrang(),
+          _Cuoi(_chanTrang()),
         ]),
         _tab([
-          _nhanMuc('Chỉ số kiểm duyệt', _infoKpiKiemDuyet()),
-          _luoiKpiKiemDuyet(),
+          _ToanBo(_nhanMuc('Chỉ số kiểm duyệt', _infoKpiKiemDuyet())),
+          _ToanBo(_luoiKpiKiemDuyet()),
           _theViPham(),
           _theKiemDuyetVien(),
-          _chanTrang(),
+          _Cuoi(_chanTrang()),
         ]),
         _tab([
-          _nhanMuc('Chỉ số AI', _infoKpiAI()),
-          _luoiKpiAI(),
+          _ToanBo(_nhanMuc('Chỉ số AI', _infoKpiAI())),
+          _ToanBo(_luoiKpiAI()),
           _theTienDoGui(),
           _theAIKhiGui(),
           _theTuDuyet(),
           _theChatLuongAI(),
           _theKhungGio(),
           _theTopNguoiDan(),
-          _chanTrang(),
+          _Cuoi(_chanTrang()),
         ]),
       ],
     );
@@ -558,12 +558,48 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     onRefresh: _tai,
     // Chừa chỗ dưới cùng cho nút trợ lý để không che thẻ cuối
     // [PHIÊN 16] Các thẻ hiện lần lượt khi mở tab / đổi kỳ
-    child: ListView(
-      padding: const EdgeInsets.only(top: 6, bottom: 88),
-      children: [
-        for (var i = 0; i < cacThe.length; i++)
-          XuatHien.thuTu(i, key: ValueKey('${_tenKy}_$i'), child: cacThe[i]),
-      ],
+    // [PHIÊN 27] Màn rộng (web): tiêu đề + ô chỉ số trải hết bề ngang, các thẻ chia 2 cột
+    child: LayoutBuilder(
+      builder: (context, c) {
+        Widget hien(Widget w) {
+          final i = cacThe.indexOf(w);
+          return XuatHien.thuTu(i, key: ValueKey('${_tenKy}_$i'), child: w);
+        }
+
+        if (c.maxWidth < 1100) {
+          return ListView(
+            padding: const EdgeInsets.only(top: 6, bottom: 88),
+            children: [for (final w in cacThe) hien(w)],
+          );
+        }
+        final dau = [for (final w in cacThe) if (w is _ToanBo) w];
+        final cuoi = [for (final w in cacThe) if (w is _Cuoi) w];
+        final giua = [for (final w in cacThe) if (w is! _ToanBo && w is! _Cuoi) w];
+        return Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1500),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 88),
+              children: [
+                for (final w in dau) hien(w),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(children: [for (var i = 0; i < giua.length; i += 2) hien(giua[i])]),
+                    ),
+                    Expanded(
+                      child: Column(children: [for (var i = 1; i < giua.length; i += 2) hien(giua[i])]),
+                    ),
+                  ],
+                ),
+                for (final w in cuoi) hien(w),
+              ],
+            ),
+          ),
+        );
+      },
     ),
   );
 
@@ -2380,3 +2416,18 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
 
 // [PHIÊN 14D] Các chế độ của bộ lọc thời gian
 enum _CheDo { thang, soSanh, khoang, nhanh }
+
+// [PHIÊN 27] Đánh dấu thẻ trải hết bề ngang / nằm cuối khi dashboard chia 2 cột trên màn rộng
+class _ToanBo extends StatelessWidget {
+  final Widget child;
+  const _ToanBo(this.child);
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class _Cuoi extends StatelessWidget {
+  final Widget child;
+  const _Cuoi(this.child);
+  @override
+  Widget build(BuildContext context) => child;
+}

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../screens/notifications_screen.dart';
 import '../services/api_service.dart';
@@ -10,6 +11,7 @@ bool _daNgheDoiToken = false;
 // [PHIÊN 7B] Xin quyền thông báo + gửi mã thiết bị lên server.
 // Gọi SAU khi xin quyền vị trí xong, vì Android chỉ cho hỏi 1 quyền mỗi lần
 Future<void> dangKyThongBaoDay() async {
+  if (kIsWeb) return; // [PHIÊN 27] bản web không có thông báo đẩy, chuông vẫn tự hỏi server
   try {
     final fcm = FirebaseMessaging.instance;
 
@@ -87,6 +89,7 @@ class _NotificationBellState extends State<NotificationBell> {
 
   // [PHIÊN 7B] Nghe thông báo đẩy (KHÔNG xin quyền ở đây)
   Future<void> _ngheThongBaoDay() async {
+    if (kIsWeb) return; // [PHIÊN 27]
     try {
       // App ĐANG MỞ: Android không tự hiện thông báo, nên tự hiện thanh báo ở đáy màn hình
       _cacLangNghe.add(FirebaseMessaging.onMessage.listen((tinNhan) {

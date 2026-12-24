@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../config.dart';
@@ -8,7 +8,8 @@ import '../config.dart';
 class DangNhapGoogle {
   static bool _daKhoiTao = false;
 
-  static bool get daCauHinh => AppConfig.googleWebClientId.isNotEmpty;
+  // [PHIÊN 27] Bản web (nhân sự) chỉ đăng nhập bằng tài khoản được cấp, không dùng Google
+  static bool get daCauHinh => !kIsWeb && AppConfig.googleWebClientId.isNotEmpty;
 
   static Future<void> _khoiTao() async {
     if (_daKhoiTao) return;

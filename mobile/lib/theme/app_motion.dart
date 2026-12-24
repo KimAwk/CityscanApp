@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
@@ -306,6 +307,19 @@ class ChuyenTrangMuot extends PageTransitionsBuilder {
       reverseCurve: Curves.easeInCubic,
     );
     final lui = CurvedAnimation(parent: secondaryAnimation, curve: Nhip.ra);
+    // [PHIÊN 27] Web, màn hình rộng: trang mở thêm (chi tiết sự cố, nhật ký, thông báo...) nằm giữa
+    // như một tờ giấy rộng tối đa 960, không bị kéo giãn hết bề ngang màn hình máy tính
+    if (kIsWeb && !route.isFirst && MediaQuery.sizeOf(context).width >= 1000) {
+      child = ColoredBox(
+        color: const Color(0xFFE6E9EC),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 960),
+            child: Material(elevation: 3, child: child),
+          ),
+        ),
+      );
+    }
     return SlideTransition(
       position: Tween(begin: Offset.zero, end: const Offset(-0.06, 0)).animate(lui),
       child: FadeTransition(

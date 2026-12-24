@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'services/auth_storage.dart';
 import 'services/dang_nhap_google.dart'; // [PHIÊN 24]
@@ -6,6 +7,7 @@ import 'screens/home_screen.dart';       // [PHIÊN 10] user vào màn khung có
 import 'screens/admin_home_screen.dart'; // [PHIÊN 13] admin vào màn khung có thanh tab
 import 'screens/field_home_screen.dart'; // [PHIÊN 21] nhân viên hiện trường
 import 'app_constants.dart';
+import 'screens/web_chi_nhan_su_screen.dart'; // [PHIÊN 27]
 
 // Điều hướng chung cho cả app: vào màn chính theo quyền, đăng xuất
 class AppNavigator {
@@ -20,7 +22,9 @@ class AppNavigator {
   //   Kiểm duyệt viên -> AdminHomeScreen · Ban quản lý -> AdminHomeScreen(laBanQuanLy)
   static void openHome(Map<String, dynamic> user) {
     final role = chuanHoaRole(user['role']?.toString());
-    final Widget home = switch (role) {
+    // [PHIÊN 27] Bản web chỉ dành cho Kiểm duyệt viên và Ban quản lý
+    final chiDungApp = kIsWeb && role != 'moderator' && role != 'manager';
+    final Widget home = chiDungApp ? const WebChiNhanSuScreen() : switch (role) {
       'field_officer' => const FieldHomeScreen(),
       'moderator' => const AdminHomeScreen(),
       'manager' => const AdminHomeScreen(laBanQuanLy: true),

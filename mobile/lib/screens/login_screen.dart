@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
@@ -192,7 +193,8 @@ class _LoginScreenState extends State<LoginScreen> {
     // [PHIÊN 15] Giao diện mới: mảng nhựa đường + tấm trắng chứa biểu mẫu
     return KhungXacThuc(
       tieuDe: 'Đăng nhập',
-      moTa: 'Chào bạn quay lại với CityScan',
+      // [PHIÊN 27] Bản web chỉ dành cho nhân sự
+      moTa: kIsWeb ? 'Trang quản trị cho Kiểm duyệt viên và Ban quản lý' : 'Chào bạn quay lại với CityScan',
       child: AutofillGroup(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -246,6 +248,15 @@ class _LoginScreenState extends State<LoginScreen> {
                   : const Text('Đăng nhập'),
             ),
             // [PHIÊN 24] Đăng nhập bằng Google
+            // [PHIÊN 27] Bản web: tài khoản nhân sự do Ban quản lý cấp, không có Google / đăng ký
+            if (kIsWeb) ...[
+              const SizedBox(height: 18),
+              const Text(
+                'Người dân và nhân viên hiện trường vui lòng dùng app CityScan trên điện thoại.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.chu2, fontSize: 13.5, height: 1.4),
+              ),
+            ] else ...[
             const SizedBox(height: 16),
             const Row(
               children: [
@@ -286,6 +297,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ],
               ),
             ),
+            ],
           ],
         ),
       ),

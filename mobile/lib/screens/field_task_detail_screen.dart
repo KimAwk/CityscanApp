@@ -7,7 +7,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../app_constants.dart';
-import '../services/ai_tren_may.dart'; // [PHIÊN 22] AI chạy trên điện thoại
+// [PHIÊN 27] Web không chạy được AI trên máy: dùng bản rỗng để biên dịch được
+import '../services/ai_tren_may_web.dart' if (dart.library.io) '../services/ai_tren_may.dart'; // [PHIÊN 22]
 import '../services/api_service.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';

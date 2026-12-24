@@ -171,9 +171,81 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     ),
   };
 
+  // [PHIÊN 27] Màn rộng (web trên máy tính): thanh điều hướng bên trái thay cho thanh dưới.
+  // Danh sách (Tổng quan, Điều phối, Duyệt, Tài khoản) nằm giữa, rộng tối đa 1100;
+  // Dashboard và Bản đồ dùng hết bề ngang
+  Widget _manRong(int viTri) {
+    final moRong = MediaQuery.sizeOf(context).width >= 1280; // đủ chỗ thì hiện chữ cạnh biểu tượng
+    Widget gioiHan(_Tab t, Widget w) => t == _Tab.dashboard || t == _Tab.banDo
+        ? w
+        : ColoredBox(
+            color: const Color(0xFFE6E9EC),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1100),
+                child: Material(elevation: 2, child: w),
+              ),
+            ),
+          );
+    return Scaffold(
+      body: Row(
+        children: [
+          NavigationRail(
+            extended: moRong,
+            minExtendedWidth: 220,
+            selectedIndex: viTri,
+            onDestinationSelected: (i) => _bamThanhDuoi(_cacTab[i]),
+            labelType: moRong ? NavigationRailLabelType.none : NavigationRailLabelType.all,
+            leading: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 12, 8, 20),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const LogoCityScan(size: 36),
+                  if (moRong) ...[
+                    const SizedBox(width: 10),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('CityScan', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                        Text(
+                          widget.laBanQuanLy ? 'Ban quản lý' : 'Kiểm duyệt viên',
+                          style: const TextStyle(fontSize: 12.5, color: AppColors.chu2),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            destinations: [
+              for (final t in _cacTab)
+                () {
+                  final d = _nutTab(t);
+                  return NavigationRailDestination(
+                    icon: d.icon,
+                    selectedIcon: d.selectedIcon,
+                    label: Text(d.label),
+                  );
+                }(),
+            ],
+          ),
+          const VerticalDivider(width: 1, thickness: 1, color: AppColors.vien),
+          Expanded(
+            child: IndexedStack(
+              index: viTri,
+              children: [for (final t in _cacTab) gioiHan(t, _man(t))],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final viTri = _cacTab.indexOf(_tab);
+    if (MediaQuery.sizeOf(context).width >= 1000) return _manRong(viTri); // [PHIÊN 27]
 
     // Nút Back: đang ở tab khác thì về tab đầu, đang ở tab đầu thì thoát app
     return PopScope(
