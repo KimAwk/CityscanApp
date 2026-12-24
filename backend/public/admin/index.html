@@ -12,27 +12,49 @@
   <link rel="manifest" href="manifest.json">
   <title>CityScan - Quản trị</title>
   <style>
-    /* Màn chờ trong lúc tải app (vài giây lần đầu) */
-    html, body { margin: 0; height: 100%; background: #1C2630; }
-    #cho {
-      position: fixed; inset: 0; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; gap: 18px;
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #B7C2CC;
+    /* [PHIÊN 27] Màn chờ lúc tải app: vẽ GIỐNG HỆT màn mở app của Flutter (splash_screen.dart)
+       để khi Flutter vẽ xong thì chuyển liền mạch, người dùng chỉ thấy 1 màn chờ */
+    @font-face {
+      font-family: "BeVietnamPro";
+      src: url("assets/assets/fonts/BeVietnamPro-ExtraBold.ttf") format("truetype");
+      font-weight: 800;
     }
-    #cho img { width: 72px; height: 72px; border-radius: 18px; }
-    #cho .vach { width: 160px; height: 4px; background: repeating-linear-gradient(90deg, #FFC845 0 22px, transparent 22px 36px);
-      animation: chay 0.9s linear infinite; background-size: 36px 4px; }
-    @keyframes chay { from { background-position: 0 0; } to { background-position: 36px 0; } }
+    @font-face {
+      font-family: "BeVietnamPro";
+      src: url("assets/assets/fonts/BeVietnamPro-Regular.ttf") format("truetype");
+      font-weight: 400;
+    }
+    html, body { margin: 0; width: 100%; height: 100%; background: #1C2630; overflow: hidden; }
+    #cho { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      font-family: "BeVietnamPro", system-ui, "Segoe UI", Roboto, sans-serif; }
+    /* Vạch giữa đường chạy từ trên xuống: rộng 6, vạch 34, cách 26 */
+    #cho .vach { position: absolute; top: 0; bottom: 0; left: 50%; width: 6px; margin-left: -3px;
+      background-image: linear-gradient(#FFC845 0 34px, transparent 34px 60px); background-size: 6px 60px;
+      background-repeat: repeat-y; animation: chay 0.7s linear infinite; }
+    @keyframes chay { from { background-position: 0 0; } to { background-position: 0 60px; } }
+    #cho .khung { position: relative; background: #1C2630; border-radius: 28px; padding: 24px 28px 22px;
+      display: flex; flex-direction: column; align-items: center; }
+    #cho .logo { width: 72px; height: 72px; border-radius: 21.6px; background: #FFC845;
+      display: flex; align-items: center; justify-content: center; }
+    #cho .logo svg { width: 44.6px; height: 44.6px; }
+    #cho .ten { margin-top: 16px; font-size: 32px; font-weight: 800; letter-spacing: -0.8px; color: #fff; line-height: 1.2; }
+    #cho .mota { margin-top: 4px; font-size: 14px; color: #AEB9C4; line-height: 1.4; }
+    @media (prefers-reduced-motion: reduce) { #cho .vach { animation: none; } }
   </style>
 </head>
 <body>
-  <div id="cho">
-    <img src="icons/Icon-192.png" alt="">
-    <div>Đang mở trang quản trị CityScan...</div>
+  <div id="cho" aria-label="Đang mở CityScan">
     <div class="vach"></div>
+    <div class="khung">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1C2630" d="M12 2c-4.2 0-8 3.22-8 8.2 0 3.18 2.45 6.92 7.34 11.23.38.33.95.33 1.33 0C17.55 17.12 20 13.38 20 10.2 20 5.22 16.2 2 12 2zm0 10c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/></svg>
+      </div>
+      <div class="ten">CityScan</div>
+      <div class="mota">Đường đẹp hơn từ một tấm ảnh</div>
+    </div>
   </div>
   <script>
-    // Ẩn màn chờ khi Flutter vẽ khung hình đầu tiên
+    // Flutter vẽ xong khung hình đầu tiên (màn mở app giống hệt) thì bỏ màn chờ HTML
     window.addEventListener('flutter-first-frame', function () {
       var c = document.getElementById('cho');
       if (c) c.remove();

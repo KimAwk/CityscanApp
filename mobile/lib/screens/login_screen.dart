@@ -42,7 +42,10 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_loading) return;
     final username = await Navigator.push<String>(
       context,
-      MaterialPageRoute(builder: (_) => const RegisterScreen()),
+      MaterialPageRoute(
+        builder: (_) => const RegisterScreen(),
+        settings: const RouteSettings(name: '/register'), // [PHIÊN 27] toàn màn hình
+      ),
     );
     if (!mounted || username == null) return;
     setState(() {

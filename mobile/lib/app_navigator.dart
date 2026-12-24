@@ -31,7 +31,8 @@ class AppNavigator {
       _ => const HomeScreen(),
     };
     navigatorKey.currentState?.pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => home),
+      // [PHIÊN 27] Có tên route = màn khung toàn màn hình (web không thu hẹp như trang chi tiết)
+      MaterialPageRoute(builder: (_) => home, settings: const RouteSettings(name: '/home')),
       (route) => false,
     );
   }
@@ -47,7 +48,10 @@ class AppNavigator {
       debugPrint('Không xóa được phiên đăng nhập: $e'); // vẫn cho về màn đăng nhập
     }
     navigatorKey.currentState?.pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => LoginScreen(initialMessage: message)),
+      MaterialPageRoute(
+        builder: (_) => LoginScreen(initialMessage: message),
+        settings: const RouteSettings(name: '/login'), // [PHIÊN 27] toàn màn hình
+      ),
       (route) => false,
     );
     _dangDangXuat = false;

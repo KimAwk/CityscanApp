@@ -308,8 +308,9 @@ class ChuyenTrangMuot extends PageTransitionsBuilder {
     );
     final lui = CurvedAnimation(parent: secondaryAnimation, curve: Nhip.ra);
     // [PHIÊN 27] Web, màn hình rộng: trang mở thêm (chi tiết sự cố, nhật ký, thông báo...) rộng tối đa
-    // 1200 cho dễ đọc, nền 2 bên cùng màu nền trang (không dùng dải xám)
-    if (kIsWeb && !route.isFirst && MediaQuery.sizeOf(context).width >= 1000) {
+    // 1200 cho dễ đọc, nền 2 bên cùng màu nền trang (không dùng dải xám).
+    // Màn toàn màn hình (mở app, đăng nhập, đăng ký, màn khung) là route có tên: không thu hẹp
+    if (kIsWeb && route.settings.name == null && MediaQuery.sizeOf(context).width >= 1000) {
       child = ColoredBox(
         color: Theme.of(context).scaffoldBackgroundColor,
         child: Center(
