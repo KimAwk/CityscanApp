@@ -252,14 +252,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             // [PHIÊN 24] Đăng nhập bằng Google
             // [PHIÊN 27] Bản web: tài khoản nhân sự do Ban quản lý cấp, không có Google / đăng ký
-            if (kIsWeb) ...[
-              const SizedBox(height: 18),
-              const Text(
-                'Người dân và nhân viên hiện trường vui lòng dùng app CityScan trên điện thoại.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.chu2, fontSize: 13.5, height: 1.4),
-              ),
-            ] else ...[
+            if (!kIsWeb) ...[
             const SizedBox(height: 16),
             const Row(
               children: [

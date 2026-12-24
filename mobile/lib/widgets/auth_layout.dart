@@ -31,7 +31,7 @@ class KhungXacThuc extends StatelessWidget {
       body: Row(
         children: [
           // [PHIÊN 27] Mảng nhựa đường: chữ canh lề theo tỉ lệ bề ngang, vạch kẻ đường chạy suốt từ mép
-          // trái sang mép phải (như làn đường), dưới là 3 việc chính của trang quản trị
+          // trái sang mép phải (như làn đường)
           Expanded(
             child: ColoredBox(
               color: AppColors.nhua,
@@ -39,22 +39,6 @@ class KhungXacThuc extends StatelessWidget {
                 builder: (context, c) {
                   final le = (c.maxWidth * 0.09).clamp(48.0, 120.0);
                   const mauPhu = Color(0xFFB7C2CC);
-                  Widget viec(IconData icon, String chu) => Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.07),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Icon(icon, size: 19, color: AppColors.vang),
-                          ),
-                          const SizedBox(width: 10),
-                          Text(chu, style: const TextStyle(fontSize: 14.5, color: mauPhu)),
-                        ],
-                      );
                   return Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -94,19 +78,6 @@ class KhungXacThuc extends StatelessWidget {
                       ),
                       const SizedBox(height: 44),
                       const _VachChay(), // trải hết bề ngang mảng tối
-                      const SizedBox(height: 44),
-                      Padding(
-                        padding: EdgeInsets.symmetric(horizontal: le),
-                        child: Wrap(
-                          spacing: 28,
-                          runSpacing: 14,
-                          children: [
-                            viec(Icons.fact_check_rounded, 'Duyệt báo cáo có AI hỗ trợ'),
-                            viec(Icons.hub_rounded, 'Điều phối và nghiệm thu'),
-                            viec(Icons.insights_rounded, 'Dashboard, xuất báo cáo PDF'),
-                          ],
-                        ),
-                      ),
                     ],
                   );
                 },
