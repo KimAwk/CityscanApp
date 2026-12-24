@@ -472,6 +472,56 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     );
   }
 
+  static const _tenNgan = {
+    'citizen': 'Người dân',
+    'field_officer': 'Hiện trường',
+    'moderator': 'Kiểm duyệt',
+    'manager': 'BQL',
+  };
+
+  // [PHIÊN 27] Ô số gọn cho điện thoại: 5 ô chung 1 hàng, bấm để lọc
+  Widget _oSoGon(String nhan, int so, Color mau, IconData icon, String boLoc) {
+    final dangChon = _boLoc == boLoc;
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () => setState(() => _boLoc = dangChon ? 'tat_ca' : boLoc),
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 2),
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        decoration: BoxDecoration(
+          color: dangChon ? mau.withAlpha(30) : null,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, color: mau, size: 15),
+                const SizedBox(width: 3),
+                Flexible(
+                  child: Text('$so',
+                      maxLines: 1,
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, height: 1.1)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text(nhan,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: dangChon ? mau : AppColors.chu2,
+                  fontWeight: dangChon ? FontWeight.w700 : FontWeight.w500,
+                )),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _thanhTimLoc() {
     int dem(String role) => _users.where((u) => chuanHoaRole(u['role']?.toString()) == role).length;
     final soKhoaGui = _users.where((u) => u['report_locked'] == true).length;
@@ -484,16 +534,36 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // [PHIÊN 27] Tổng tài khoản theo vai trò
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _oSo('Tổng tài khoản', _users.length, AppColors.nhua, Icons.groups_rounded, 'tat_ca'),
-              for (final r in const ['citizen', 'field_officer', 'moderator', 'manager'])
-                _oSo(kRoleNames[r]!, dem(r), kRoleColors[r]!, kRoleIcons[r]!, 'r_$r'),
-            ],
-          ),
+          // [PHIÊN 27] Tổng tài khoản theo vai trò: điện thoại gộp 1 hàng, màn rộng dạng ô
+          LayoutBuilder(builder: (context, c) {
+            const vaiTro = ['citizen', 'field_officer', 'moderator', 'manager'];
+            if (c.maxWidth < 600) {
+              return Container(
+                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.vien),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(child: _oSoGon('Tổng', _users.length, AppColors.nhua, Icons.groups_rounded, 'tat_ca')),
+                    Container(width: 1, height: 40, color: AppColors.vien),
+                    for (final r in vaiTro)
+                      Expanded(child: _oSoGon(_tenNgan[r]!, dem(r), kRoleColors[r]!, kRoleIcons[r]!, 'r_$r')),
+                  ],
+                ),
+              );
+            }
+            return Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _oSo('Tổng tài khoản', _users.length, AppColors.nhua, Icons.groups_rounded, 'tat_ca'),
+                for (final r in vaiTro) _oSo(kRoleNames[r]!, dem(r), kRoleColors[r]!, kRoleIcons[r]!, 'r_$r'),
+              ],
+            );
+          }),
           const SizedBox(height: 10),
           TextField(
             controller: _timController,
