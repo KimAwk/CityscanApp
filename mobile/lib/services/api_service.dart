@@ -544,6 +544,19 @@ class ApiService {
   static Future<Map<String, dynamic>> updateFullName(String fullName) =>
       _guiHoSo('PUT', '', {'full_name': fullName}, 'Cập nhật thất bại');
 
+  // [PHIÊN 27] Ngày sinh dạng yyyy-MM-dd, null = xóa
+  static Future<Map<String, dynamic>> updateBirthDate(String? ngay) =>
+      _guiHoSo('PUT', '', {'birth_date': ngay}, 'Cập nhật thất bại');
+
+  // [PHIÊN 27] Đổi tên đăng nhập (3 tháng 1 lần, không trùng người khác)
+  static Future<Map<String, dynamic>> changeUsername(String username) =>
+      _guiHoSo('PUT', '/username', {'username': username}, 'Đổi tên đăng nhập thất bại');
+
+  // [PHIÊN 27] Đổi mật khẩu (tài khoản Google: đặt mật khẩu lần đầu, không cần mật khẩu cũ)
+  static Future<Map<String, dynamic>> changePassword(String matKhauCu, String matKhauMoi) =>
+      _guiHoSo('PUT', '/password', {'current_password': matKhauCu, 'new_password': matKhauMoi},
+          'Đổi mật khẩu thất bại');
+
   // Lưu địa chỉ nhà. alertRadius tính bằng mét: 1000, 2000 hoặc 5000
   static Future<Map<String, dynamic>> saveHome(
           double latitude, double longitude, String addressText, int alertRadius) =>

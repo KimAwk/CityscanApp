@@ -115,6 +115,20 @@ exports.daXacMinh = async (uid) => {
   }
 };
 
+// [PHIÊN 27] Đổi mật khẩu bên Firebase cho khớp (đăng nhập dự phòng bằng mật khẩu Firebase không
+// còn nhận mật khẩu cũ). Trả về true nếu đổi được / không cần đổi
+exports.doiMatKhau = async (uid, matKhau) => {
+  const admin = layAdmin();
+  if (!admin || !uid) return false;
+  try {
+    await admin.updateUser(uid, { password: matKhau });
+    return true;
+  } catch (e) {
+    console.warn('Không đổi được mật khẩu Firebase:', e.message);
+    return false;
+  }
+};
+
 // Xóa tài khoản Firebase (dọn khi tạo tài khoản CityScan bị lỗi giữa chừng)
 exports.xoaTaiKhoan = async (uid) => {
   try {

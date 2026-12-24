@@ -176,6 +176,215 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  // ---------- [PHIÊN 27] Thông tin cá nhân: tên đăng nhập, ngày sinh, mật khẩu ----------
+  DateTime? get _ngaySinh => DateTime.tryParse('${_hoSo?['birth_date'] ?? ''}')?.toLocal();
+  DateTime? get _ngayDuocDoiTen => DateTime.tryParse('${_hoSo?['username_next_change_at'] ?? ''}')?.toLocal();
+  bool get _laGoogle => '${_hoSo?['auth_provider'] ?? 'password'}' == 'google';
+
+  static String _haiSo(int n) => n.toString().padLeft(2, '0');
+  static String _ddmmyyyy(DateTime t) => '${_haiSo(t.day)}/${_haiSo(t.month)}/${t.year}';
+
+  Future<void> _doiTenDangNhap() async {
+    final hen = _ngayDuocDoiTen;
+    if (hen != null) {
+      _bao('Tên đăng nhập chỉ đổi được 3 tháng 1 lần. Bạn đổi lại được từ ngày ${_ddmmyyyy(hen)}', ok: false);
+      return;
+    }
+    final o = TextEditingController(text: '${_hoSo?['username'] ?? ''}');
+    final moi = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Đổi tên đăng nhập'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: o,
+              autofocus: true,
+              autocorrect: false,
+              decoration: const InputDecoration(
+                labelText: 'Tên đăng nhập mới',
+                prefixIcon: Icon(Icons.alternate_email_rounded),
+              ),
+              onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              '3-30 ký tự: chữ không dấu, số, dấu chấm hoặc gạch dưới. Không trùng tài khoản khác. '
+              'Sau khi đổi, 3 tháng sau mới đổi lại được.',
+              style: TextStyle(fontSize: 13, color: AppColors.chu2, height: 1.4),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, o.text.trim()), child: const Text('Đổi')),
+        ],
+      ),
+    );
+    o.dispose();
+    if (moi == null || moi.isEmpty || moi == _hoSo?['username'] || !mounted) return;
+    final kq = await ApiService.changeUsername(moi);
+    if (!mounted) return;
+    _bao(kq['message'], ok: kq['success'] == true);
+    if (kq['success'] == true) {
+      ApiService.me(); // cập nhật tên đăng nhập đã lưu trong máy
+      _tai();
+    }
+  }
+
+  Future<void> _chonNgaySinh() async {
+    final nay = DateTime.now();
+    final chon = await showDatePicker(
+      context: context,
+      initialDate: _ngaySinh ?? DateTime(nay.year - 20, 1, 1),
+      firstDate: DateTime(1900),
+      lastDate: nay,
+      initialEntryMode: DatePickerEntryMode.calendarOnly,
+      helpText: 'Chọn ngày sinh',
+      locale: const Locale('vi'),
+    );
+    if (chon == null || !mounted) return;
+    final kq = await ApiService.updateBirthDate('${chon.year}-${_haiSo(chon.month)}-${_haiSo(chon.day)}');
+    if (!mounted) return;
+    _bao(kq['message'], ok: kq['success'] == true);
+    if (kq['success'] == true) _tai();
+  }
+
+  Future<void> _doiMatKhau() async {
+    final cu = TextEditingController();
+    final moi = TextEditingController();
+    final lai = TextEditingController();
+    String? loi;
+    var an = true;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, capNhat) {
+          void gui() {
+            if (!_laGoogle && cu.text.isEmpty) {
+              capNhat(() => loi = 'Nhập mật khẩu hiện tại');
+            } else if (moi.text.length < 6) {
+              capNhat(() => loi = 'Mật khẩu mới phải có ít nhất 6 ký tự');
+            } else if (moi.text != lai.text) {
+              capNhat(() => loi = 'Nhập lại mật khẩu mới chưa khớp');
+            } else {
+              Navigator.pop(ctx, true);
+            }
+          }
+
+          InputDecoration kieu(String nhan) => InputDecoration(
+                labelText: nhan,
+                prefixIcon: const Icon(Icons.lock_outline_rounded),
+                suffixIcon: IconButton(
+                  tooltip: an ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
+                  icon: Icon(an ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                  onPressed: () => capNhat(() => an = !an),
+                ),
+              );
+          return AlertDialog(
+            title: Text(_laGoogle ? 'Đặt mật khẩu' : 'Đổi mật khẩu'),
+            content: SizedBox(
+              width: 380,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_laGoogle)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        'Tài khoản đăng ký bằng Google. Đặt mật khẩu để đăng nhập được bằng tên đăng nhập.',
+                        style: TextStyle(fontSize: 13, color: AppColors.chu2, height: 1.4),
+                      ),
+                    )
+                  else ...[
+                    TextField(controller: cu, obscureText: an, autofocus: true, decoration: kieu('Mật khẩu hiện tại')),
+                    const SizedBox(height: 10),
+                  ],
+                  TextField(controller: moi, obscureText: an, decoration: kieu('Mật khẩu mới (ít nhất 6 ký tự)')),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: lai,
+                    obscureText: an,
+                    decoration: kieu('Nhập lại mật khẩu mới'),
+                    onSubmitted: (_) => gui(),
+                  ),
+                  if (loi != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Text(loi!, style: const TextStyle(color: AppColors.nguy, fontSize: 13)),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
+              ElevatedButton(onPressed: gui, child: const Text('Lưu')),
+            ],
+          );
+        },
+      ),
+    );
+    final matKhauCu = cu.text, matKhauMoi = moi.text;
+    cu.dispose();
+    moi.dispose();
+    lai.dispose();
+    if (ok != true || !mounted) return;
+    final kq = await ApiService.changePassword(matKhauCu, matKhauMoi);
+    if (!mounted) return;
+    _bao(kq['message'], ok: kq['success'] == true);
+    if (kq['success'] == true) _tai();
+  }
+
+  Widget _theThongTinCaNhan() {
+    final ten = '${_hoSo!['full_name'] ?? ''}';
+    final hen = _ngayDuocDoiTen;
+    final ngaySinh = _ngaySinh;
+    Widget dong(IconData icon, String tieuDe, String giaTri, VoidCallback onTap, {String? ghiChu}) => ListTile(
+          leading: OBieuTuong(icon, AppColors.xanh, size: 38),
+          title: Text(tieuDe, style: const TextStyle(fontSize: 13, color: AppColors.chu2)),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(giaTri,
+                  style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: AppColors.chu)),
+              if (ghiChu != null)
+                Text(ghiChu, style: const TextStyle(fontSize: 12, color: AppColors.chu3)),
+            ],
+          ),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: onTap,
+        );
+    return Card(
+      child: Column(
+        children: [
+          dong(Icons.badge_outlined, 'Họ và tên', ten.isEmpty ? 'Chưa cập nhật' : ten, _suaTen),
+          const Divider(indent: 66),
+          dong(
+            Icons.alternate_email_rounded,
+            'Tên đăng nhập',
+            '@${_hoSo!['username'] ?? ''}',
+            _doiTenDangNhap,
+            ghiChu: hen == null ? 'Đổi được 3 tháng 1 lần' : 'Đổi lại được từ ngày ${_ddmmyyyy(hen)}',
+          ),
+          const Divider(indent: 66),
+          dong(Icons.cake_outlined, 'Ngày sinh', ngaySinh == null ? 'Chưa cập nhật' : _ddmmyyyy(ngaySinh),
+              _chonNgaySinh),
+          const Divider(indent: 66),
+          dong(
+            Icons.password_rounded,
+            'Mật khẩu',
+            _laGoogle ? 'Chưa đặt (đăng nhập bằng Google)' : '••••••••',
+            _doiMatKhau,
+            ghiChu: _laGoogle ? 'Bấm để đặt mật khẩu' : 'Bấm để đổi mật khẩu',
+          ),
+        ],
+      ),
+    );
+  }
+
   // ---------- Địa chỉ nhà ----------
   Future<void> _chonNha() async {
     final nha = _nha;
@@ -741,6 +950,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             margin: const EdgeInsets.only(top: 6),
                             khiDaXacMinh: _tai,
                           ),
+                        // [PHIÊN 27] Sửa thông tin cá nhân (mọi vai trò)
+                        _tieuDeNhom('Thông tin cá nhân'),
+                        _theThongTinCaNhan(),
                         // [PHIÊN 27] Cảnh báo quanh nhà / khi di chuyển chỉ dành cho người dân:
                         // nhân sự (Ban quản lý, Kiểm duyệt viên, Nhân viên hiện trường) đã xem sự cố
                         // qua màn làm việc của mình

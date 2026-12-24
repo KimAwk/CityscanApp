@@ -37,10 +37,12 @@ router.use(verifyToken);
 
 router.get('/', profileController.getMe);
 router.put('/', profileController.updateMe);
+router.put('/username', profileController.changeUsername); // [PHIÊN 27] 3 tháng 1 lần
+router.put('/password', profileController.changePassword); // [PHIÊN 27]
 router.put('/home', profileController.updateHome);
 router.delete('/home', profileController.deleteHome);
 router.post('/nearby-dangers', profileController.checkNearbyDangers);
 router.put('/avatar', nhanAnh, profileController.updateAvatar);   // [PHIÊN 12]
 router.delete('/avatar', profileController.deleteAvatar);          // [PHIÊN 12]
 
-module.exports = router;
+module.exports = router;

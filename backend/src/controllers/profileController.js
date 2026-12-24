@@ -7,6 +7,21 @@ const { TRANG_THAI_BAN_DO } = require('../config/incidentFlow'); // [PHIÊN 21]
 const { chuanHoaRole } = require('../config/roles');
 const { SO_LAN_KHOA } = require('../config/violations');
 const khoAnh = require('../services/khoAnh'); // [PHIÊN 23] ảnh lưu cả trong MongoDB
+const bcrypt = require('bcryptjs'); // [PHIÊN 27] đổi mật khẩu
+const fb = require('../services/firebaseAuth');
+
+// [PHIÊN 27] Tên đăng nhập: 3-30 ký tự chữ không dấu, số, dấu chấm, gạch dưới (giống lúc đăng ký);
+// tự đổi được 3 tháng 1 lần, không trùng tài khoản khác (không phân biệt hoa thường)
+const USERNAME_REGEX = /^[a-zA-Z0-9_.]{3,30}$/;
+const THANG_GIUA_2_LAN_DOI_TEN = 3;
+const thoatRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const ngayDuocDoiTen = (u) => {
+  if (!u.username_changed_at) return null; // chưa đổi lần nào: đổi được ngay
+  const t = new Date(u.username_changed_at);
+  t.setMonth(t.getMonth() + THANG_GIUA_2_LAN_DOI_TEN);
+  return t;
+};
+const ngayVN = (t) => t.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
 
 // [PHIÊN 9] TÀI KHOẢN NGƯỜI DÙNG: thông tin, địa chỉ nhà, cảnh báo quanh chỗ đang đi
 const BAN_KINH_CHO_PHEP = [1000, 2000, 5000]; // mét: người dùng chọn 1, 2 hoặc 5 km cho nhà
@@ -73,6 +88,13 @@ exports.getMe = async (req, res) => {
       auth_provider: u.auth_provider || 'password',
       role: chuanHoaRole(u.role),
       created_at: u.created_at,
+      // [PHIÊN 27] Thông tin cá nhân
+      birth_date: u.birth_date || null,
+      username_changed_at: u.username_changed_at || null,
+      username_next_change_at: (() => {
+        const t = ngayDuocDoiTen(u);
+        return t && t > new Date() ? t : null; // null = đổi được ngay
+      })(),
       // [PHIÊN 21] vi phạm + khóa quyền gửi báo cáo (người dân xem ở Tài khoản)
       strikes: u.reject_strikes || 0,
       strike_limit: SO_LAN_KHOA,
@@ -97,15 +119,110 @@ exports.getMe = async (req, res) => {
   }
 };
 
-// SỬA HỌ TÊN. Body: { "full_name": "Huỳnh Minh Cường" }
+// SỬA HỌ TÊN / NGÀY SINH. Body: { "full_name": "Huỳnh Minh Cường", "birth_date": "2004-12-08" | null }
+// [PHIÊN 27] Gửi trường nào thì sửa trường đó
 exports.updateMe = async (req, res) => {
   try {
-    const fullName = (req.body?.full_name || '').trim();
-    if (fullName.length < 2 || fullName.length > 60) {
-      return res.status(400).json({ message: 'Họ tên phải từ 2 đến 60 ký tự' });
+    const sua = {};
+    if (req.body?.full_name !== undefined) {
+      const fullName = String(req.body.full_name || '').trim();
+      if (fullName.length < 2 || fullName.length > 60) {
+        return res.status(400).json({ message: 'Họ tên phải từ 2 đến 60 ký tự' });
+      }
+      sua.full_name = fullName;
     }
-    await User.updateOne({ _id: req.user._id }, { full_name: fullName });
+    if (req.body?.birth_date !== undefined) {
+      if (req.body.birth_date === null || req.body.birth_date === '') {
+        sua.birth_date = null;
+      } else {
+        const ngay = new Date(`${String(req.body.birth_date).slice(0, 10)}T00:00:00Z`);
+        const nam = ngay.getUTCFullYear();
+        if (Number.isNaN(ngay.getTime()) || nam < 1900 || ngay > new Date()) {
+          return res.status(400).json({ message: 'Ngày sinh không hợp lệ' });
+        }
+        sua.birth_date = ngay;
+      }
+    }
+    if (!Object.keys(sua).length) return res.status(400).json({ message: 'Không có thông tin nào để sửa' });
+    await User.updateOne({ _id: req.user._id }, sua);
     res.json({ message: 'Đã cập nhật thông tin' });
+  } catch (error) {
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+};
+
+// [PHIÊN 27] ĐỔI TÊN ĐĂNG NHẬP. Body: { "username": "cuong.huynh" }
+// 3 tháng 1 lần, không trùng tài khoản khác
+exports.changeUsername = async (req, res) => {
+  try {
+    const moi = String(req.body?.username || '').trim();
+    if (!USERNAME_REGEX.test(moi)) {
+      return res.status(400).json({
+        message: 'Tên đăng nhập 3-30 ký tự, chỉ gồm chữ không dấu, số, dấu chấm hoặc gạch dưới'
+      });
+    }
+    const u = await User.findById(req.user._id);
+    if (!u) return res.status(404).json({ message: 'Không tìm thấy tài khoản' });
+    if (u.username === moi) return res.status(400).json({ message: 'Tên đăng nhập mới giống tên hiện tại' });
+
+    const duocDoi = ngayDuocDoiTen(u);
+    if (duocDoi && duocDoi > new Date()) {
+      return res.status(400).json({
+        message: `Tên đăng nhập chỉ đổi được 3 tháng 1 lần. Bạn đổi lại được từ ngày ${ngayVN(duocDoi)}`
+      });
+    }
+    // Chỉ đổi hoa / thường của chính tên mình thì không tính là trùng
+    const trung = await User.exists({
+      _id: { $ne: u._id },
+      username: new RegExp(`^${thoatRegex(moi)}$`, 'i')
+    });
+    if (trung) return res.status(400).json({ message: 'Tên đăng nhập này đã có người dùng' });
+
+    u.username = moi;
+    u.username_changed_at = new Date();
+    await u.save();
+    const tiep = ngayDuocDoiTen(u);
+    res.json({
+      message: `Đã đổi tên đăng nhập thành ${moi}. Lần đổi tiếp theo từ ngày ${ngayVN(tiep)}`,
+      username: moi,
+      username_next_change_at: tiep
+    });
+  } catch (error) {
+    if (error.code === 11000) return res.status(400).json({ message: 'Tên đăng nhập này đã có người dùng' });
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+};
+
+// [PHIÊN 27] ĐỔI MẬT KHẨU. Body: { "current_password": "...", "new_password": "..." }
+// Tài khoản đăng ký bằng Google chưa có mật khẩu: không cần mật khẩu hiện tại (đặt mật khẩu lần đầu)
+exports.changePassword = async (req, res) => {
+  try {
+    const cu = String(req.body?.current_password || '');
+    const moi = String(req.body?.new_password || '');
+    if (moi.length < 6) return res.status(400).json({ message: 'Mật khẩu mới phải có ít nhất 6 ký tự' });
+    if (moi.length > 100) return res.status(400).json({ message: 'Mật khẩu mới quá dài' });
+
+    const u = await User.findById(req.user._id);
+    if (!u) return res.status(404).json({ message: 'Không tìm thấy tài khoản' });
+    const laGoogle = (u.auth_provider || 'password') === 'google';
+
+    if (!laGoogle) {
+      if (!cu) return res.status(400).json({ message: 'Nhập mật khẩu hiện tại' });
+      // Giống lúc đăng nhập: khớp mật khẩu trong CityScan, hoặc mật khẩu mới đặt qua email (Firebase)
+      let dung = await bcrypt.compare(cu, u.password);
+      if (!dung && u.email && u.firebase_uid) {
+        const uid = await fb.kiemTraMatKhau(u.email, cu).catch(() => null);
+        dung = Boolean(uid && uid === u.firebase_uid);
+      }
+      if (!dung) return res.status(400).json({ message: 'Mật khẩu hiện tại không đúng' });
+      if (cu === moi) return res.status(400).json({ message: 'Mật khẩu mới phải khác mật khẩu hiện tại' });
+    }
+
+    u.password = await bcrypt.hash(moi, await bcrypt.genSalt(10));
+    await u.save();
+    // Đổi luôn bên Firebase để mật khẩu cũ không còn đăng nhập được
+    if (!laGoogle && u.firebase_uid) await fb.doiMatKhau(u.firebase_uid, moi);
+    res.json({ message: laGoogle ? 'Đã đặt mật khẩu. Bạn đăng nhập được bằng tên đăng nhập + mật khẩu' : 'Đã đổi mật khẩu' });
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }
