@@ -137,7 +137,8 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
       if (_boLoc == 'bi_khoa' && u['is_locked'] != true) return false;
       if (_boLoc == 'nghi_spam' && !_nghiSpam(u)) return false;
       if (tu.isEmpty) return true;
-      return _boDau('${u['full_name'] ?? ''} ${u['username'] ?? ''}').contains(tu);
+      return _boDau('${u['full_name'] ?? ''} ${u['username'] ?? ''} ${u['email'] ?? ''} ${u['phone'] ?? ''}')
+          .contains(tu); // [PHIÊN 27] tìm cả theo email, số điện thoại
     }).toList();
   }
 
@@ -570,7 +571,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
             onChanged: (v) => setState(() => _tuKhoa = v),
             decoration: InputDecoration(
               isDense: true,
-              hintText: 'Tìm theo tên hoặc tên đăng nhập',
+              hintText: 'Tìm theo tên, tên đăng nhập, email hoặc SĐT',
               prefixIcon: const Icon(Icons.search),
               suffixIcon: _tuKhoa.isEmpty
                   ? null
@@ -618,7 +619,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   }
 
   // ---------- [PHIÊN 27] Màn hình rộng (web): dạng bảng ----------
-  static const _cotBang = [3.2, 1.6, 1.8, 1.6, 0.9, 1.1, 0.4];
+  static const _cotBang = [2.5, 2.4, 1.5, 1.6, 1.6, 0.8, 1.0, 0.4]; // [PHIÊN 27] thêm cột Liên hệ
 
   Widget _hangBang(List<Widget> o, {bool dau = false, VoidCallback? onTap, Color? nen}) {
     final hang = Container(
@@ -637,10 +638,40 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     return onTap == null ? hang : InkWell(onTap: onTap, child: hang);
   }
 
+  // [PHIÊN 27] Email + số điện thoại của tài khoản (chưa có thì ghi rõ)
+  Widget _lienHe(Map<String, dynamic> u) {
+    final email = (u['email'] ?? '').toString();
+    final sdt = (u['phone'] ?? '').toString();
+    Widget dong(IconData icon, String chu, bool co) => Row(
+          children: [
+            Icon(icon, size: 13, color: co ? AppColors.chu2 : AppColors.chu3),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                chu,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12.5, color: co ? AppColors.chu : AppColors.chu3),
+              ),
+            ),
+          ],
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        dong(Icons.mail_outline_rounded, email.isEmpty ? 'Chưa có email' : email, email.isNotEmpty),
+        const SizedBox(height: 2),
+        dong(Icons.phone_outlined, sdt.isEmpty ? 'Chưa có SĐT' : sdt, sdt.isNotEmpty),
+      ],
+    );
+  }
+
   Widget _dauBang() {
     const kieu = TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.chu2);
     return _hangBang(const [
       Text('Tài khoản', style: kieu),
+      Text('Email / Số điện thoại', style: kieu),
       Text('Vai trò', style: kieu),
       Text('Trạng thái', style: kieu),
       Text('Báo cáo (gửi / duyệt / từ chối)', style: kieu),
@@ -690,6 +721,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
             ),
           ],
         ),
+        _lienHe(u),
         Align(
           alignment: Alignment.centerLeft,
           child: _nhan(kRoleNames[role] ?? role, mauQuyen, kRoleIcons[role] ?? Icons.person),
@@ -784,6 +816,8 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                     ),
                     Text('@${u['username']}',
                         style: const TextStyle(color: AppColors.chu3, fontSize: 12)),
+                    const SizedBox(height: 3),
+                    _lienHe(u), // [PHIÊN 27]
                     const SizedBox(height: 6),
                     Wrap(
                       spacing: 6,

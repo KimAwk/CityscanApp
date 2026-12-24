@@ -88,7 +88,7 @@ class ApiService {
   // ĐĂNG KÝ (chỉ tạo tài khoản, người dùng tự đăng nhập sau đó)
   // [PHIÊN 24] Bắt buộc email: máy chủ gửi link xác minh tới email này
   static Future<Map<String, dynamic>> register(
-      String username, String password, String fullName, String email) async {
+      String username, String password, String fullName, String phone) async {
     await danhThucMayChu(); // [PHIÊN 23]
     try {
       final response = await http
@@ -99,7 +99,7 @@ class ApiService {
               'username': username,
               'password': password,
               'full_name': fullName,
-              'email': email,
+              'phone': phone, // [PHIÊN 27] đăng ký bằng số điện thoại thay email
             }),
           )
           .timeout(_timeout);
@@ -556,6 +556,13 @@ class ApiService {
   static Future<Map<String, dynamic>> changePassword(String matKhauCu, String matKhauMoi) =>
       _guiHoSo('PUT', '/password', {'current_password': matKhauCu, 'new_password': matKhauMoi},
           'Đổi mật khẩu thất bại');
+
+  // [PHIÊN 27] Số điện thoại (rỗng = xóa) và đổi / thêm email (cần mật khẩu hiện tại)
+  static Future<Map<String, dynamic>> changePhone(String phone) =>
+      _guiHoSo('PUT', '/phone', {'phone': phone}, 'Lưu số điện thoại thất bại');
+
+  static Future<Map<String, dynamic>> changeEmail(String email, String matKhau) =>
+      _guiHoSo('PUT', '/email', {'email': email, 'current_password': matKhau}, 'Đổi email thất bại');
 
   // Lưu địa chỉ nhà. alertRadius tính bằng mét: 1000, 2000 hoặc 5000
   static Future<Map<String, dynamic>> saveHome(

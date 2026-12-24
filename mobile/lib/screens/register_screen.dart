@@ -17,7 +17,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final _fullNameController = TextEditingController();
   final _usernameController = TextEditingController();
-  final _emailController = TextEditingController(); // [PHIÊN 24]
+  final _sdtController = TextEditingController(); // [PHIÊN 27] đăng ký bằng số điện thoại thay email
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
   bool _loading = false;
@@ -27,7 +27,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   // Cùng quy tắc với backend để báo lỗi ngay trên app
   static final _usernameRegex = RegExp(r'^[a-zA-Z0-9_.]{3,30}$');
-  static final _emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$'); // [PHIÊN 24]
+  // [PHIÊN 27] Số điện thoại Việt Nam: 0xxxxxxxxx hoặc +84xxxxxxxxx (cho phép dấu cách, chấm, gạch)
+  static String? _chuanHoaSdt(String nhap) {
+    var s = nhap.replaceAll(RegExp(r'[\s.\-()]'), '');
+    if (s.startsWith('+84')) s = '0${s.substring(3)}';
+    return RegExp(r'^0[1-9]\d{8}$').hasMatch(s) ? s : null;
+  }
 
   // Bấm chữ "Đăng nhập" để quay lại màn đăng nhập
   late final TapGestureRecognizer _moDangNhap = TapGestureRecognizer()
@@ -40,7 +45,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _moDangNhap.dispose();
     _fullNameController.dispose();
     _usernameController.dispose();
-    _emailController.dispose();
+    _sdtController.dispose();
     _passwordController.dispose();
     _confirmController.dispose();
     super.dispose();
@@ -58,7 +63,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       _usernameController.text.trim(),
       _passwordController.text,
       _fullNameController.text.trim(),
-      _emailController.text.trim(),
+      _chuanHoaSdt(_sdtController.text) ?? _sdtController.text.trim(),
     );
     if (!mounted) return;
 
@@ -71,10 +76,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
       await hienThanhCong(
         context,
         tieuDe: 'Tạo tài khoản thành công',
-        // [PHIÊN 24] Nhắc xác minh email trước khi gửi báo cáo
-        noiDung: 'Tài khoản "$username" đã sẵn sàng. CityScan đã gửi link xác minh tới '
-            '${_emailController.text.trim()}. Bấm vào link trong thư để gửi được báo cáo '
-            '(không thấy thì xem mục Spam).',
+        // [PHIÊN 27] Đăng ký bằng số điện thoại: dùng được ngay
+        noiDung: 'Tài khoản "$username" đã sẵn sàng. Bạn đăng nhập được bằng tên đăng nhập hoặc '
+            'số điện thoại. Nên thêm email ở mục Cá nhân để lấy lại mật khẩu khi quên.',
         nut: 'Đăng nhập',
       );
       if (!mounted) return;
@@ -130,21 +134,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
               },
             ),
             const SizedBox(height: 14),
-            // [PHIÊN 24] Email: nhận link xác minh và link đặt lại mật khẩu khi quên
+            // [PHIÊN 27] Số điện thoại thay email (muốn có email thì thêm sau ở Cá nhân)
             TextFormField(
-              controller: _emailController,
+              controller: _sdtController,
               textInputAction: TextInputAction.next,
-              keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.email],
+              keyboardType: TextInputType.phone,
+              autofillHints: const [AutofillHints.telephoneNumber],
               decoration: const InputDecoration(
-                labelText: 'Email',
-                helperText: 'Để xác minh tài khoản và lấy lại mật khẩu khi quên',
-                prefixIcon: Icon(Icons.alternate_email_rounded),
+                labelText: 'Số điện thoại',
+                helperText: 'Dùng để đăng nhập. VD: 0912345678',
+                prefixIcon: Icon(Icons.phone_outlined),
               ),
               validator: (v) {
                 final value = (v ?? '').trim();
-                if (value.isEmpty) return 'Vui lòng nhập email';
-                if (!_emailRegex.hasMatch(value)) return 'Email không hợp lệ';
+                if (value.isEmpty) return 'Vui lòng nhập số điện thoại';
+                if (_chuanHoaSdt(value) == null) return 'Số điện thoại không hợp lệ (10 số, bắt đầu bằng 0)';
                 return null;
               },
             ),

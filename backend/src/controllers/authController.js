@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const fb = require('../services/firebaseAuth'); // [PHIÊN 24] email + Google qua Firebase Authentication
+const { chuanHoaSdt, giongSdt } = require('../utils/soDienThoai'); // [PHIÊN 27]
 
 // Hàm tạo token từ id người dùng
 const taoToken = (userId) => {
@@ -26,8 +27,11 @@ const thongTinUser = (user) => ({
   strikes: user.reject_strikes || 0,
   strike_limit: SO_LAN_KHOA,
   // [PHIÊN 24] email_verified: tài khoản cũ không có email coi như đã xác minh (không bị chặn gửi báo cáo)
+  // [PHIÊN 27] có số điện thoại cũng không bị chặn; email_confirmed = email đã bấm link xác minh thật chưa
   email: user.email || '',
-  email_verified: !user.email || user.email_verified === true,
+  email_verified: !user.email || user.email_verified === true || Boolean(user.phone),
+  email_confirmed: user.email_verified === true,
+  phone: user.phone || '',
   auth_provider: user.auth_provider || 'password'
 });
 
@@ -50,6 +54,7 @@ const traLoiBiKhoa = (res, user) => res.status(403).json({
 });
 
 // ĐĂNG KÝ
+// [PHIÊN 27] Đăng ký bằng SỐ ĐIỆN THOẠI (app mới) hoặc email (app cũ). Có số điện thoại thì không cần email
 // [PHIÊN 24] Bắt buộc email. Firebase gửi link xác minh; chưa xác minh thì đăng nhập, xem bản đồ được
 // nhưng chưa gửi được báo cáo (chống tạo tài khoản rác để lách khóa vi phạm)
 exports.register = async (req, res) => {
@@ -58,16 +63,44 @@ exports.register = async (req, res) => {
     const password = req.body.password || '';
     const full_name = (req.body.full_name || '').trim();
     const email = (req.body.email || '').trim().toLowerCase();
+    const sdtNhap = (req.body.phone || '').trim();
 
     // Kiểm tra đủ thông tin
-    if (!username || !password || !full_name || !email) {
-      return res.status(400).json({ message: 'Vui lòng nhập đủ thông tin, kể cả email' });
+    if (!username || !password || !full_name || (!email && !sdtNhap)) {
+      return res.status(400).json({ message: 'Vui lòng nhập đủ thông tin, kể cả số điện thoại' });
     }
     if (!USERNAME_REGEX.test(username)) {
       return res.status(400).json({
         message: 'Tên đăng nhập 3-30 ký tự, chỉ gồm chữ không dấu, số, dấu _ hoặc .'
       });
     }
+
+    // [PHIÊN 27] Đăng ký bằng số điện thoại: không tạo tài khoản Firebase, không cần xác minh email
+    if (sdtNhap) {
+      const phone = chuanHoaSdt(sdtNhap);
+      if (!phone) return res.status(400).json({ message: 'Số điện thoại không hợp lệ (VD: 0912345678)' });
+      if (password.length < 6) return res.status(400).json({ message: 'Mật khẩu phải có ít nhất 6 ký tự' });
+      if (await User.exists({ username: new RegExp(`^${thoatRegex(username)}$`, 'i') })) {
+        return res.status(400).json({ message: 'Tên đăng nhập đã tồn tại' });
+      }
+      if (await User.exists({ phone })) {
+        return res.status(400).json({ message: 'Số điện thoại này đã được dùng cho tài khoản khác' });
+      }
+      const user = await User.create({
+        username,
+        password: await maHoa(password),
+        full_name,
+        phone,
+        auth_provider: 'password',
+        role: 'citizen'
+      });
+      return res.status(201).json({
+        token: taoToken(user._id),
+        user: thongTinUser(user),
+        message: 'Đăng ký thành công'
+      });
+    }
+
     if (!EMAIL_REGEX.test(email)) {
       return res.status(400).json({ message: 'Email không hợp lệ' });
     }
@@ -124,7 +157,18 @@ exports.register = async (req, res) => {
   }
 };
 
-// ĐĂNG NHẬP bằng tên đăng nhập HOẶC email
+// [PHIÊN 27] Tìm tài khoản theo tên đăng nhập, email hoặc số điện thoại
+const timTaiKhoan = async (nhap) => {
+  if (nhap.includes('@')) return User.findOne({ email: nhap.toLowerCase() });
+  const sdt = giongSdt(nhap) ? chuanHoaSdt(nhap) : null;
+  if (sdt) {
+    const theoSdt = await User.findOne({ phone: sdt });
+    if (theoSdt) return theoSdt;
+  }
+  return User.findOne({ username: nhap });
+};
+
+// ĐĂNG NHẬP bằng tên đăng nhập, email HOẶC số điện thoại
 exports.login = async (req, res) => {
   try {
     const tenDangNhap = (req.body.username || '').trim();
@@ -134,9 +178,7 @@ exports.login = async (req, res) => {
       return res.status(400).json({ message: 'Vui lòng nhập đủ thông tin' });
     }
 
-    const user = tenDangNhap.includes('@')
-      ? await User.findOne({ email: tenDangNhap.toLowerCase() })
-      : await User.findOne({ username: tenDangNhap });
+    const user = await timTaiKhoan(tenDangNhap);
     if (!user) {
       return res.status(400).json({ message: 'Sai tên đăng nhập hoặc mật khẩu' });
     }
@@ -230,11 +272,9 @@ exports.loginGoogle = async (req, res) => {
 exports.forgotPassword = async (req, res) => {
   try {
     const nhap = (req.body.identifier || '').trim();
-    if (!nhap) return res.status(400).json({ message: 'Nhập tên đăng nhập hoặc email' });
+    if (!nhap) return res.status(400).json({ message: 'Nhập tên đăng nhập, email hoặc số điện thoại' });
 
-    const user = nhap.includes('@')
-      ? await User.findOne({ email: nhap.toLowerCase() })
-      : await User.findOne({ username: nhap });
+    const user = await timTaiKhoan(nhap); // [PHIÊN 27]
 
     // Nhập email mà không có tài khoản: báo chung chung, không để lộ email nào đã đăng ký
     if (!user && nhap.includes('@')) {
@@ -243,7 +283,8 @@ exports.forgotPassword = async (req, res) => {
     if (!user) return res.status(400).json({ message: 'Không tìm thấy tài khoản' });
     if (!user.email || !user.firebase_uid) {
       return res.status(400).json({
-        message: 'Tài khoản này tạo trước khi có email nên chưa tự đặt lại mật khẩu được. Liên hệ Ban quản lý để được hỗ trợ'
+        message: 'Tài khoản này chưa có email nên chưa tự đặt lại mật khẩu được. ' +
+          'Liên hệ Ban quản lý để được hỗ trợ (đăng nhập được rồi thì vào Cá nhân để thêm email)'
       });
     }
 

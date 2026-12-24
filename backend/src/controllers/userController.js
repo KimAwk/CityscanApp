@@ -15,7 +15,7 @@ const { TEN_LOAI } = require('../config/categories');
 exports.getUsers = async (req, res) => {
   try {
     const users = await User.find()
-      .select('username full_name role created_at avatar_url is_locked locked_reason reject_strikes ' +
+      .select('username full_name email phone auth_provider role created_at avatar_url is_locked locked_reason reject_strikes ' +
         'report_locked report_locked_at report_locked_reason')
       .sort({ created_at: -1 })
       .lean();

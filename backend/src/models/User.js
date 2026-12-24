@@ -20,6 +20,9 @@ const userSchema = new mongoose.Schema({
   email: { type: String, lowercase: true, trim: true, unique: true, sparse: true },
   email_verified: { type: Boolean, default: false },
   firebase_uid: { type: String, unique: true, sparse: true },
+  // [PHIÊN 27] Số điện thoại (dạng 0xxxxxxxxx). Đăng ký không qua Google dùng số điện thoại thay email;
+  // tài khoản cũ tự thêm ở Cá nhân. Không có thì KHÔNG tạo trường (sparse index bỏ qua)
+  phone: { type: String, trim: true, unique: true, sparse: true },
   auth_provider: { type: String, enum: ['password', 'google'], default: 'password' },
   // [PHIÊN 25] Ban quản lý cảnh cáo Kiểm duyệt viên (từ chối / ghi vi phạm sai), lưu lại để theo dõi
   moderator_warnings: [{

@@ -9,6 +9,20 @@ const { SO_LAN_KHOA } = require('../config/violations');
 const khoAnh = require('../services/khoAnh'); // [PHIÊN 23] ảnh lưu cả trong MongoDB
 const bcrypt = require('bcryptjs'); // [PHIÊN 27] đổi mật khẩu
 const fb = require('../services/firebaseAuth');
+const { chuanHoaSdt } = require('../utils/soDienThoai'); // [PHIÊN 27]
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+// [PHIÊN 27] Mật khẩu hiện tại có đúng không (giống lúc đăng nhập: mật khẩu CityScan hoặc mật khẩu
+// mới đặt qua email bên Firebase)
+const dungMatKhauHienTai = async (u, matKhau) => {
+  if (!matKhau) return false;
+  if (await bcrypt.compare(matKhau, u.password)) return true;
+  if (u.email && u.firebase_uid) {
+    const uid = await fb.kiemTraMatKhau(u.email, matKhau).catch(() => null);
+    return Boolean(uid && uid === u.firebase_uid);
+  }
+  return false;
+};
 
 // [PHIÊN 27] Tên đăng nhập: 3-30 ký tự chữ không dấu, số, dấu chấm, gạch dưới (giống lúc đăng ký);
 // tự đổi được 3 tháng 1 lần, không trùng tài khoản khác (không phân biệt hoa thường)
@@ -84,7 +98,9 @@ exports.getMe = async (req, res) => {
       avatar_url: u.avatar_url || '', // [PHIÊN 12]
       // [PHIÊN 24] email + đã xác minh chưa (tài khoản cũ không có email coi như đã xác minh)
       email: u.email || '',
-      email_verified: !u.email || u.email_verified === true,
+      email_verified: !u.email || u.email_verified === true || Boolean(u.phone),
+      email_confirmed: u.email_verified === true, // [PHIÊN 27] email đã bấm link xác minh thật chưa
+      phone: u.phone || '', // [PHIÊN 27]
       auth_provider: u.auth_provider || 'password',
       role: chuanHoaRole(u.role),
       created_at: u.created_at,
@@ -208,13 +224,7 @@ exports.changePassword = async (req, res) => {
 
     if (!laGoogle) {
       if (!cu) return res.status(400).json({ message: 'Nhập mật khẩu hiện tại' });
-      // Giống lúc đăng nhập: khớp mật khẩu trong CityScan, hoặc mật khẩu mới đặt qua email (Firebase)
-      let dung = await bcrypt.compare(cu, u.password);
-      if (!dung && u.email && u.firebase_uid) {
-        const uid = await fb.kiemTraMatKhau(u.email, cu).catch(() => null);
-        dung = Boolean(uid && uid === u.firebase_uid);
-      }
-      if (!dung) return res.status(400).json({ message: 'Mật khẩu hiện tại không đúng' });
+      if (!(await dungMatKhauHienTai(u, cu))) return res.status(400).json({ message: 'Mật khẩu hiện tại không đúng' });
       if (cu === moi) return res.status(400).json({ message: 'Mật khẩu mới phải khác mật khẩu hiện tại' });
     }
 
@@ -224,6 +234,82 @@ exports.changePassword = async (req, res) => {
     if (!laGoogle && u.firebase_uid) await fb.doiMatKhau(u.firebase_uid, moi);
     res.json({ message: laGoogle ? 'Đã đặt mật khẩu. Bạn đăng nhập được bằng tên đăng nhập + mật khẩu' : 'Đã đổi mật khẩu' });
   } catch (error) {
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+};
+
+// [PHIÊN 27] SỐ ĐIỆN THOẠI. Body: { "phone": "0912345678" } — rỗng để xóa
+// Không trùng tài khoản khác. Tài khoản đăng ký bằng số điện thoại mà chưa có email thì không xóa được
+exports.changePhone = async (req, res) => {
+  try {
+    const nhap = String(req.body?.phone || '').trim();
+    const u = await User.findById(req.user._id);
+    if (!u) return res.status(404).json({ message: 'Không tìm thấy tài khoản' });
+
+    if (!nhap) {
+      if (!u.phone) return res.status(400).json({ message: 'Tài khoản chưa có số điện thoại' });
+      if (!u.email) {
+        return res.status(400).json({ message: 'Tài khoản chưa có email nên không xóa được số điện thoại' });
+      }
+      await User.updateOne({ _id: u._id }, { $unset: { phone: 1 } });
+      return res.json({ message: 'Đã xóa số điện thoại', phone: '' });
+    }
+
+    const phone = chuanHoaSdt(nhap);
+    if (!phone) return res.status(400).json({ message: 'Số điện thoại không hợp lệ (VD: 0912345678)' });
+    if (phone === u.phone) return res.status(400).json({ message: 'Số điện thoại mới giống số hiện tại' });
+    if (await User.exists({ _id: { $ne: u._id }, phone })) {
+      return res.status(400).json({ message: 'Số điện thoại này đã được dùng cho tài khoản khác' });
+    }
+    u.phone = phone;
+    await u.save();
+    res.json({ message: 'Đã lưu số điện thoại', phone });
+  } catch (error) {
+    if (error.code === 11000) return res.status(400).json({ message: 'Số điện thoại này đã được dùng cho tài khoản khác' });
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+};
+
+// [PHIÊN 27] ĐỔI / THÊM EMAIL. Body: { "email": "...", "current_password": "..." }
+// Cần mật khẩu hiện tại. Email mới phải bấm link xác minh. Tài khoản Google: email gắn với Google, không đổi
+exports.changeEmail = async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const cu = String(req.body?.current_password || '');
+    if (!EMAIL_REGEX.test(email)) return res.status(400).json({ message: 'Email không hợp lệ' });
+
+    const u = await User.findById(req.user._id);
+    if (!u) return res.status(404).json({ message: 'Không tìm thấy tài khoản' });
+    if ((u.auth_provider || 'password') === 'google') {
+      return res.status(400).json({ message: 'Email đang gắn với tài khoản Google nên không đổi được' });
+    }
+    if (email === u.email) return res.status(400).json({ message: 'Email mới giống email hiện tại' });
+    if (!cu) return res.status(400).json({ message: 'Nhập mật khẩu hiện tại để đổi email' });
+    if (!(await dungMatKhauHienTai(u, cu))) return res.status(400).json({ message: 'Mật khẩu hiện tại không đúng' });
+    if (await User.exists({ _id: { $ne: u._id }, email })) {
+      return res.status(400).json({ message: 'Email này đã được dùng cho tài khoản khác' });
+    }
+
+    try {
+      if (u.firebase_uid) {
+        await fb.doiEmail(u.firebase_uid, email);
+      } else {
+        // Tài khoản chưa có bên Firebase (tạo bằng số điện thoại / tài khoản cũ): tạo mới để xác minh email
+        // và dùng được "Quên mật khẩu"
+        u.firebase_uid = await fb.taoTaiKhoanEmail(email, cu, u.full_name);
+      }
+    } catch (e) {
+      return res.status(400).json({ message: e.message });
+    }
+    u.email = email;
+    u.email_verified = false;
+    await u.save();
+    res.json({
+      message: `Đã lưu email ${email}. Mở thư CityScan gửi và bấm link để xác minh email. Không thấy thư thì xem mục Spam.`,
+      email
+    });
+  } catch (error) {
+    if (error.code === 11000) return res.status(400).json({ message: 'Email này đã được dùng cho tài khoản khác' });
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }
 };

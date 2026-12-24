@@ -153,7 +153,8 @@ class _LoginScreenState extends State<LoginScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Nhập tên đăng nhập hoặc email đã đăng ký. CityScan sẽ gửi link đặt mật khẩu mới vào email của bạn.',
+              'Nhập tên đăng nhập, email hoặc số điện thoại đã đăng ký. CityScan sẽ gửi link đặt mật khẩu mới '
+              'vào email của tài khoản. Tài khoản chưa có email thì liên hệ Ban quản lý.',
               style: TextStyle(color: AppColors.chu2),
             ),
             const SizedBox(height: 14),
@@ -162,7 +163,7 @@ class _LoginScreenState extends State<LoginScreen> {
               autofocus: true,
               keyboardType: TextInputType.emailAddress,
               decoration: const InputDecoration(
-                labelText: 'Tên đăng nhập hoặc email',
+                labelText: 'Tên đăng nhập, email hoặc SĐT',
                 prefixIcon: Icon(Icons.alternate_email_rounded),
               ),
               onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
@@ -207,7 +208,7 @@ class _LoginScreenState extends State<LoginScreen> {
               textInputAction: TextInputAction.next,
               autofillHints: const [AutofillHints.username],
               decoration: const InputDecoration(
-                labelText: 'Tên đăng nhập hoặc email', // [PHIÊN 24]
+                labelText: 'Tên đăng nhập, email hoặc SĐT', // [PHIÊN 27]
                 prefixIcon: Icon(Icons.person_outline_rounded),
               ),
             ),

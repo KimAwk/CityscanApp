@@ -80,6 +80,7 @@ exports.chanKhoaBaoCao = (req, res, next) => {
 // Tài khoản cũ không có email thì bỏ qua
 exports.chanChuaXacMinhEmail = async (req, res, next) => {
   try {
+    if (req.user.phone) return next(); // [PHIÊN 27] tài khoản có số điện thoại: không bắt xác minh email
     if (await require('../services/firebaseAuth').capNhatXacMinh(req.user)) return next();
   } catch (e) {
     console.warn('Không kiểm tra được xác minh email:', e.message);

@@ -148,6 +148,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   DateTime? get _ngaySinh => DateTime.tryParse('${_hoSo?['birth_date'] ?? ''}')?.toLocal();
   DateTime? get _ngayDuocDoiTen => DateTime.tryParse('${_hoSo?['username_next_change_at'] ?? ''}')?.toLocal();
   bool get _laGoogle => '${_hoSo?['auth_provider'] ?? 'password'}' == 'google';
+  // [PHIÊN 27] Email đã bấm link xác minh thật chưa (máy chủ cũ chưa có email_confirmed thì dùng email_verified)
+  bool get _emailDaXacMinh => (_hoSo?['email_confirmed'] ?? _hoSo?['email_verified']) == true;
 
   Future<void> _moSuaThongTin() async {
     if (_hoSo == null) return;
@@ -164,6 +166,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _theThongTinCaNhan() {
     final ten = '${_hoSo!['full_name'] ?? ''}';
     final email = '${_hoSo!['email'] ?? ''}';
+    final sdt = '${_hoSo!['phone'] ?? ''}';
     final hen = _ngayDuocDoiTen;
     final ngaySinh = _ngaySinh;
     Widget dong(IconData icon, String tieuDe, String giaTri, {String? ghiChu}) => ListTile(
@@ -192,11 +195,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           const Divider(indent: 66),
           dong(Icons.cake_outlined, 'Ngày sinh', ngaySinh == null ? 'Chưa cập nhật' : ddmmyyyy(ngaySinh)),
-          if (email.isNotEmpty) ...[
-            const Divider(indent: 66),
-            dong(Icons.mail_outline_rounded, 'Email', email,
-                ghiChu: _hoSo!['email_verified'] == true ? 'Đã xác minh' : 'Chưa xác minh'),
-          ],
+          // [PHIÊN 27] Luôn hiện email + số điện thoại (chưa có thì ghi rõ)
+          const Divider(indent: 66),
+          dong(Icons.mail_outline_rounded, 'Email', email.isEmpty ? 'Chưa có email' : email,
+              ghiChu: email.isEmpty
+                  ? 'Thêm email để lấy lại mật khẩu khi quên'
+                  : _emailDaXacMinh
+                      ? 'Đã xác minh'
+                      : 'Chưa xác minh: mở thư CityScan gửi và bấm link'),
+          const Divider(indent: 66),
+          dong(Icons.phone_outlined, 'Số điện thoại', sdt.isEmpty ? 'Chưa cập nhật' : sdt),
           const Divider(indent: 66),
           dong(Icons.password_rounded, 'Mật khẩu',
               _laGoogle ? 'Chưa đặt (đăng nhập bằng Google)' : '••••••••'),
@@ -460,11 +468,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ),
                             const SizedBox(width: 4),
                             Icon(
-                              _hoSo!['email_verified'] == true
+                              _emailDaXacMinh
                                   ? Icons.verified_rounded
                                   : Icons.error_outline_rounded,
                               size: 15,
-                              color: _hoSo!['email_verified'] == true
+                              color: _emailDaXacMinh
                                   ? const Color(0xFF7BD88F)
                                   : AppColors.vang,
                             ),
@@ -856,6 +864,8 @@ class _SuaThongTinScreenState extends State<SuaThongTinScreen> {
   late final _ten = TextEditingController(text: '${widget.hoSo['full_name'] ?? ''}');
   late final _tenDangNhap = TextEditingController(text: '${widget.hoSo['username'] ?? ''}');
   late DateTime? _ngaySinh = DateTime.tryParse('${widget.hoSo['birth_date'] ?? ''}')?.toLocal();
+  late final _sdt = TextEditingController(text: '${widget.hoSo['phone'] ?? ''}'); // [PHIÊN 27]
+  late String _email = '${widget.hoSo['email'] ?? ''}'; // [PHIÊN 27] đổi email lưu ngay, cập nhật tại chỗ
   bool _dangLuu = false;
   bool _daDoi = false; // có thay đổi nào đã lưu (đổi mật khẩu cũng tính) -> màn trước tải lại
 
@@ -868,6 +878,7 @@ class _SuaThongTinScreenState extends State<SuaThongTinScreen> {
   void dispose() {
     _ten.dispose();
     _tenDangNhap.dispose();
+    _sdt.dispose();
     super.dispose();
   }
 
@@ -897,6 +908,10 @@ class _SuaThongTinScreenState extends State<SuaThongTinScreen> {
     final doiTen = ten != '${widget.hoSo['full_name'] ?? ''}';
     final doiNgay = _ngayGui(_ngaySinh) != _ngayGui(ngayCu);
     final doiTenDN = _duocDoiTen && tenDN != '${widget.hoSo['username'] ?? ''}';
+    final sdtCu = '${widget.hoSo['phone'] ?? ''}';
+    final sdtNhap = _sdt.text.trim();
+    final sdtMoi = sdtNhap.isEmpty ? '' : (_chuanHoaSdt(sdtNhap) ?? sdtNhap);
+    final doiSdt = sdtMoi != sdtCu;
 
     if (doiTen && (ten.length < 2 || ten.length > 60)) {
       _bao('Họ tên phải từ 2 đến 60 ký tự', ok: false);
@@ -906,7 +921,11 @@ class _SuaThongTinScreenState extends State<SuaThongTinScreen> {
       _bao('Tên đăng nhập 3-30 ký tự, chỉ gồm chữ không dấu, số, dấu chấm hoặc gạch dưới', ok: false);
       return;
     }
-    if (!doiTen && !doiNgay && !doiTenDN) {
+    if (doiSdt && sdtMoi.isNotEmpty && _chuanHoaSdt(sdtMoi) == null) {
+      _bao('Số điện thoại không hợp lệ (10 số, bắt đầu bằng 0)', ok: false);
+      return;
+    }
+    if (!doiTen && !doiNgay && !doiTenDN && !doiSdt) {
       Navigator.pop(context, _daDoi);
       return;
     }
@@ -936,6 +955,14 @@ class _SuaThongTinScreenState extends State<SuaThongTinScreen> {
         loi.add('${kq['message']}');
       }
     }
+    if (doiSdt) {
+      final kq = await ApiService.changePhone(sdtMoi);
+      if (kq['success'] == true) {
+        _daDoi = true;
+      } else {
+        loi.add('${kq['message']}');
+      }
+    }
     if (doiTenDN) {
       final kq = await ApiService.changeUsername(tenDN);
       if (kq['success'] == true) {
@@ -951,6 +978,107 @@ class _SuaThongTinScreenState extends State<SuaThongTinScreen> {
       Navigator.pop(context, true);
     } else {
       _bao(loi.join('\n'), ok: false);
+    }
+  }
+
+  // [PHIÊN 27] Số điện thoại Việt Nam -> 0xxxxxxxxx, sai định dạng trả về null
+  static String? _chuanHoaSdt(String nhap) {
+    var s = nhap.replaceAll(RegExp(r'[\s.\-()]'), '');
+    if (s.startsWith('+84')) s = '0${s.substring(3)}';
+    return RegExp(r'^0[1-9]\d{8}$').hasMatch(s) ? s : null;
+  }
+
+  // [PHIÊN 27] Đổi / thêm email: cần mật khẩu hiện tại, email mới phải bấm link xác minh
+  Future<void> _doiEmail() async {
+    final o = TextEditingController(text: _email);
+    final mk = TextEditingController();
+    String? loi;
+    var an = true;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, capNhat) {
+          void gui() {
+            final e = o.text.trim().toLowerCase();
+            if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$').hasMatch(e)) {
+              capNhat(() => loi = 'Email không hợp lệ');
+            } else if (e == _email) {
+              capNhat(() => loi = 'Email mới giống email hiện tại');
+            } else if (mk.text.isEmpty) {
+              capNhat(() => loi = 'Nhập mật khẩu hiện tại');
+            } else {
+              Navigator.pop(ctx, true);
+            }
+          }
+
+          return AlertDialog(
+            title: Text(_email.isEmpty ? 'Thêm email' : 'Đổi email'),
+            content: SizedBox(
+              width: 380,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 10),
+                    child: Text(
+                      'CityScan sẽ gửi link xác minh tới email mới. Email dùng để đăng nhập và lấy lại mật khẩu khi quên.',
+                      style: TextStyle(fontSize: 13, color: AppColors.chu2, height: 1.4),
+                    ),
+                  ),
+                  TextField(
+                    controller: o,
+                    autofocus: true,
+                    keyboardType: TextInputType.emailAddress,
+                    autocorrect: false,
+                    decoration: const InputDecoration(
+                      labelText: 'Email mới',
+                      prefixIcon: Icon(Icons.mail_outline_rounded),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: mk,
+                    obscureText: an,
+                    onSubmitted: (_) => gui(),
+                    decoration: InputDecoration(
+                      labelText: 'Mật khẩu hiện tại',
+                      prefixIcon: const Icon(Icons.lock_outline_rounded),
+                      suffixIcon: IconButton(
+                        tooltip: an ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
+                        icon: Icon(an ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                        onPressed: () => capNhat(() => an = !an),
+                      ),
+                    ),
+                  ),
+                  if (loi != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Text(loi!, style: const TextStyle(color: AppColors.nguy, fontSize: 13)),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
+              ElevatedButton(onPressed: gui, child: const Text('Lưu')),
+            ],
+          );
+        },
+      ),
+    );
+    final emailMoi = o.text.trim().toLowerCase(), matKhau = mk.text;
+    o.dispose();
+    mk.dispose();
+    if (ok != true || !mounted) return;
+    setState(() => _dangLuu = true);
+    final kq = await ApiService.changeEmail(emailMoi, matKhau);
+    if (!mounted) return;
+    setState(() => _dangLuu = false);
+    _bao('${kq['message']}', ok: kq['success'] == true);
+    if (kq['success'] == true) {
+      setState(() => _email = emailMoi);
+      _daDoi = true;
     }
   }
 
@@ -1095,6 +1223,38 @@ class _SuaThongTinScreenState extends State<SuaThongTinScreen> {
                   _ngaySinh == null ? 'Chưa cập nhật' : ddmmyyyy(_ngaySinh!),
                   style: TextStyle(color: _ngaySinh == null ? AppColors.chu3 : AppColors.chu),
                 ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            // [PHIÊN 27] Số điện thoại: lưu cùng nút "Lưu thay đổi"
+            TextField(
+              controller: _sdt,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(
+                labelText: 'Số điện thoại',
+                prefixIcon: Icon(Icons.phone_outlined),
+                helperText: 'Đăng nhập được bằng số điện thoại. VD: 0912345678',
+              ),
+            ),
+            const SizedBox(height: 16),
+            // [PHIÊN 27] Email: đổi riêng (cần mật khẩu, phải xác minh). Tài khoản Google không đổi được
+            InputDecorator(
+              decoration: InputDecoration(
+                labelText: 'Email',
+                prefixIcon: const Icon(Icons.mail_outline_rounded),
+                helperText: _laGoogle ? 'Email gắn với tài khoản Google nên không đổi được' : null,
+                suffixIcon: _laGoogle
+                    ? null
+                    : TextButton(
+                        onPressed: _dangLuu ? null : _doiEmail,
+                        child: Text(_email.isEmpty ? 'Thêm' : 'Đổi'),
+                      ),
+              ),
+              child: Text(
+                _email.isEmpty ? 'Chưa có email' : _email,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: _email.isEmpty ? AppColors.chu3 : AppColors.chu),
               ),
             ),
             const SizedBox(height: 20),

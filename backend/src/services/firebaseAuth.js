@@ -129,6 +129,24 @@ exports.doiMatKhau = async (uid, matKhau) => {
   }
 };
 
+// [PHIÊN 27] ĐỔI EMAIL của tài khoản Firebase đã có, rồi gửi link xác minh tới email mới
+exports.doiEmail = async (uid, email) => {
+  const admin = layAdmin();
+  if (!admin) throw new Error('Máy chủ chưa cấu hình Firebase nên chưa đổi được email');
+  try {
+    await admin.updateUser(uid, { email, emailVerified: false });
+  } catch (e) {
+    if (e.code === 'auth/email-already-exists') throw new Error(LOI.EMAIL_EXISTS);
+    if (e.code === 'auth/invalid-email') throw new Error(LOI.INVALID_EMAIL);
+    throw new Error('Không đổi được email, vui lòng thử lại sau');
+  }
+  try {
+    await exports.guiLaiXacMinh(uid);
+  } catch (e) {
+    console.warn('Không gửi được email xác minh:', e.message); // gửi lại sau ở màn Cá nhân
+  }
+};
+
 // Xóa tài khoản Firebase (dọn khi tạo tài khoản CityScan bị lỗi giữa chừng)
 exports.xoaTaiKhoan = async (uid) => {
   try {
