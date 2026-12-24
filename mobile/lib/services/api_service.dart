@@ -544,9 +544,9 @@ class ApiService {
   static Future<Map<String, dynamic>> updateFullName(String fullName) =>
       _guiHoSo('PUT', '', {'full_name': fullName}, 'Cập nhật thất bại');
 
-  // [PHIÊN 27] Ngày sinh dạng yyyy-MM-dd, null = xóa
-  static Future<Map<String, dynamic>> updateBirthDate(String? ngay) =>
-      _guiHoSo('PUT', '', {'birth_date': ngay}, 'Cập nhật thất bại');
+  // [PHIÊN 27] Sửa họ tên và / hoặc ngày sinh (yyyy-MM-dd, null = xóa): chỉ gửi trường cần sửa
+  static Future<Map<String, dynamic>> updateProfileInfo(Map<String, dynamic> truong) =>
+      _guiHoSo('PUT', '', truong, 'Cập nhật thất bại');
 
   // [PHIÊN 27] Đổi tên đăng nhập (3 tháng 1 lần, không trùng người khác)
   static Future<Map<String, dynamic>> changeUsername(String username) =>
