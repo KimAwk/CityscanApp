@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart'; // [PHIÊN 27] bản đồ sự cố đang mở
+import 'package:latlong2/latlong.dart';
 
 import '../app_constants.dart';
 import '../config.dart';
@@ -11,6 +13,8 @@ import '../theme/app_theme.dart'; // [PHIÊN 15]
 import '../theme/app_motion.dart'; // [PHIÊN 16]
 import '../widgets/thong_bao_app.dart'; // [PHIÊN 16]
 import 'moderator_log_screen.dart'; // [PHIÊN 25]
+import 'incident_detail_screen.dart'; // [PHIÊN 27]
+import '../widgets/lop_ban_do.dart'; // [PHIÊN 27]
 import '../services/xuat_bao_cao_pdf.dart'; // [PHIÊN 26]
 
 // [PHIÊN 14] DASHBOARD ĐIỀU HÀNH - CHỈ BAN QUẢN LÝ
@@ -530,44 +534,37 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     // [PHIÊN 26] 4 tab, việc cần làm lên đầu
     return TabBarView(
       children: [
+        // [PHIÊN 27] _Hang: các thẻ đặt cạnh nhau trên màn rộng (điện thoại vẫn xếp dọc theo thứ tự)
         _tab([
           if (_ky['kind'] == 'compare') _ToanBo(_theSoSanh()),
-          _theCanXuLy(),
-          _theNoiBat(),
-          _theBaoCaoNhan(),
-          _theBaoCaoTon(),
+          _Hang([_theCanXuLy(), _theNoiBat()]),
+          _Hang([_theBaoCaoNhan(), _theBaoCaoTon()]),
           _ToanBo(_nhanMuc('Chỉ số chính', _infoKpi())),
           _ToanBo(_luoiKpi()),
           _theXuHuongThang(),
-          _theTheoLoai(),
-          _theKhuVuc(),
+          _Hang([_theTheoLoai(), _theKhuVuc()]),
+          _theBanDoSuCo(), // [PHIÊN 27]
           _Cuoi(_chanTrang()),
         ]),
         _tab([
           _theLuongXuLy(),
-          _theQuaHan(),
-          _theHieuQuaXuLy(),
-          _theNghiemThu(),
-          _theNhanVien(),
+          _Hang([_theQuaHan(), _theHieuQuaXuLy()]),
+          _Hang([_theNghiemThu(), _theNhanVien()]),
           _theTopSuCo(),
           _Cuoi(_chanTrang()),
         ]),
         _tab([
           _ToanBo(_nhanMuc('Chỉ số kiểm duyệt', _infoKpiKiemDuyet())),
           _ToanBo(_luoiKpiKiemDuyet()),
-          _theViPham(),
-          _theKiemDuyetVien(),
+          _Hang([_theViPham(), _theKiemDuyetVien()]),
           _Cuoi(_chanTrang()),
         ]),
         _tab([
           _ToanBo(_nhanMuc('Chỉ số AI', _infoKpiAI())),
           _ToanBo(_luoiKpiAI()),
-          _theTienDoGui(),
-          _theAIKhiGui(),
-          _theTuDuyet(),
-          _theChatLuongAI(),
-          _theKhungGio(),
-          _theTopNguoiDan(),
+          _Hang([_theTienDoGui(), _theAIKhiGui()]),
+          _Hang([_theTuDuyet(), _theChatLuongAI()]),
+          _Hang([_theKhungGio(), _theTopNguoiDan()]),
           _Cuoi(_chanTrang()),
         ]),
       ],
@@ -578,47 +575,36 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     onRefresh: _tai,
     // Chừa chỗ dưới cùng cho nút trợ lý để không che thẻ cuối
     // [PHIÊN 16] Các thẻ hiện lần lượt khi mở tab / đổi kỳ
-    // [PHIÊN 27] Màn rộng (web): tiêu đề + ô chỉ số trải hết bề ngang, các thẻ chia 2 cột
+    // [PHIÊN 27] Màn rộng (web): tiêu đề + ô chỉ số trải hết bề ngang ở đầu, các cặp thẻ (_Hang) nằm
+    //   cạnh nhau theo từng hàng (thẻ cùng chủ đề đứng cạnh nhau, không lệch cột), thẻ lớn trải ngang
     child: LayoutBuilder(
       builder: (context, c) {
-        Widget hien(Widget w) {
-          final i = cacThe.indexOf(w);
-          return XuatHien.thuTu(i, key: ValueKey('${_tenKy}_$i'), child: w);
-        }
+        var k = 0;
+        Widget hien(Widget w) => XuatHien.thuTu(k, key: ValueKey('${_tenKy}_${k++}'), child: w);
 
         if (c.maxWidth < 1100) {
+          final phang = [for (final w in cacThe) ...(w is _Hang ? w.the : [w])];
           return ListView(
             padding: const EdgeInsets.only(top: 6, bottom: 88),
-            children: [for (final w in cacThe) hien(w)],
+            children: [for (final w in phang) hien(w)],
           );
         }
-        final dau = [for (final w in cacThe) if (w is _ToanBo) w];
-        final cuoi = [for (final w in cacThe) if (w is _Cuoi) w];
-        final giua = [for (final w in cacThe) if (w is! _ToanBo && w is! _Cuoi) w];
-        // [PHIÊN 27] Dùng hết bề ngang (không chừa dải nền 2 bên)
-        return Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: double.infinity),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 88),
-              children: [
-                for (final w in dau) hien(w),
-                Row(
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 88),
+          children: [
+            for (final w in cacThe)
+              if (w is _ToanBo) hien(w),
+            for (final w in cacThe)
+              if (w is _Hang)
+                hien(Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(children: [for (var i = 0; i < giua.length; i += 2) hien(giua[i])]),
-                    ),
-                    Expanded(
-                      child: Column(children: [for (var i = 1; i < giua.length; i += 2) hien(giua[i])]),
-                    ),
-                  ],
-                ),
-                for (final w in cuoi) hien(w),
-              ],
-            ),
-          ),
+                  children: [for (final t in w.the) Expanded(child: t)],
+                ))
+              else if (w is! _ToanBo && w is! _Cuoi)
+                hien(w),
+            for (final w in cacThe)
+              if (w is _Cuoi) hien(w),
+          ],
         );
       },
     ),
@@ -1044,6 +1030,132 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
   }
 
   // Theo khu vực: bảng số liệu + biểu đồ tròn phân bố
+  // [PHIÊN 27] BẢN ĐỒ SỰ CỐ ĐANG MỞ: Ban quản lý thấy ngay sự cố nằm ở đâu, chỗ nào dày, chỗ nào quá hạn
+  Widget _theBanDoSuCo() {
+    final ds = [
+      for (final x in _l(_d!['open_map']).map(_m))
+        if (x['lat'] is num && x['lng'] is num) x,
+    ];
+    final soQuaHan = ds.where((x) => x['overdue'] == true).length;
+    final diem = [for (final x in ds) LatLng((x['lat'] as num).toDouble(), (x['lng'] as num).toDouble())];
+    return DashCard(
+      title: 'Bản đồ sự cố đang mở',
+      subtitle: ds.isEmpty
+          ? 'Tính tại lúc cập nhật'
+          : '${ds.length} sự cố chưa xử lý xong · $soQuaHan quá hạn · chạm 1 điểm để xem chi tiết',
+      info: '• Tính tại thời điểm hiện tại, không phụ thuộc kỳ đang chọn.\n'
+          '• Gồm sự cố chờ duyệt, chờ nhận việc, đang xử lý, chờ nghiệm thu.\n'
+          '• Màu chấm theo mức độ; viền đỏ đậm là sự cố đã quá hạn xử lý.\n'
+          '• Kéo để di chuyển, bấm đúp để phóng to.',
+      child: ds.isEmpty
+          ? const DashEmpty('Không có sự cố nào đang mở')
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(
+                    height: 380,
+                    child: FlutterMap(
+                      options: MapOptions(
+                        initialCenter: diem.first,
+                        initialZoom: 15,
+                        initialCameraFit: diem.length >= 2
+                            ? CameraFit.coordinates(
+                                coordinates: diem,
+                                padding: const EdgeInsets.all(40),
+                                maxZoom: 16,
+                              )
+                            : null,
+                        // Cuộn chuột để cuộn trang, không phóng bản đồ (tránh "kẹt" khi cuộn dashboard)
+                        interactionOptions: const InteractionOptions(
+                          flags: InteractiveFlag.all & ~InteractiveFlag.rotate & ~InteractiveFlag.scrollWheelZoom,
+                        ),
+                      ),
+                      children: [
+                        lopNenBanDo(),
+                        MarkerLayer(
+                          markers: [
+                            for (var i = ds.length - 1; i >= 0; i--) // nguy hiểm vẽ sau cùng (nằm trên)
+                              Marker(
+                                point: diem[i],
+                                width: 24,
+                                height: 24,
+                                child: Tooltip(
+                                  message: '${kCategoryNames['${ds[i]['category_code']}'] ?? 'Sự cố'}'
+                                      ' · ${kSeverityNames['${ds[i]['severity']}'] ?? 'Chưa có mức'}'
+                                      '${ds[i]['overdue'] == true ? ' · quá hạn' : ''}',
+                                  child: GestureDetector(
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => IncidentDetailScreen(incidentId: '${ds[i]['id']}'),
+                                      ),
+                                    ),
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: kSeverityColors['${ds[i]['severity']}'] ?? DashColors.ink3,
+                                        border: Border.all(
+                                          color: ds[i]['overdue'] == true ? const Color(0xFFB00020) : Colors.white,
+                                          width: ds[i]['overdue'] == true ? 3.5 : 2.5,
+                                        ),
+                                        boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 4)],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        ghiNguonBanDo(),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 14,
+                  runSpacing: 6,
+                  children: [
+                    for (final m in const ['danger', 'high', 'medium', 'low'])
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 11,
+                            height: 11,
+                            decoration: BoxDecoration(color: kSeverityColors[m], shape: BoxShape.circle),
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            '${kSeverityNames[m]}: ${ds.where((x) => x['severity'] == m).length}',
+                            style: const TextStyle(fontSize: 12.5, color: DashColors.ink2),
+                          ),
+                        ],
+                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 11,
+                          height: 11,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: const Color(0xFFB00020), width: 2.5),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Text('Quá hạn: $soQuaHan', style: const TextStyle(fontSize: 12.5, color: DashColors.ink2)),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
+    );
+  }
+
   Widget _theKhuVuc() {
     final ds = _l(_d!['areas']).map(_m).toList();
     final tong = ds.fold<int>(0, (a, x) => a + Fmt.so(x['received']));
@@ -1119,6 +1231,8 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                     ),
                   ],
                 ),
+                // [PHIÊN 27] Chỉ 1 khu vực thì biểu đồ tròn 100% không thêm thông tin: ẩn
+                if (ds.length >= 2) ...[
                 const DashSubtitle('Phân bố báo cáo theo khu vực'),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
@@ -1172,6 +1286,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                     ),
                   ],
                 ),
+                ],
               ],
             ),
     );
@@ -2451,4 +2566,12 @@ class _Cuoi extends StatelessWidget {
   const _Cuoi(this.child);
   @override
   Widget build(BuildContext context) => child;
+}
+
+// [PHIÊN 27] Các thẻ đặt cạnh nhau thành 1 hàng trên màn rộng (điện thoại: xếp dọc)
+class _Hang extends StatelessWidget {
+  final List<Widget> the;
+  const _Hang(this.the);
+  @override
+  Widget build(BuildContext context) => Column(children: the);
 }

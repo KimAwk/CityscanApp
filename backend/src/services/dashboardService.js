@@ -615,6 +615,25 @@ exports.tinhDashboard = ({
     status: trangThai
   };
 
+  // [PHIÊN 27] Bản đồ sự cố đang mở (ảnh chụp hiện tại): vị trí, mức độ, quá hạn chưa.
+  const THU_TU_MUC = { none: 0, low: 1, medium: 2, high: 3, danger: 4 };
+  // Nguy hiểm / quá hạn lên trước; tối đa 400 điểm cho nhẹ
+  const open_map = dangMo
+    .filter(i => Array.isArray(i.location?.coordinates) && i.location.coordinates.length === 2)
+    .map(i => ({
+      id: i._id,
+      lat: i.location.coordinates[1],
+      lng: i.location.coordinates[0],
+      severity: mucCua(i) || null,
+      status: i.status,
+      category_code: i.category_code,
+      report_count: i.report_count || 0,
+      overdue: daQuaHan(i, now)
+    }))
+    .sort((a, b) => (THU_TU_MUC[b.severity] || 0) - (THU_TU_MUC[a.severity] || 0) ||
+      Number(b.overdue) - Number(a.overdue))
+    .slice(0, 400);
+
   // ----- [PHIÊN 21] 10b. ĐIỀU PHỐI XỬ LÝ: tiếp nhận -> xử lý -> nghiệm thu -----
   // Ảnh chụp hiện tại (đang chờ nhận / đang làm / chờ nghiệm thu / quá hạn) + số liệu trong kỳ
   const daDongKy = incidents.filter(i => i.status === 'resolved' && trong(i.resolved_at, tu, den));
@@ -868,7 +887,7 @@ exports.tinhDashboard = ({
   if (submission.started >= 3) {
     highlights.push({
       type: (submission.completion_rate ?? 0) >= 0.7 ? 'good' : 'warning',
-      text: `Người dân hoàn tất ${pct(submission.completion_rate ?? 0)} lượt gửi phản ánh` +
+      text: `Người dân hoàn tất ${pct(submission.completion_rate ?? 0)} lượt gửi báo cáo` +
         (buocRoiNhieu ? `; hay dừng nhất trước bước "${buocRoiNhieu.label}"` : '')
     });
   }
@@ -979,6 +998,7 @@ exports.tinhDashboard = ({
     operations, // [PHIÊN 21]
     moderation, // [PHIÊN 21]
     top_incidents,
+    open_map, // [PHIÊN 27]
     top_reporters,
     totals: {
       users: users.length,
