@@ -741,10 +741,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             margin: const EdgeInsets.only(top: 6),
                             khiDaXacMinh: _tai,
                           ),
-                        _tieuDeNhom('Cảnh báo sự cố'),
-                        _theNha(),
-                        if (_nha != null) _theSuCoQuanhNha(),
-                        _theDiDuong(),
+                        // [PHIÊN 27] Cảnh báo quanh nhà / khi di chuyển chỉ dành cho người dân:
+                        // nhân sự (Ban quản lý, Kiểm duyệt viên, Nhân viên hiện trường) đã xem sự cố
+                        // qua màn làm việc của mình
+                        if (!laNhanSu(_hoSo!['role']?.toString())) ...[
+                          _tieuDeNhom('Cảnh báo sự cố'),
+                          _theNha(),
+                          if (_nha != null) _theSuCoQuanhNha(),
+                          _theDiDuong(),
+                        ],
                         _tieuDeNhom('Khác'),
                         Card(
                           child: Column(

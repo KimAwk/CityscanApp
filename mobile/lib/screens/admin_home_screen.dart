@@ -8,6 +8,7 @@ import '../services/api_service.dart';
 import '../widgets/notification_bell.dart' show dangKyThongBaoDay; // [PHIÊN 21]
 import 'admin_dashboard_screen.dart';
 import 'admin_screen.dart';
+import 'admin_users_screen.dart'; // [PHIÊN 27]
 import 'coordination_screen.dart'; // [PHIÊN 21]
 import 'manager_dashboard_screen.dart'; // [PHIÊN 14]
 import 'map_screen.dart';
@@ -20,6 +21,7 @@ import '../services/cap_nhat_app.dart'; // [PHIÊN 26]
 //   Kiểm duyệt viên : Tổng quan · Điều phối · Duyệt (chờ duyệt + chờ nghiệm thu) · Bản đồ · Tài khoản
 //   Ban quản lý     : Dashboard · Duyệt · Bản đồ · Tài khoản (điều phối là việc của Kiểm duyệt viên)
 //                     (Dashboard mở đầu tiên: đây là màn hội đồng / lãnh đạo xem)
+// [PHIÊN 27] Ban quản lý: Dashboard · Duyệt · Tài khoản (quản lý mọi tài khoản, cấp quyền) · Bản đồ · Cá nhân
 class AdminHomeScreen extends StatefulWidget {
   final bool laBanQuanLy; // true = Ban quản lý
   const AdminHomeScreen({super.key, this.laBanQuanLy = false});
@@ -29,11 +31,11 @@ class AdminHomeScreen extends StatefulWidget {
 }
 
 // Các tab có thể có. Thứ tự hiển thị lấy theo danh sách _cacTab bên dưới
-enum _Tab { tongQuan, dashboard, dieuPhoi, duyet, banDo, taiKhoan }
+enum _Tab { tongQuan, dashboard, dieuPhoi, duyet, nguoiDung, banDo, taiKhoan }
 
 class _AdminHomeScreenState extends State<AdminHomeScreen> {
   late final List<_Tab> _cacTab = widget.laBanQuanLy
-      ? const [_Tab.dashboard, _Tab.duyet, _Tab.banDo, _Tab.taiKhoan]
+      ? const [_Tab.dashboard, _Tab.duyet, _Tab.nguoiDung, _Tab.banDo, _Tab.taiKhoan]
       : const [_Tab.tongQuan, _Tab.dieuPhoi, _Tab.duyet, _Tab.banDo, _Tab.taiKhoan];
 
   late _Tab _tab = _cacTab.first;
@@ -129,6 +131,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         tabBanDau: _tabDuyetBanDau,
         laBanQuanLy: widget.laBanQuanLy,
       ),
+      _Tab.nguoiDung => AdminUsersScreen(key: ValueKey('nguoidung_${_lanMo[t]}')), // [PHIÊN 27]
       _Tab.banDo => const MapScreen(),
       _Tab.taiKhoan => ProfileScreen(key: ValueKey('taikhoan_${_lanMo[t]}')),
     };
@@ -164,10 +167,16 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       selectedIcon: Icon(Icons.map_rounded),
       label: 'Bản đồ',
     ),
-    _Tab.taiKhoan => const NavigationDestination(
-      icon: Icon(Icons.person_outline_rounded),
-      selectedIcon: Icon(Icons.person_rounded),
+    _Tab.nguoiDung => const NavigationDestination(
+      icon: Icon(Icons.manage_accounts_outlined),
+      selectedIcon: Icon(Icons.manage_accounts_rounded),
       label: 'Tài khoản',
+    ),
+    // [PHIÊN 27] Ban quản lý đã có tab "Tài khoản" (mọi tài khoản) nên tab hồ sơ riêng gọi là "Cá nhân"
+    _Tab.taiKhoan => NavigationDestination(
+      icon: const Icon(Icons.person_outline_rounded),
+      selectedIcon: const Icon(Icons.person_rounded),
+      label: widget.laBanQuanLy ? 'Cá nhân' : 'Tài khoản',
     ),
   };
 
@@ -182,7 +191,8 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
             color: const Color(0xFFE6E9EC),
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1100),
+                // Bảng tài khoản cần rộng hơn danh sách thẻ
+                constraints: BoxConstraints(maxWidth: t == _Tab.nguoiDung ? 1400 : 1100),
                 child: Material(elevation: 2, child: w),
               ),
             ),

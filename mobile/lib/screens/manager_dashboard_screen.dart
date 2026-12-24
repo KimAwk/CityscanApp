@@ -425,16 +425,49 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       _CheDo.nhanh => null,
     };
 
+    // [PHIÊN 27] Trải hết bề ngang; màn rộng (web) thì ô chọn tháng nằm cùng hàng với các nút chế độ
+    final rong = MediaQuery.sizeOf(context).width >= 1100;
     return Container(
+      width: double.infinity,
       decoration: const BoxDecoration(
         color: DashColors.card,
         border: Border(bottom: BorderSide(color: AppColors.vien)),
       ),
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      padding: EdgeInsets.fromLTRB(rong ? 24 : 14, 10, 14, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SingleChildScrollView(
+          if (rong)
+            Wrap(
+              spacing: 16,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _nutCheDo(),
+                ?chiTiet,
+              ],
+            )
+          else ...[
+          _nutCheDo(),
+          if (chiTiet != null) ...[const SizedBox(height: 8), chiTiet],
+          ],
+          const SizedBox(height: 6),
+          Text(
+            _d == null
+                ? 'Đang tải số liệu...'
+                : 'Đang xem: $_tenKy'
+                      '${_ky['kind'] != 'custom' ? ' (${Fmt.ngay(_ky['from'], coNam: false)} – ${Fmt.ngay(_ky['to'])})' : ''}'
+                      ', so với $_soVoi',
+            style: const TextStyle(fontSize: 12.5, color: DashColors.ink2),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Các nút chọn chế độ xem (Theo tháng, So sánh 2 tháng, Khoảng ngày, 7 ngày qua...)
+  Widget _nutCheDo() {
+    return SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
@@ -468,20 +501,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                 ],
               ],
             ),
-          ),
-          if (chiTiet != null) ...[const SizedBox(height: 8), chiTiet],
-          const SizedBox(height: 6),
-          Text(
-            _d == null
-                ? 'Đang tải số liệu...'
-                : 'Đang xem: $_tenKy'
-                      '${_ky['kind'] != 'custom' ? ' (${Fmt.ngay(_ky['from'], coNam: false)} – ${Fmt.ngay(_ky['to'])})' : ''}'
-                      ', so với $_soVoi',
-            style: const TextStyle(fontSize: 12.5, color: DashColors.ink2),
-          ),
-        ],
-      ),
-    );
+          );
   }
 
   Widget _noiDung() {

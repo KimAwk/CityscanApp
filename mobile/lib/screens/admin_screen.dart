@@ -3,7 +3,6 @@ import '../app_constants.dart';
 import '../config.dart';
 import '../services/api_service.dart';
 import '../widgets/severity_chip.dart';
-import 'admin_users_screen.dart';
 import 'appeal_review_screen.dart'; // [PHIÊN 25]
 import 'incident_detail_screen.dart';
 import '../theme/app_theme.dart'; // [PHIÊN 15]
@@ -317,15 +316,7 @@ class _AdminScreenState extends State<AdminScreen> {
           title: const Text('Duyệt và nghiệm thu'),
           actions: [
             const NotificationBell(), // [PHIÊN 21]
-            if (widget.laBanQuanLy)
-              IconButton(
-                icon: const Icon(Icons.manage_accounts),
-                tooltip: 'Quản lý tài khoản',
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const AdminUsersScreen()),
-                ),
-              ),
+            // [PHIÊN 27] Quản lý tài khoản thành tab riêng "Tài khoản" của Ban quản lý
             IconButton(
               icon: const Icon(Icons.refresh),
               tooltip: 'Tải lại',

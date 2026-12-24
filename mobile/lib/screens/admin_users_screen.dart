@@ -15,6 +15,8 @@ import '../widgets/xu_ly_widgets.dart'; // [PHIÊN 21]
 // [PHIÊN 21] Chỉ Ban quản lý vào màn này. 4 vai trò: Người dân · Nhân viên hiện trường ·
 //   Kiểm duyệt viên · Ban quản lý. Thêm: khóa QUYỀN GỬI BÁO CÁO (đủ 3 vi phạm), lịch sử vi phạm,
 //   thu hồi 1 vi phạm (kiểm duyệt nhầm), mở khóa kèm lý do (đếm lại từ 0, lịch sử vẫn giữ)
+// [PHIÊN 27] Thành 1 tab riêng "Tài khoản" của Ban quản lý (trước nằm trong nút trên màn Duyệt).
+//   Đầu màn: ô tổng số tài khoản theo vai trò (bấm để lọc). Màn hình rộng (web): dạng bảng
 class AdminUsersScreen extends StatefulWidget {
   const AdminUsersScreen({super.key});
 
@@ -125,6 +127,8 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   List<Map<String, dynamic>> get _dsLoc {
     final tu = _boDau(_tuKhoa.trim());
     return _users.map((u) => Map<String, dynamic>.from(u)).where((u) {
+      // [PHIÊN 27] Lọc theo 1 vai trò (bấm ô số liệu ở đầu màn)
+      if (_boLoc.startsWith('r_') && _role(u) != _boLoc.substring(2)) return false;
       if (_boLoc == 'nhan_su' && !laNhanSu(u['role']?.toString())) return false;
       if (_boLoc == 'khoa_gui' && u['report_locked'] != true) return false;
       if (_boLoc == 'gan_khoa' && (u['report_locked'] == true || _so(u['reject_strikes']) < _gioiHan(u) - 1)) {
@@ -432,20 +436,65 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
         ),
       );
 
+  // [PHIÊN 27] Ô số liệu: bấm để lọc, bấm lại để bỏ lọc
+  Widget _oSo(String nhan, int so, Color mau, IconData icon, String boLoc) {
+    final dangChon = _boLoc == boLoc;
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => setState(() => _boLoc = dangChon ? 'tat_ca' : boLoc),
+      child: Container(
+        width: 168,
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: dangChon ? mau.withAlpha(30) : Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: dangChon ? mau : AppColors.vien),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: mau, size: 22),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('$so', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, height: 1.1)),
+                  Text(nhan,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, color: AppColors.chu2)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _thanhTimLoc() {
-    final soBanQuanLy = _users.where((u) => u['role'] == 'manager').length; // [PHIÊN 14]
-    final soKiemDuyet = _users.where((u) => chuanHoaRole(u['role']) == 'moderator').length;
-    final soNhanVien = _users.where((u) => u['role'] == 'field_officer').length; // [PHIÊN 21]
+    int dem(String role) => _users.where((u) => chuanHoaRole(u['role']?.toString()) == role).length;
     final soKhoaGui = _users.where((u) => u['report_locked'] == true).length;
     final soKhoa = _users.where((u) => u['is_locked'] == true).length;
     final soSpam = _users.where((u) => _nghiSpam(Map<String, dynamic>.from(u))).length;
 
     return Container(
       color: AppColors.nen,
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // [PHIÊN 27] Tổng tài khoản theo vai trò
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _oSo('Tổng tài khoản', _users.length, AppColors.nhua, Icons.groups_rounded, 'tat_ca'),
+              for (final r in const ['citizen', 'field_officer', 'moderator', 'manager'])
+                _oSo(kRoleNames[r]!, dem(r), kRoleColors[r]!, kRoleIcons[r]!, 'r_$r'),
+            ],
+          ),
+          const SizedBox(height: 10),
           TextField(
             controller: _timController,
             onChanged: (v) => setState(() => _tuKhoa = v),
@@ -473,7 +522,12 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                   .map((e) => Padding(
                         padding: const EdgeInsets.only(right: 6),
                         child: ChoiceChip(
-                          label: Text(e.value),
+                          label: Text(switch (e.key) {
+                            'khoa_gui' => '${e.value} ($soKhoaGui)',
+                            'bi_khoa' => '${e.value} ($soKhoa)',
+                            'nghi_spam' => '${e.value} ($soSpam)',
+                            _ => e.value,
+                          }),
                           selected: _boLoc == e.key,
                           onSelected: (_) => setState(() => _boLoc = e.key),
                         ),
@@ -482,14 +536,131 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
             ),
           ),
           Text(
-            '${_users.length} tài khoản: $soBanQuanLy ban quản lý, $soKiemDuyet kiểm duyệt viên, '
-            '$soNhanVien nhân viên hiện trường · $soKhoaGui khóa gửi báo cáo, $soKhoa khóa tài khoản, '
-            '$soSpam nghi spam',
+            _boLoc == 'tat_ca' && _tuKhoa.isEmpty
+                ? 'Bấm 1 tài khoản để cấp quyền, khóa / mở khóa hoặc xem lịch sử vi phạm'
+                : 'Đang hiện ${_dsLoc.length}/${_users.length} tài khoản',
             style: const TextStyle(fontSize: 12.5, color: AppColors.chu2),
           ),
           const SizedBox(height: 4),
         ],
       ),
+    );
+  }
+
+  // ---------- [PHIÊN 27] Màn hình rộng (web): dạng bảng ----------
+  static const _cotBang = [3.2, 1.6, 1.8, 1.6, 0.9, 1.1, 0.4];
+
+  Widget _hangBang(List<Widget> o, {bool dau = false, VoidCallback? onTap, Color? nen}) {
+    final hang = Container(
+      color: nen ?? (dau ? AppColors.nen : null),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Row(
+        children: [
+          for (var i = 0; i < o.length; i++)
+            Expanded(
+              flex: (_cotBang[i] * 10).round(),
+              child: Padding(padding: const EdgeInsets.only(right: 10), child: o[i]),
+            ),
+        ],
+      ),
+    );
+    return onTap == null ? hang : InkWell(onTap: onTap, child: hang);
+  }
+
+  Widget _dauBang() {
+    const kieu = TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.chu2);
+    return _hangBang(const [
+      Text('Tài khoản', style: kieu),
+      Text('Vai trò', style: kieu),
+      Text('Trạng thái', style: kieu),
+      Text('Báo cáo (gửi / duyệt / từ chối)', style: kieu),
+      Text('Vi phạm', style: kieu),
+      Text('Gửi gần nhất', style: kieu),
+      SizedBox(),
+    ], dau: true);
+  }
+
+  Widget _dongBang(Map<String, dynamic> u) {
+    final role = _role(u);
+    final mauQuyen = kRoleColors[role] ?? AppColors.chu2;
+    final laChinhMinh = u['_id'].toString() == _myId;
+    final biKhoa = u['is_locked'] == true;
+    final khoaGui = u['report_locked'] == true;
+    final nghiSpam = _nghiSpam(u);
+    final ten = _ten(u);
+    final avatar = (u['avatar_url'] ?? '').toString();
+    final tiLe = u['reject_rate'];
+    final viPham = _so(u['reject_strikes']);
+    return _hangBang(
+      [
+        Row(
+          children: [
+            CircleAvatar(
+              radius: 17,
+              backgroundColor: mauQuyen.withValues(alpha: 0.16),
+              backgroundImage: avatar.isEmpty ? null : NetworkImage(AppConfig.imageUrl(avatar)),
+              child: avatar.isEmpty
+                  ? Text(ten.isEmpty ? '?' : ten[0].toUpperCase(),
+                      style: TextStyle(color: mauQuyen, fontWeight: FontWeight.w800))
+                  : null,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(laChinhMinh ? '$ten (bạn)' : ten,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                  Text('@${u['username']}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: AppColors.chu3, fontSize: 12)),
+                ],
+              ),
+            ),
+          ],
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: _nhan(kRoleNames[role] ?? role, mauQuyen, kRoleIcons[role] ?? Icons.person),
+        ),
+        Wrap(
+          spacing: 4,
+          runSpacing: 4,
+          children: [
+            if (biKhoa) _nhan('Khóa tài khoản', AppColors.nguy, Icons.lock),
+            if (khoaGui) _nhan('Khóa gửi báo cáo', AppColors.nguy, Icons.lock_person_rounded),
+            if (nghiSpam && !biKhoa) _nhan('Nghi spam', AppColors.cam, Icons.report),
+            if (!biKhoa && !khoaGui && !nghiSpam)
+              const Text('Bình thường', style: TextStyle(fontSize: 12.5, color: AppColors.chu2)),
+          ],
+        ),
+        Text(
+          '${_so(u['report_total'])} / ${_so(u['report_confirmed'])} / ${_so(u['report_rejected'])}'
+          '${tiLe != null ? '  (${((tiLe as num) * 100).toStringAsFixed(0)}% từ chối)' : ''}',
+          style: TextStyle(
+            fontSize: 13,
+            color: nghiSpam ? AppColors.nguy : AppColors.chu,
+            fontWeight: nghiSpam ? FontWeight.w600 : FontWeight.normal,
+          ),
+        ),
+        Text(
+          viPham > 0 ? '$viPham/${_gioiHan(u)}' : '—',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: viPham > 0 ? FontWeight.w700 : FontWeight.normal,
+            color: viPham >= 2 ? AppColors.nguy : (viPham > 0 ? AppColors.cam : AppColors.chu3),
+          ),
+        ),
+        Text(u['last_report_at'] != null ? _ngay(u['last_report_at']) : '—',
+            style: const TextStyle(fontSize: 13, color: AppColors.chu2)),
+        const Align(
+          alignment: Alignment.centerRight,
+          child: Icon(Icons.more_vert, color: AppColors.chu3, size: 18),
+        ),
+      ],
+      onTap: () => _moMenu(u),
+      nen: biKhoa || khoaGui ? const Color(0xFFFFF5F4) : null,
     );
   }
 
@@ -607,7 +778,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Tài khoản và vi phạm'),
+        title: const Text('Quản lý tài khoản'), // [PHIÊN 27]
         actions: [
           IconButton(icon: const Icon(Icons.refresh), tooltip: 'Tải lại', onPressed: _loadUsers),
         ],
@@ -639,15 +810,31 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                                   ),
                                 ],
                               )
-                            : ListView.builder(
-                                padding: const EdgeInsets.fromLTRB(0, 2, 0, 16),
-                                itemCount: ds.length,
-                                itemBuilder: (_, i) => XuatHien.thuTu(
-                                  i,
-                                  key: ValueKey('${ds[i]['_id']}'),
-                                  child: NhanNhun(child: _theNguoiDung(ds[i])),
-                                ),
-                              ),
+                            // [PHIÊN 27] Màn hình rộng: bảng có tiêu đề cột
+                            : MediaQuery.sizeOf(context).width >= 900
+                                ? Column(
+                                    children: [
+                                      _dauBang(),
+                                      const Divider(height: 1),
+                                      Expanded(
+                                        child: ListView.separated(
+                                          padding: const EdgeInsets.only(bottom: 16),
+                                          itemCount: ds.length,
+                                          separatorBuilder: (_, _) => const Divider(height: 1),
+                                          itemBuilder: (_, i) => _dongBang(ds[i]),
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                : ListView.builder(
+                                    padding: const EdgeInsets.fromLTRB(0, 2, 0, 16),
+                                    itemCount: ds.length,
+                                    itemBuilder: (_, i) => XuatHien.thuTu(
+                                      i,
+                                      key: ValueKey('${ds[i]['_id']}'),
+                                      child: NhanNhun(child: _theNguoiDung(ds[i])),
+                                    ),
+                                  ),
                       ),
                     ),
                   ],
