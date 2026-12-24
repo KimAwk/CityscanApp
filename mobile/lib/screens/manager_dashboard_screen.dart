@@ -546,11 +546,11 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
           _theBanDoSuCo(), // [PHIÊN 27]
           _Cuoi(_chanTrang()),
         ]),
+        // [PHIÊN 27] Xử lý: việc đang chạy tới đâu -> chậm ở khâu nào -> ai làm, sự cố nào nóng
         _tab([
           _theLuongXuLy(),
           _Hang([_theQuaHan(), _theHieuQuaXuLy()]),
-          _Hang([_theNghiemThu(), _theNhanVien()]),
-          _theTopSuCo(),
+          _Hang([_theNhanVien(), _theTopSuCo()]),
           _Cuoi(_chanTrang()),
         ]),
         _tab([
@@ -559,12 +559,13 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
           _Hang([_theViPham(), _theKiemDuyetVien()]),
           _Cuoi(_chanTrang()),
         ]),
+        // [PHIÊN 27] Người dân & AI: người dân có tham gia không, AI có đáng tin không.
+        //   Bỏ các số liệu kỹ thuật (từng bước điền form, AI xem trước lúc chọn ảnh, lý do chuyển duyệt)
         _tab([
-          _ToanBo(_nhanMuc('Chỉ số AI', _infoKpiAI())),
+          _ToanBo(_nhanMuc('Chỉ số người dân & AI', _infoKpiAI())),
           _ToanBo(_luoiKpiAI()),
-          _Hang([_theTienDoGui(), _theAIKhiGui()]),
           _Hang([_theTuDuyet(), _theChatLuongAI()]),
-          _Hang([_theKhungGio(), _theTopNguoiDan()]),
+          _Hang([_theTopNguoiDan(), _theKhungGio()]),
           _Cuoi(_chanTrang()),
         ]),
       ],
@@ -596,10 +597,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
               if (w is _ToanBo) hien(w),
             for (final w in cacThe)
               if (w is _Hang)
-                hien(Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [for (final t in w.the) Expanded(child: t)],
-                ))
+                hien(_HangCaoBang(w.the))
               else if (w is! _ToanBo && w is! _Cuoi)
                 hien(w),
             for (final w in cacThe)
@@ -742,11 +740,10 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
 
   String _infoKpiAI() =>
       '• Mỗi ô có so sánh với $_soVoi: xanh là tốt lên, đỏ là xấu đi.\n'
-      '• AI nhận diện đúng: trong các báo cáo kiểm duyệt viên đã kiểm tra, AI đoán đúng loại '
-      'sự cố bao nhiêu phần trăm. Báo cáo AI tự duyệt chỉ được tính khi kiểm duyệt viên mở sự cố ra '
-      'xác nhận lại (lấy kết quả AI để chấm chính AI thì luôn đúng 100%).\n'
-      '• AI tự động duyệt: phần báo cáo AI duyệt ngay, không cần kiểm duyệt viên.\n'
-      '• Tỉ lệ người dân hoàn tất gửi báo cáo xem ở thẻ Tiến độ bên dưới.';
+      '• Hoàn tất gửi báo cáo: phần lượt người dân bắt đầu điền mà gửi được tới cuối. Thấp nghĩa là '
+      'người dân gặp khó khi gửi.\n'
+      '• AI nhận diện đúng loại: trong các báo cáo kiểm duyệt viên đã kiểm tra, AI đoán đúng loại sự cố '
+      'bao nhiêu phần trăm (báo cáo AI tự duyệt chỉ tính khi kiểm duyệt viên xác nhận lại).';
 
   Map<String, dynamic> _kpi(String key) => _m(_m(_d!['kpis'])[key]);
 
@@ -805,26 +802,42 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       child: TwoColumnGrid(
         children: [
           KpiTile(
-            icon: Icons.image_search,
+            icon: Icons.groups_outlined,
+            iconColor: DashColors.s5,
+            label: 'Người dân gửi báo cáo',
+            value: _soNguyen(kpi('active_reporters')['value']),
+            delta: DeltaText(kpi: kpi('active_reporters'), better: 1, compact: true),
+            caption: 'Có ít nhất 1 báo cáo trong kỳ',
+          ),
+          KpiTile(
+            icon: Icons.person_add_alt_1_outlined,
             iconColor: DashColors.s1,
-            label: 'AI nhận diện đúng',
+            label: 'Tài khoản mới',
+            value: _soNguyen(kpi('new_users')['value']),
+            delta: DeltaText(kpi: kpi('new_users'), better: 1, compact: true),
+            caption: 'Đăng ký trong kỳ',
+          ),
+          KpiTile(
+            icon: Icons.send_outlined,
+            iconColor: DashColors.s2,
+            label: 'Hoàn tất gửi báo cáo',
+            value: Fmt.phanTram(kpi('submission_rate')['value']),
+            ratio: Fmt.thuc(kpi('submission_rate')['value']),
+            delta: DeltaText(kpi: kpi('submission_rate'), better: 1, laTiLe: true, compact: true),
+            caption:
+                '${_soNguyen(kpi('sessions_submitted')['value'])}/'
+                '${_soNguyen(kpi('sessions_started')['value'])} lượt bắt đầu điền',
+          ),
+          KpiTile(
+            icon: Icons.image_search,
+            iconColor: DashColors.s3,
+            label: 'AI nhận diện đúng loại',
             value: Fmt.phanTram(kpi('ai_accuracy')['value']),
             ratio: Fmt.thuc(kpi('ai_accuracy')['value']),
             delta: DeltaText(kpi: kpi('ai_accuracy'), better: 1, laTiLe: true, compact: true),
             caption: (kpi('ai_samples')['value'] ?? 0) == 0
                 ? 'Chưa có báo cáo nào được kiểm duyệt viên xác nhận'
                 : 'Trên ${_soNguyen(kpi('ai_samples')['value'])} báo cáo đã xác nhận',
-          ),
-          KpiTile(
-            icon: Icons.smart_toy_outlined,
-            iconColor: DashColors.s3,
-            label: 'AI tự động duyệt',
-            value: Fmt.phanTram(kpi('auto_rate')['value']),
-            ratio: Fmt.thuc(kpi('auto_rate')['value']),
-            delta: DeltaText(kpi: kpi('auto_rate'), better: 1, laTiLe: true, compact: true),
-            caption:
-                '${_soNguyen(kpi('auto_approved')['value'])} báo cáo · '
-                '${_soNguyen(_m(_m(_d!['ai'])['auto_approval'])['overturned'])} bị lật lại',
           ),
         ],
       ),
@@ -1404,211 +1417,12 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
 
   // ================= TAB 4: NGƯỜI DÂN & AI =================
 
-  // Tiến độ người dân gửi phản ánh: thanh % từng bước như thanh loading
-  Widget _theTienDoGui() {
-    final s = _m(_d!['submission']);
-    final buoc = _l(s['steps']).map(_m).toList();
-    final batDau = Fmt.so(s['started']);
-    final hoanTat = Fmt.thuc(s['completion_rate']);
-    final roi = _m(s['biggest_drop']);
-    final dungO = _m(s['abandoned_at']);
-    final mauDung = DashColors.ordinal(4);
-
-    return DashCard(
-      title: 'Tiến độ người dân gửi báo cáo',
-      subtitle: 'Mỗi bước hoàn thành = 20% · $batDau lượt bắt đầu trong $_tenKy',
-      info:
-          '• Mỗi lần gửi báo cáo có 5 bước, mỗi bước 20%: chụp ảnh, AI nhận diện, chọn loại, '
-          'chọn vị trí, gửi.\n'
-          '• Thanh % cho biết bao nhiêu lượt đi được tới từng bước.\n'
-          '• Bỏ dở: chưa gửi và quá ${Fmt.so(s['abandon_minutes'])} phút không thao tác.\n'
-          '• Bước người dân hay dừng nhất là chỗ nên cải thiện để gửi báo cáo dễ hơn.',
-      child: batDau == 0
-          ? const DashEmpty('Chưa có lượt gửi báo cáo nào trong kỳ này')
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    SizedBox(
-                      width: 92,
-                      height: 92,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          SizedBox.expand(
-                            child: TweenAnimationBuilder<double>(
-                              tween: Tween(begin: 0, end: (hoanTat ?? 0).clamp(0.0, 1.0)),
-                              duration: const Duration(milliseconds: 800),
-                              curve: Curves.easeOutCubic,
-                              builder: (_, v, _) => CircularProgressIndicator(
-                                value: v,
-                                strokeWidth: 9,
-                                color: DashColors.resolved,
-                                backgroundColor: DashColors.grid,
-                              ),
-                            ),
-                          ),
-                          Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                Fmt.phanTram(hoanTat),
-                                style: const TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.bold,
-                                  color: DashColors.ink,
-                                ),
-                              ),
-                              const Text(
-                                'hoàn tất',
-                                style: TextStyle(fontSize: 10, color: DashColors.ink2),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _dongSo(Icons.play_circle_outline, 'Bắt đầu điền', batDau),
-                          _dongSo(
-                            Icons.check_circle_outline,
-                            'Gửi thành công',
-                            Fmt.so(s['submitted']),
-                          ),
-                          _dongSo(Icons.edit_note, 'Đang điền', Fmt.so(s['in_progress'])),
-                          _dongSo(Icons.cancel_outlined, 'Bỏ dở', Fmt.so(s['abandoned'])),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Mức hoàn thành trung bình: ${Fmt.thuc(s['avg_progress'])?.round() ?? 0}%',
-                            style: const TextStyle(fontSize: 12, color: DashColors.ink2),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const DashSubtitle('Tỉ lệ lượt gửi làm xong từng bước'),
-                for (var i = 0; i < buoc.length; i++)
-                  StepBar(
-                    index: i + 1,
-                    label: (buoc[i]['label'] ?? '').toString(),
-                    rate: Fmt.thuc(buoc[i]['rate']),
-                    detail: '${Fmt.so(buoc[i]['count'])} lượt',
-                    color: i == buoc.length - 1 ? DashColors.resolved : DashColors.s1,
-                  ),
-                if (roi.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  HighlightRow(
-                    type: 'warning',
-                    text:
-                        'Người dân hay dừng nhất trước bước "${roi['label']}" '
-                        '(rơi ${Fmt.phanTram(roi['drop'])} so với bước trước)',
-                  ),
-                ],
-                const DashSubtitle('Lượt bỏ dở dừng ở mức'),
-                SegmentBar([
-                  SegmentPart(Fmt.so(dungO['20']), mauDung[0], '20%'),
-                  SegmentPart(Fmt.so(dungO['40']), mauDung[1], '40%'),
-                  SegmentPart(Fmt.so(dungO['60']), mauDung[2], '60%'),
-                  SegmentPart(Fmt.so(dungO['80']), mauDung[3], '80%'),
-                ]),
-              ],
-            ),
-    );
-  }
-
-  Widget _dongSo(IconData icon, String ten, int so) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 2),
-    child: Row(
-      children: [
-        Icon(icon, size: 15, color: DashColors.ink3),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(ten, style: const TextStyle(fontSize: 12, color: DashColors.ink2)),
-        ),
-        Text(
-          '$so',
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: DashColors.ink),
-        ),
-      ],
-    ),
-  );
-
-  // AI nhận diện ngay lúc người dân chọn ảnh (trước khi gửi)
-  Widget _theAIKhiGui() {
-    final ai = _m(_m(_d!['submission'])['ai']);
-    final phan = [
-      SegmentPart(Fmt.so(ai['detected']), DashColors.s1, 'Nhận ra sự cố'),
-      SegmentPart(Fmt.so(ai['no_detection']), DashColors.s2, 'Chưa thấy sự cố'),
-      SegmentPart(Fmt.so(ai['error']), DashColors.neutral, 'AI lỗi / bận'),
-    ];
-    final tinCay = Fmt.thuc(ai['avg_confidence']);
-
-    return DashCard(
-      title: 'AI nhận diện ngay khi gửi',
-      subtitle: 'AI xem ảnh ngay lúc người dân chọn ảnh · ${Fmt.so(ai['analyzed'])} ảnh',
-      info:
-          '• Khi người dân chọn ảnh, AI xem ảnh ngay và điền sẵn loại sự cố.\n'
-          '• Tỉ lệ nhận ra: phần ảnh AI thấy được sự cố.\n'
-          '• Giữ gợi ý của AI: phần lượt gửi giữ nguyên loại AI điền sẵn. Cao nghĩa là AI gợi ý '
-          'đúng, người dân gửi nhanh hơn.\n'
-          '• Loại model AI chưa học (vd nứt đường với model cũ) thì ảnh loại đó tính vào '
-          '"Chưa thấy sự cố".',
-      child: Fmt.so(ai['analyzed']) == 0
-          ? const DashEmpty('Chưa có ảnh nào được AI xem trước trong kỳ này')
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TwoColumnGrid(
-                  children: [
-                    BigMetric(
-                      value: Fmt.phanTram(ai['detection_rate']),
-                      label: 'AI nhận ra sự cố',
-                      caption:
-                          'Độ tin cậy TB ${tinCay == null ? '—' : '${(tinCay * 100).round()}%'}',
-                      accent: DashColors.s1,
-                    ),
-                    BigMetric(
-                      value: Fmt.phanTram(ai['kept_rate']),
-                      label: 'Giữ loại AI gợi ý',
-                      caption:
-                          '${Fmt.so(ai['kept_suggestion'])}/${Fmt.so(ai['suggestion_samples'])} '
-                          'lượt gửi',
-                      accent: DashColors.resolved,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                SegmentBar(phan),
-              ],
-            ),
-    );
-  }
-
-  // [PHIÊN 14B] AI TỰ ĐỘNG DUYỆT: bao nhiêu báo cáo AI duyệt luôn, bao nhiêu chuyển QTV và vì sao
-  static const List<(String, String, Color)> _lyDoChuyenQTV = [
-    ('no_detection', 'AI không nhận ra sự cố', DashColors.s2),
-    ('category_mismatch', 'Người gửi đổi loại khác AI', DashColors.s4),
-    ('low_confidence', 'AI chưa chắc (< 50%)', DashColors.s5),
-    ('unsupported', 'Loại AI chưa học', DashColors.s1),
-    ('ai_error', 'AI lỗi / bận', DashColors.neutral),
-  ];
-
+  // [PHIÊN 27] AI TỰ ĐỘNG DUYỆT: bao nhiêu báo cáo AI duyệt luôn, có bị lật lại không
   Widget _theTuDuyet() {
     final t = _m(_m(_d!['ai'])['auto_approval']);
     final tong = Fmt.so(t['decided']);
     final tuDuyet = Fmt.so(t['auto']);
     final chuyen = Fmt.so(t['manual']);
-    final lyDo = _m(t['manual_reasons']);
-    final lonNhat = _lyDoChuyenQTV.fold<int>(
-      0,
-      (a, x) => Fmt.so(lyDo[x.$1]) > a ? Fmt.so(lyDo[x.$1]) : a,
-    );
     final phan = [
       DonutSlice('AI tự duyệt', tuDuyet, DashColors.s3),
       DonutSlice('Chuyển kiểm duyệt viên', chuyen, DashColors.s2),
@@ -1620,7 +1434,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       info:
           '• AI tự duyệt khi nhận ra trong ảnh đúng loại người gửi chọn (độ tin cậy từ '
           '${Fmt.phanTram(t['threshold'])}). Người dân nhận kết quả ngay.\n'
-          '• Các trường hợp còn lại chuyển kiểm duyệt viên duyệt, lý do xem ở cuối thẻ.\n'
+          '• Các trường hợp còn lại (AI chưa chắc, người gửi đổi loại khác AI...) chuyển kiểm duyệt viên.\n'
           '• Bị lật lại: AI đã duyệt nhưng kiểm duyệt viên kiểm tra lại và từ chối. Càng ít càng tốt.\n'
           '• AI duyệt càng nhiều thì kiểm duyệt viên càng đỡ việc, chỉ phải xem các báo cáo AI '
           'chưa chắc chắn.',
@@ -1678,23 +1492,6 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                     ),
                   ],
                 ),
-                const DashSubtitle('Vì sao chuyển kiểm duyệt viên'),
-                if (chuyen == 0)
-                  const Text(
-                    'Mọi báo cáo trong kỳ đều được AI tự duyệt',
-                    style: TextStyle(fontSize: 12, color: DashColors.ink2),
-                  )
-                else
-                  for (final (ma, ten, mau) in _lyDoChuyenQTV)
-                    if (Fmt.so(lyDo[ma]) > 0)
-                      RankBar(
-                        label: ten,
-                        value: Fmt.so(lyDo[ma]),
-                        max: lonNhat == 0 ? 1 : lonNhat,
-                        color: mau,
-                        trailing:
-                            '${Fmt.so(lyDo[ma])} · ${(Fmt.so(lyDo[ma]) * 100 / chuyen).round()}%',
-                      ),
               ],
             ),
     );
@@ -1709,41 +1506,41 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     final soSuCo = Fmt.so(muc['samples']);
 
     return DashCard(
-      title: 'Độ chính xác của AI',
-      subtitle: 'So với kết quả kiểm duyệt viên kiểm tra · $_tenKy',
+      title: 'AI đánh giá mức độ nguy hiểm',
+      subtitle: 'So với mức kiểm duyệt viên chốt · $_tenKy',
       info:
           '• Chỉ tính các báo cáo, sự cố do kiểm duyệt viên tự kiểm tra (không tính phần AI tự duyệt).\n'
           '• AI nhận đúng loại: AI đoán đúng loại sự cố (chỉ tính các loại model AI đã học).\n'
           '• AI đánh giá đúng mức độ: mức nguy hiểm AI đưa ra trùng với mức kiểm duyệt viên chốt.\n'
           '• Đánh giá nhẹ hơn thực tế là trường hợp cần chú ý nhất vì dễ bỏ sót sự cố nguy hiểm, '
           'càng thấp càng tốt.',
-      child: soBaoCao == 0 && soSuCo == 0
-          ? const DashEmpty('Chưa có báo cáo nào được kiểm duyệt viên kiểm tra trong kỳ')
-          : TwoColumnGrid(
+      child: soSuCo == 0
+          ? const DashEmpty('Chưa có sự cố nào được kiểm duyệt viên chốt mức độ trong kỳ')
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                BigMetric(
-                  value: Fmt.phanTram(loai['accuracy']),
-                  label: 'AI nhận đúng loại',
-                  caption: 'Trên $soBaoCao báo cáo',
-                  accent: DashColors.s1,
+                TwoColumnGrid(
+                  children: [
+                    BigMetric(
+                      value: Fmt.phanTram(muc['exact_rate']),
+                      label: 'Đánh giá đúng mức độ',
+                      caption: 'Trên $soSuCo sự cố',
+                      accent: DashColors.good,
+                    ),
+                    BigMetric(
+                      value: Fmt.phanTram(muc['under_rate']),
+                      label: 'Đánh giá nhẹ hơn thực tế',
+                      caption: 'Dễ bỏ sót sự cố nguy hiểm · càng thấp càng tốt',
+                      accent: DashColors.critical,
+                    ),
+                  ],
                 ),
-                BigMetric(
-                  value: Fmt.phanTram(muc['exact_rate']),
-                  label: 'AI đánh giá đúng mức độ',
-                  caption: 'Trên $soSuCo sự cố',
-                  accent: DashColors.good,
-                ),
-                BigMetric(
-                  value: Fmt.phanTram(muc['within_one_rate']),
-                  label: 'Lệch không quá 1 mức',
-                  caption: 'Vd Cao thành Trung bình',
-                  accent: DashColors.s3,
-                ),
-                BigMetric(
-                  value: Fmt.phanTram(muc['under_rate']),
-                  label: 'Đánh giá nhẹ hơn thực tế',
-                  caption: 'Càng thấp càng tốt',
-                  accent: DashColors.critical,
+                const SizedBox(height: 10),
+                Text(
+                  soBaoCao == 0
+                      ? 'Độ chính xác nhận diện loại xem ở ô chỉ số phía trên.'
+                      : 'AI nhận đúng loại ${Fmt.phanTram(loai['accuracy'])} trên $soBaoCao báo cáo (ô chỉ số phía trên).',
+                  style: const TextStyle(fontSize: 12, color: DashColors.ink2, height: 1.4),
                 ),
               ],
             ),
@@ -1769,7 +1566,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     }
 
     return DashCard(
-      title: 'Thời điểm người dân báo cáo',
+      title: 'Giờ cao điểm người dân báo cáo',
       subtitle: 'Giờ Việt Nam · $tong báo cáo trong $_tenKy',
       info:
           '• Đếm theo thời điểm gửi báo cáo, quy về giờ Việt Nam (UTC+7).\n'
@@ -1784,13 +1581,6 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
                   labels: List.generate(24, (i) => '${i}h'),
                   values: gio,
                   name: 'Báo cáo',
-                ),
-                const DashSubtitle('Theo thứ trong tuần'),
-                SimpleBarChart(
-                  labels: const ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'],
-                  values: thu,
-                  name: 'Báo cáo',
-                  height: 140,
                 ),
                 const SizedBox(height: 8),
                 Text(caoDiem, style: const TextStyle(fontSize: 12, color: DashColors.ink2)),
@@ -2130,21 +1920,14 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TwoColumnGrid(
-            children: [
-              BigMetric(
-                value: '${Fmt.so(q['unassigned'])}',
-                label: 'Quá hạn, chưa ai nhận',
-                caption: 'Nên giao thẳng cho nhân viên',
-                accent: DashColors.critical,
-              ),
-              BigMetric(
-                value: '${Fmt.so(q['in_progress'])}',
-                label: 'Quá hạn, đang làm',
-                caption: 'Có thể thu hồi giao người khác',
-                accent: DashColors.warning,
-              ),
-            ],
+          // [PHIÊN 27] Số quá hạn chưa ai nhận / đang làm đã nằm ở thẻ Luồng xử lý: không lặp lại
+          Text(
+            '${Fmt.so(q['total'])} sự cố đang quá hạn',
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: Fmt.so(q['total']) > 0 ? DashColors.critical : DashColors.good,
+            ),
           ),
           const DashSubtitle('Theo mức độ'),
           for (final m in kSeverityLevels.reversed)
@@ -2168,60 +1951,33 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     );
   }
 
-  Widget _theNghiemThu() {
-    final v = _m(_m(_d!['operations'])['verification']);
-    return DashCard(
-      title: 'Nghiệm thu',
-      subtitle: 'Kiểm duyệt viên so ảnh trước / sau · $_tenKy',
-      info:
-          '• Gửi nghiệm thu: số lần nhân viên gửi ảnh sau khi sửa (1 việc có thể gửi nhiều lần nếu bị trả lại).\n'
-          '• Tỉ lệ đạt = số lần đạt ÷ (đạt + chưa đạt).\n'
-          '• Đạt ngay lần đầu: phần việc đóng qua nghiệm thu mà không bị trả lại lần nào.\n'
-          '• AI gắn cờ: số lần AI chạy lại trên ảnh sau sửa mà vẫn thấy sự cố, để Kiểm duyệt viên xem kỹ.',
-      child: TwoColumnGrid(
-        children: [
-          BigMetric(
-            value: '${Fmt.so(v['submitted'])}',
-            label: 'Lần gửi nghiệm thu',
-            accent: DashColors.s3,
-          ),
-          BigMetric(
-            value: Fmt.phanTram(v['pass_rate']),
-            label: 'Tỉ lệ đạt',
-            caption: '${Fmt.so(v['passed'])} đạt · ${Fmt.so(v['failed'])} chưa đạt',
-            accent: DashColors.good,
-          ),
-          BigMetric(
-            value: Fmt.phanTram(v['first_pass_rate']),
-            label: 'Đạt ngay lần đầu',
-            caption: 'Không bị trả lại',
-            accent: DashColors.s1,
-          ),
-          BigMetric(
-            value: '${Fmt.so(v['ai_flagged'])}',
-            label: 'AI gắn cờ ảnh sau sửa',
-            caption: 'AI vẫn thấy sự cố',
-            accent: DashColors.warning,
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _theNhanVien() {
     final o = _m(_d!['operations']);
     final ds = _l(o['officers']).map(_m).toList();
+    final v = _m(o['verification']); // [PHIÊN 27] tóm tắt nghiệm thu (trước là 1 thẻ riêng)
     return DashCard(
       title: 'Nhân viên hiện trường',
       subtitle: '${Fmt.so(o['officer_count'])} người · việc xong tính trong $_tenKy',
       info:
           '• Đang làm / chờ nghiệm thu / quá hạn: tính hiện tại.\n'
           '• Xong: việc nghiệm thu đạt trong kỳ. Đạt lần đầu: không bị trả lại lần nào.\n'
-          '• TB: thời gian trung bình từ lúc nhận tới lúc nghiệm thu đạt.',
+          '• TB: thời gian trung bình từ lúc nhận tới lúc nghiệm thu đạt.\n'
+          '• Nghiệm thu đạt: kiểm duyệt viên so ảnh trước / sau và chấp nhận.',
       child: ds.isEmpty
           ? const DashEmpty('Chưa có Nhân viên hiện trường')
           : Column(
               children: [
+                if (Fmt.so(v['passed']) + Fmt.so(v['failed']) > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: HighlightRow(
+                      type: Fmt.so(v['failed']) > 0 ? 'warning' : 'good',
+                      text:
+                          'Nghiệm thu đạt ${Fmt.phanTram(v['pass_rate'])} '
+                          '(${Fmt.so(v['passed'])} đạt · ${Fmt.so(v['failed'])} bị trả lại) · '
+                          'đạt ngay lần đầu ${Fmt.phanTram(v['first_pass_rate'])}',
+                    ),
+                  ),
                 for (var i = 0; i < ds.length; i++) ...[
                   if (i > 0) const Divider(height: 1),
                   _dongNhanVien(ds[i]),
@@ -2296,12 +2052,6 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
 
   // ================= [PHIÊN 21] KIỂM DUYỆT + VI PHẠM =================
 
-  static const Map<String, String> _tenViPham = {
-    'fake_image': 'Ảnh giả / không phải hiện trường',
-    'spam': 'Spam',
-    'false_location': 'Sai vị trí',
-    'wrong_type_warned': 'Sai loại dù AI đã cảnh báo',
-  };
   static const Map<String, String> _tenLyDoTuChoi = {
     'fake_image': 'Ảnh giả',
     'spam': 'Spam',
@@ -2315,9 +2065,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
 
   Widget _theViPham() {
     final md = _m(_d!['moderation']);
-    final theoVP = _m(md['violations_by_reason']);
     final theoLyDo = _m(md['rejected_by_reason']);
-    final lonVP = theoVP.values.fold<int>(0, (a, x) => Fmt.so(x) > a ? Fmt.so(x) : a);
     final lonLD = theoLyDo.values.fold<int>(0, (a, x) => Fmt.so(x) > a ? Fmt.so(x) : a);
     return DashCard(
       title: 'Vi phạm và khóa quyền gửi báo cáo',
@@ -2360,18 +2108,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
               ),
             ],
           ),
-          const DashSubtitle('Vi phạm theo lý do'),
-          if (lonVP == 0)
-            const DashEmpty('Chưa có vi phạm nào trong kỳ')
-          else
-            for (final e in _tenViPham.entries)
-              RankBar(
-                label: e.value,
-                value: Fmt.so(theoVP[e.key]),
-                max: lonVP,
-                color: DashColors.s2,
-              ),
-          const DashSubtitle('Mọi báo cáo bị từ chối theo lý do'),
+          const DashSubtitle('Báo cáo bị từ chối theo lý do (màu xám: không tính vi phạm)'),
           if (lonLD == 0)
             const DashEmpty('Chưa có báo cáo bị từ chối trong kỳ')
           else
@@ -2574,4 +2311,55 @@ class _Hang extends StatelessWidget {
   const _Hang(this.the);
   @override
   Widget build(BuildContext context) => Column(children: the);
+}
+
+// [PHIÊN 27] Hàng thẻ cao bằng nhau: đo chiều cao thật của từng thẻ sau khi vẽ, rồi kéo các thẻ thấp
+// cho bằng thẻ cao nhất (không dùng IntrinsicHeight vì biểu đồ bên trong không hỗ trợ)
+class _HangCaoBang extends StatefulWidget {
+  final List<Widget> the;
+  const _HangCaoBang(this.the);
+  @override
+  State<_HangCaoBang> createState() => _HangCaoBangState();
+}
+
+class _HangCaoBangState extends State<_HangCaoBang> {
+  late List<GlobalKey> _khoa = List.generate(widget.the.length, (_) => GlobalKey());
+  double? _cao;
+
+  @override
+  void didUpdateWidget(covariant _HangCaoBang cu) {
+    super.didUpdateWidget(cu);
+    if (cu.the.length != widget.the.length) {
+      _khoa = List.generate(widget.the.length, (_) => GlobalKey());
+    }
+    _cao = null; // dữ liệu đổi: đo lại từ đầu
+  }
+
+  void _do() {
+    if (!mounted) return;
+    var lon = 0.0;
+    for (final k in _khoa) {
+      final hop = k.currentContext?.findRenderObject();
+      if (hop is! RenderBox || !hop.hasSize) return;
+      if (hop.size.height > lon) lon = hop.size.height;
+    }
+    if (_cao == null || (lon - _cao!).abs() > 0.5) setState(() => _cao = lon);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _do());
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < widget.the.length; i++)
+          Expanded(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: _cao ?? 0),
+              child: KeyedSubtree(key: _khoa[i], child: widget.the[i]),
+            ),
+          ),
+      ],
+    );
+  }
 }

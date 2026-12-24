@@ -884,11 +884,12 @@ exports.tinhDashboard = ({
         (open_reports.by_severity.danger ? `, trong đó ${open_reports.by_severity.danger} thuộc sự cố Nguy hiểm` : '')
     });
   }
-  if (submission.started >= 3) {
+  // [PHIÊN 27] Chỉ nêu khi người dân bỏ dở nhiều (dưới 70%): đó mới là việc Ban quản lý cần biết
+  if (submission.started >= 3 && (submission.completion_rate ?? 0) < 0.7) {
     highlights.push({
-      type: (submission.completion_rate ?? 0) >= 0.7 ? 'good' : 'warning',
-      text: `Người dân hoàn tất ${pct(submission.completion_rate ?? 0)} lượt gửi báo cáo` +
-        (buocRoiNhieu ? `; hay dừng nhất trước bước "${buocRoiNhieu.label}"` : '')
+      type: 'warning',
+      text: `Chỉ ${pct(submission.completion_rate ?? 0)} lượt người dân bắt đầu gửi báo cáo là gửi xong` +
+        (buocRoiNhieu ? ` (hay dừng ở bước "${buocRoiNhieu.label}")` : '')
     });
   }
   if (csKy.ai_accuracy !== null) {
