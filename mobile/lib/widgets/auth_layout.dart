@@ -30,41 +30,86 @@ class KhungXacThuc extends StatelessWidget {
       backgroundColor: Colors.white,
       body: Row(
         children: [
+          // [PHIÊN 27] Mảng nhựa đường: chữ canh lề theo tỉ lệ bề ngang, vạch kẻ đường chạy suốt từ mép
+          // trái sang mép phải (như làn đường), dưới là 3 việc chính của trang quản trị
           Expanded(
-            child: Container(
+            child: ColoredBox(
               color: AppColors.nhua,
-              padding: const EdgeInsets.fromLTRB(56, 48, 56, 48),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
+              child: LayoutBuilder(
+                builder: (context, c) {
+                  final le = (c.maxWidth * 0.09).clamp(48.0, 120.0);
+                  const mauPhu = Color(0xFFB7C2CC);
+                  Widget viec(IconData icon, String chu) => Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.07),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(icon, size: 19, color: AppColors.vang),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(chu, style: const TextStyle(fontSize: 14.5, color: mauPhu)),
+                        ],
+                      );
+                  return Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      LogoCityScan(size: 56),
-                      SizedBox(width: 14),
-                      Text(
-                        'CityScan',
-                        style: TextStyle(
-                          fontSize: 34,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.8,
-                          color: Colors.white,
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: le),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Row(
+                              children: [
+                                LogoCityScan(size: 72),
+                                SizedBox(width: 18),
+                                Text(
+                                  'CityScan',
+                                  style: TextStyle(
+                                    fontSize: 48,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -1.2,
+                                    height: 1.1,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 22),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 560),
+                              child: const Text(
+                                'Duyệt báo cáo của người dân, điều phối nhân viên hiện trường và theo dõi '
+                                'tình hình sự cố đô thị trên một màn hình.',
+                                style: TextStyle(fontSize: 19, height: 1.55, color: mauPhu),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 44),
+                      const _VachChay(), // trải hết bề ngang mảng tối
+                      const SizedBox(height: 44),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: le),
+                        child: Wrap(
+                          spacing: 28,
+                          runSpacing: 14,
+                          children: [
+                            viec(Icons.fact_check_rounded, 'Duyệt báo cáo có AI hỗ trợ'),
+                            viec(Icons.hub_rounded, 'Điều phối và nghiệm thu'),
+                            viec(Icons.insights_rounded, 'Dashboard, xuất báo cáo PDF'),
+                          ],
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 18),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 460),
-                    child: const Text(
-                      'Duyệt báo cáo của người dân, điều phối nhân viên hiện trường và theo dõi '
-                      'tình hình sự cố đô thị trên một màn hình.',
-                      style: TextStyle(fontSize: 17, height: 1.5, color: Color(0xFFB7C2CC)),
-                    ),
-                  ),
-                  const SizedBox(height: 30),
-                  const SizedBox(width: 460, child: _VachChay()),
-                ],
+                  );
+                },
               ),
             ),
           ),
