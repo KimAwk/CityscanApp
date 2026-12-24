@@ -707,8 +707,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       '• Thời gian xử lý trung bình: từ lúc có báo cáo đầu tiên đến lúc sự cố được khắc phục.\n'
       '• Xử lý đúng hạn: trong các sự cố đóng qua nghiệm thu trong kỳ, phần đóng trước hạn theo '
       'mức độ (hạn tính từ lúc duyệt).\n'
-      '• Người dân tham gia: số người đã gửi ít nhất 1 báo cáo trong kỳ.\n'
-      '• Chỉ số kiểm duyệt và AI xem ở tab tương ứng.';
+      '• Người dân tham gia: số người đã gửi ít nhất 1 báo cáo trong kỳ.';
 
   String _infoKpiKiemDuyet() =>
       '• Mỗi ô có so sánh với $_soVoi.\n'
@@ -1015,7 +1014,6 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       title: 'Báo cáo theo loại sự cố',
       subtitle: '$tong báo cáo trong $_tenKy',
       info:
-          '• 4 loại sự cố: ổ gà, sụt lún, cây đổ, nứt đường.\n'
           '• Thanh nhạt = số báo cáo nhận; phần đậm = số đã được xử lý.\n'
           '• Số bên phải: tổng nhận · chiếm bao nhiêu phần trăm.',
       child: tong == 0
@@ -1066,8 +1064,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
           : '${ds.length} sự cố chưa xử lý xong · $soQuaHan quá hạn · chạm 1 điểm để xem chi tiết',
       info: '• Tính tại thời điểm hiện tại, không phụ thuộc kỳ đang chọn.\n'
           '• Gồm sự cố chờ duyệt, chờ nhận việc, đang xử lý, chờ nghiệm thu.\n'
-          '• Màu chấm theo mức độ; viền đỏ đậm là sự cố đã quá hạn xử lý.\n'
-          '• Kéo để di chuyển, bấm đúp để phóng to.',
+          '• Màu chấm theo mức độ; viền đỏ đậm là sự cố đã quá hạn xử lý.',
       child: ds.isEmpty
           ? const DashEmpty('Không có sự cố nào đang mở')
           : Column(
@@ -1443,9 +1440,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
           '• AI tự duyệt khi nhận ra trong ảnh đúng loại người gửi chọn (độ tin cậy từ '
           '${Fmt.phanTram(t['threshold'])}). Người dân nhận kết quả ngay.\n'
           '• Các trường hợp còn lại (AI chưa chắc, người gửi đổi loại khác AI...) chuyển kiểm duyệt viên.\n'
-          '• Bị lật lại: AI đã duyệt nhưng kiểm duyệt viên kiểm tra lại và từ chối. Càng ít càng tốt.\n'
-          '• AI duyệt càng nhiều thì kiểm duyệt viên càng đỡ việc, chỉ phải xem các báo cáo AI '
-          'chưa chắc chắn.',
+          '• Bị lật lại: AI đã duyệt nhưng kiểm duyệt viên kiểm tra lại và từ chối. Càng ít càng tốt.',
       child: tong == 0
           ? const DashEmpty('Chưa có báo cáo nào được AI xét trong kỳ')
           : Column(
@@ -1577,7 +1572,6 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       title: 'Giờ cao điểm người dân báo cáo',
       subtitle: 'Giờ Việt Nam · $tong báo cáo trong $_tenKy',
       info:
-          '• Đếm theo thời điểm gửi báo cáo, quy về giờ Việt Nam (UTC+7).\n'
           '• Giúp bố trí người trực duyệt vào khung giờ cao điểm.',
       child: tong == 0
           ? const DashEmpty()

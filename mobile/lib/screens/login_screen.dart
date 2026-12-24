@@ -52,7 +52,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _usernameController.text = username;
       _passwordController.clear();
       _thanhCong = true;
-      _message = 'Tạo tài khoản thành công! Nhập mật khẩu để đăng nhập. Nhớ xác minh email để gửi báo cáo.';
+      _message = 'Tạo tài khoản thành công! Nhập mật khẩu để đăng nhập.';
       _lanBao++;
     });
   }
@@ -153,8 +153,8 @@ class _LoginScreenState extends State<LoginScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Nhập tên đăng nhập, email hoặc số điện thoại đã đăng ký. CityScan sẽ gửi link đặt mật khẩu mới '
-              'vào email của tài khoản. Tài khoản chưa có email thì liên hệ Ban quản lý.',
+              'CityScan sẽ gửi link đặt mật khẩu mới vào email của tài khoản. '
+              'Tài khoản chưa có email thì liên hệ Ban quản lý.',
               style: TextStyle(color: AppColors.chu2),
             ),
             const SizedBox(height: 14),

@@ -214,9 +214,8 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Khóa CẢ tài khoản: người này bị đăng xuất, không đăng nhập được nữa. '
-                'Gửi sai báo cáo nhiều lần thì hệ thống đã tự khóa quyền gửi báo cáo, '
-                'không cần khóa cả tài khoản.',
+                'Người này bị đăng xuất và không đăng nhập được nữa. '
+                'Gửi sai báo cáo thì hệ thống đã tự khóa quyền gửi, không cần khóa cả tài khoản.',
                 style: TextStyle(fontSize: 13),
               ),
               const SizedBox(height: 10),

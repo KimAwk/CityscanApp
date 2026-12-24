@@ -99,6 +99,7 @@ const Map<String, String> _lyDoChoDuyet = {
   'no_detection': 'AI chưa nhận ra sự cố trong ảnh',
   'category_mismatch': 'loại bạn chọn khác loại AI nhận ra',
   'low_confidence': 'AI chưa đủ chắc chắn (độ tin cậy dưới 50%)',
+  'severity_uncertain': 'AI chưa chắc về mức độ nguy hiểm', // [PHIÊN 27]
   'unsupported': 'AI chưa được huấn luyện nhận diện loại này',
   'ai_error': 'AI đang bận, chưa xem được ảnh',
 };
@@ -605,7 +606,7 @@ class _ChiTietBaoCaoState extends State<_ChiTietBaoCao> {
                 r['severity'] != null && r['auto_approved'] != true
                     ? 'Mức chính thức do kiểm duyệt viên chốt: ${kSeverityNames[r['severity']]}'
                     : r['severity'] != null
-                    ? 'AI tự chốt mức theo thuật toán KNN (so với các ca tương tự đã biết mức)'
+                    ? 'Mức do AI tự đánh giá'
                     : 'Mức AI gợi ý, chờ kiểm duyệt viên chốt',
                 style: const TextStyle(fontSize: 12, color: AppColors.chu2),
               ),

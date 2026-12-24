@@ -58,6 +58,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     'no_detection': 'AI không nhận ra sự cố trong ảnh',
     'category_mismatch': 'người gửi chọn loại khác loại AI nhận ra',
     'low_confidence': 'AI chưa đủ chắc chắn (tin cậy dưới 50%)',
+    'severity_uncertain': 'AI nhận đúng loại nhưng chưa chắc mức độ (tin cậy dưới 60%), cần chốt mức', // [PHIÊN 27]
     'unsupported': 'loại AI chưa được huấn luyện nhận diện (nứt đường)',
     'ai_error': 'AI lỗi, chưa xem được ảnh',
   };
@@ -850,9 +851,8 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
               const Padding(
                 padding: EdgeInsets.only(top: 4),
                 child: Text(
-                  'AI nhận diện đúng loại người gửi chọn nên đã tự duyệt và chốt mức theo KNN. '
-                  'Bấm "Xác nhận" để kiểm duyệt viên chốt lại, hoặc "Từ chối" nếu AI duyệt sai '
-                  '(người gửi không bị tính vi phạm).',
+                  'AI đã tự duyệt vì nhận đúng loại người gửi chọn. '
+                  'Bấm "Xác nhận" để chốt lại, hoặc "Từ chối" nếu AI duyệt sai (người gửi không bị tính vi phạm).',
                   style: TextStyle(fontSize: 12, color: AppColors.chu2),
                 ),
               ),
@@ -961,7 +961,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
     final tAIDuyet = _docGio(s['auto_approved_at']);
     if (tAIDuyet != null) {
       suKien.add(_SuKien(tAIDuyet, Icons.auto_awesome_rounded, AppColors.ngoc, 'AI tự duyệt',
-          'AI nhận diện đúng loại người gửi chọn · mức theo KNN'));
+          'AI nhận diện đúng loại người gửi chọn'));
     }
 
     // Admin duyệt hoặc từ chối (AI tự duyệt thì không có người duyệt: mốc đã thêm ở trên)
@@ -1192,7 +1192,7 @@ class _IncidentDetailScreenState extends State<IncidentDetailScreen> {
               const SizedBox(height: 6),
               Row(
                 children: [
-                  const Text('Mức KNN gợi ý: ', style: TextStyle(fontWeight: FontWeight.w600)),
+                  const Text('Mức AI gợi ý: ', style: TextStyle(fontWeight: FontWeight.w600)),
                   SeverityChip(aiSeverity: r['ai_severity']),
                   if (r['ai_severity_confidence'] != null)
                     Text('  tin cậy ${((r['ai_severity_confidence'] as num) * 100).round()}%',

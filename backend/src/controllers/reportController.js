@@ -29,6 +29,7 @@ const xetTuDuyet = (category_code, aiResult) => {
   return { auto: true, reason: 'ai_matched' };
 };
 exports.NGUONG_TU_DUYET = NGUONG_TU_DUYET;
+const NGUONG_TIN_CAY_MUC_DO = 0.6; // [PHIÊN 27] độ tin cậy KNN tối thiểu để AI tự chốt mức
 
 // [PHIÊN 14C] Khung vật thể AI thấy -> tọa độ 0..1 (không phụ thuộc cỡ ảnh) để app vẽ lại trên ảnh
 const SO_KHUNG_TOI_DA = 30;
@@ -210,7 +211,12 @@ exports.createReport = async (req, res) => {
     capNhat.ai_features = danhGia.features;
 
     // [PHIÊN 14B] AI có được tự duyệt không
-    const quyetDinh = xetTuDuyet(category_code, aiResult);
+    // [PHIÊN 27] Phải chắc cả 2 việc: nhận đúng loại (YOLO) VÀ đánh giá mức độ (KNN tin cậy từ 60%).
+    // KNN phân vân giữa các mức (ca nằm giữa các vùng mẫu) thì để kiểm duyệt viên chốt mức
+    let quyetDinh = xetTuDuyet(category_code, aiResult);
+    if (quyetDinh.auto && danhGia.confidence != null && danhGia.confidence < NGUONG_TIN_CAY_MUC_DO) {
+      quyetDinh = { auto: false, reason: 'severity_uncertain' };
+    }
     capNhat.auto_decision = quyetDinh.reason;
 
     await Report.updateOne({ _id: report._id }, capNhat);

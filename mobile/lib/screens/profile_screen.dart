@@ -202,7 +202,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ? 'Thêm email để lấy lại mật khẩu khi quên'
                   : _emailDaXacMinh
                       ? 'Đã xác minh'
-                      : 'Chưa xác minh: mở thư CityScan gửi và bấm link'),
+                      : 'Chưa xác minh'),
           const Divider(indent: 66),
           dong(Icons.phone_outlined, 'Số điện thoại', sdt.isEmpty ? 'Chưa cập nhật' : sdt),
           const Divider(indent: 66),
@@ -1022,7 +1022,7 @@ class _SuaThongTinScreenState extends State<SuaThongTinScreen> {
                   const Padding(
                     padding: EdgeInsets.only(bottom: 10),
                     child: Text(
-                      'CityScan sẽ gửi link xác minh tới email mới. Email dùng để đăng nhập và lấy lại mật khẩu khi quên.',
+                      'CityScan sẽ gửi link xác minh tới email mới.',
                       style: TextStyle(fontSize: 13, color: AppColors.chu2, height: 1.4),
                     ),
                   ),
@@ -1198,7 +1198,7 @@ class _SuaThongTinScreenState extends State<SuaThongTinScreen> {
                 labelText: 'Tên đăng nhập',
                 prefixIcon: const Icon(Icons.alternate_email_rounded),
                 helperText: hen == null
-                    ? 'Chữ không dấu, số, dấu chấm, gạch dưới. Đổi được 3 tháng 1 lần, không trùng người khác'
+                    ? 'Chữ không dấu, số, dấu chấm, gạch dưới. Đổi được 3 tháng 1 lần'
                     : 'Đã đổi gần đây. Đổi lại được từ ngày ${ddmmyyyy(hen)}',
                 helperMaxLines: 2,
               ),
@@ -1233,7 +1233,7 @@ class _SuaThongTinScreenState extends State<SuaThongTinScreen> {
               decoration: const InputDecoration(
                 labelText: 'Số điện thoại',
                 prefixIcon: Icon(Icons.phone_outlined),
-                helperText: 'Đăng nhập được bằng số điện thoại. VD: 0912345678',
+                helperText: 'VD: 0912345678',
               ),
             ),
             const SizedBox(height: 16),

@@ -137,9 +137,8 @@ class _TheKiemTraLaiState extends State<TheKiemTraLai> {
         loai: LoaiThongBao.thongTin,
         coIcon: false,
         tieuDe: 'Thấy bị khóa chưa đúng?',
-        noiDung: 'Bạn được gửi tối đa $max yêu cầu kiểm tra lại cho lần khóa này (còn $conLai lần). '
-            'Lần 1 do một kiểm duyệt viên khác xem, lần 2 do Ban quản lý xem. '
-            'Vi phạm nào ghi sai sẽ được thu hồi, đủ điều kiện thì tự mở khóa.'
+        noiDung: 'Bạn còn $conLai/$max lần gửi yêu cầu kiểm tra lại. '
+            'Vi phạm nào ghi sai sẽ được thu hồi và bạn được mở khóa nếu đủ điều kiện.'
             '${ketLuanTruoc.isEmpty ? '' : '\n$ketLuanTruoc'}',
         hanhDong: [
           ElevatedButton(

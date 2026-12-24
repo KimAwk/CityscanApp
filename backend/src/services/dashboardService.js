@@ -248,7 +248,7 @@ exports.khuVuc = khuVuc;
 exports.HAN_XU_LY_GIO = HAN_XU_LY_GIO; // [PHIÊN 14E] trợ lý điều hành dùng chung hạn xử lý
 
 // Lý do AI KHÔNG tự duyệt (report.auto_decision, ghi ở reportController.xetTuDuyet)
-const LY_DO_KHONG_TU_DUYET = ['no_detection', 'category_mismatch', 'low_confidence', 'unsupported', 'ai_error'];
+const LY_DO_KHONG_TU_DUYET = ['no_detection', 'category_mismatch', 'low_confidence', 'severity_uncertain', 'unsupported', 'ai_error'];
 
 // Sự cố đã được kiểm duyệt viên xác nhận (duyệt tay, hoặc mở sự cố AI đã duyệt ra xác nhận lại)
 const daCoNguoiXacNhan = (suCo) => Boolean(suCo && !suCo.auto_approved && suCo.reviewed_by);

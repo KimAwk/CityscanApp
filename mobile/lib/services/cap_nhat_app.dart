@@ -127,8 +127,7 @@ class CapNhatApp {
                 const SizedBox(height: 12),
               ],
               const Text(
-                'App tự tải bản mới rồi mở màn cài đặt, bạn chỉ cần bấm "Cập nhật". '
-                'Bản mới cài đè lên bản cũ, không mất dữ liệu và không phải đăng nhập lại.',
+                'App tự tải bản mới, bạn chỉ cần bấm "Cập nhật". Không mất dữ liệu, không phải đăng nhập lại.',
                 style: TextStyle(color: AppColors.chu2, fontSize: 13, height: 1.45),
               ),
             ],

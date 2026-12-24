@@ -208,12 +208,9 @@ class _ModeratorLogScreenState extends State<ModeratorLogScreen> {
         builder: (ctx) => AlertDialog(
           title: const Text('Từ chối ngược với AI'),
           content: const Text(
-            'Kiểm duyệt viên từ chối báo cáo với lý do ảnh giả, sai loại hoặc spam, '
-            'trong khi AI nhận ra trong ảnh đúng loại sự cố người dân đã chọn '
-            '(độ tin cậy từ 60%).\n\n'
-            'Không có nghĩa kiểm duyệt viên sai, chỉ là trường hợp nên xem lại ảnh. '
-            'Nếu đúng là từ chối nhầm, bấm "Thu hồi" ở vi phạm đó.\n\n'
-            'Từ 3 lần trong kỳ, kiểm duyệt viên bị gắn cờ trên Dashboard.',
+            'Kiểm duyệt viên từ chối (ảnh giả, sai loại, spam) trong khi AI thấy đúng loại người dân chọn. '
+            'Nên xem lại ảnh; nếu từ chối nhầm thì bấm "Thu hồi".\n\n'
+            'Từ 3 lần trong kỳ sẽ bị gắn cờ trên Dashboard.',
           ),
           actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đã hiểu'))],
         ),
