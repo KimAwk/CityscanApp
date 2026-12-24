@@ -5,10 +5,10 @@ const upload = require('../config/upload');
 const { verifyToken, requireAdmin, chanKhoaBaoCao, chanChuaXacMinhEmail } = require('../middleware/auth');
 
 // Gửi phản ánh: phải đăng nhập. verifyToken đặt TRƯỚC upload để không lưu ảnh của request không hợp lệ
-// upload.array('images', 3) = nhận tối đa 3 ảnh, tên trường là 'images'
+// [PHIÊN 27] upload.array('images', 1) = nhận đúng 1 ảnh (khớp app: AI và KNN chỉ xử lý 1 ảnh), tên trường 'images'
 // [PHIÊN 21] chanKhoaBaoCao: người bị khóa quyền gửi báo cáo (đủ 3 vi phạm) nhận lỗi 403 REPORT_LOCKED
 // [PHIÊN 24] chanChuaXacMinhEmail: đăng ký bằng email mà chưa xác minh thì nhận lỗi 403 EMAIL_UNVERIFIED
-router.post('/', verifyToken, chanKhoaBaoCao, chanChuaXacMinhEmail, upload.array('images', 3), reportController.createReport);
+router.post('/', verifyToken, chanKhoaBaoCao, chanChuaXacMinhEmail, upload.array('images', 1), reportController.createReport);
 
 // [PHIÊN 22] Đã bỏ POST /ai-preview: AI xem trước ảnh chạy ngay trên điện thoại.
 // Kết quả AI gửi kèm báo cáo trong trường ai_result (chuỗi JSON)
