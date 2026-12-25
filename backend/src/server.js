@@ -21,6 +21,7 @@ const app = express();
 
 app.use(cors());
 app.use(express.json());
+app.use(require('./services/boNhoTam').xoaKhiGhi); // xóa bộ nhớ tạm khi có người ghi dữ liệu
 
 // [PHIÊN 23] Ảnh: tìm trên ổ đĩa trước, không có thì lấy trong MongoDB (services/khoAnh.js).
 // Máy chủ online xóa ổ đĩa mỗi lần khởi động lại nên ảnh phải nằm trong cơ sở dữ liệu

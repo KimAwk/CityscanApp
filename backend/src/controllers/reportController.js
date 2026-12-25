@@ -1,3 +1,4 @@
+const { dungChung } = require('../services/boNhoTam');
 const fs = require('fs');
 const crypto = require('crypto');
 const Report = require('../models/Report');
@@ -251,8 +252,7 @@ exports.createReport = async (req, res) => {
 // không còn gửi ảnh lên server để xem trước (đã bỏ POST /api/reports/ai-preview)
 
 // [PHIÊN 3] LẤY SỰ CỐ ĐÃ DUYỆT CHO BẢN ĐỒ (1 sự cố = 1 pin)
-exports.getMapReports = async (req, res) => {
-  try {
+const layBanDo = async () => {
         // [PHIÊN 5] Hiện sự cố đã duyệt + sự cố vừa xử lý xong trong 3 ngày gần đây
     const BA_NGAY = 24 * 60 * 60 * 1000 // [PHIÊN 13E] sự cố đã xử lý hiện thêm 24 giờ rồi ẩn (trước là 3 ngày)
     const incidents = await Incident.find({
@@ -299,7 +299,12 @@ exports.getMapReports = async (req, res) => {
       };
     });
 
-    res.json(result);
+    return result;
+};
+
+exports.getMapReports = async (req, res) => {
+  try {
+    res.json(await dungChung('ban-do', layBanDo)); // nhiều người cùng xem thì chỉ tính 1 lần
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }

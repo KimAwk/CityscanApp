@@ -1,4 +1,5 @@
 const { tinhDashboard, KHOANG } = require('../services/dashboardService');
+const { dungChung } = require('../services/boNhoTam');
 const { layDuLieu, docKy } = require('../services/dashboardData'); // [PHIÊN 14E] dùng chung với trợ lý
 
 // [PHIÊN 14] DASHBOARD ĐIỀU HÀNH (chỉ Ban quản lý)
@@ -10,8 +11,10 @@ const { layDuLieu, docKy } = require('../services/dashboardData'); // [PHIÊN 14
 exports.getDashboard = async (req, res) => {
   try {
     const ky = docKy(req.query, KHOANG);
-    const duLieu = await layDuLieu();
-    const kq = tinhDashboard({ ...duLieu, now: Date.now(), ...ky });
+    // Nhiều người cùng xem một kỳ thì chỉ tính 1 lần
+    const chung = await dungChung('dashboard:' + JSON.stringify(ky), async () =>
+      tinhDashboard({ ...(await layDuLieu()), now: Date.now(), ...ky }));
+    const kq = { ...chung, moderation: { ...chung.moderation } }; // bản riêng cho từng người
     // [PHIÊN 26] Yêu cầu kiểm tra lại đang chờ (cho thẻ "Cần xử lý ngay")
     kq.moderation.appeals_pending = await require('./appealController')
       .demChoXem(req.user).catch(() => 0);
