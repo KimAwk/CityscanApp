@@ -2009,13 +2009,8 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
       ),
       const SizedBox(height: 10),
       // [PHIÊN 25] Yêu cầu kiểm tra lại (tối đa 2 lần mỗi lần bị khóa) thay cho "liên hệ Ban quản lý"
-      TheKiemTraLai(khiDuocMoKhoa: _kiemTraKhoaGui),
-      const SizedBox(height: 16),
-      OutlinedButton.icon(
-        onPressed: _kiemTraKhoaGui,
-        icon: const Icon(Icons.refresh_rounded),
-        label: const Text('Kiểm tra lại'),
-      ),
+      // [PHIÊN 27] Nút dưới cùng do thẻ quyết định: "Yêu cầu kiểm tra lại" khi còn lượt, không thì "Tải lại"
+      TheKiemTraLai(khiDuocMoKhoa: _kiemTraKhoaGui, khiTaiLai: _kiemTraKhoaGui),
     ],
   );
 }

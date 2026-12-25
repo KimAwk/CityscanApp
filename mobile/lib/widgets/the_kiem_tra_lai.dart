@@ -9,7 +9,8 @@ import 'thong_bao_app.dart';
 // - Đang chờ thì hiện trạng thái; hết lượt thì hiện kết luận lần cuối
 class TheKiemTraLai extends StatefulWidget {
   final VoidCallback? khiDuocMoKhoa; // kết quả trả về đã mở khóa -> màn cha tải lại
-  const TheKiemTraLai({super.key, this.khiDuocMoKhoa});
+  final VoidCallback? khiTaiLai; // [PHIÊN 27] bấm "Tải lại" -> màn cha kiểm tra lại tình trạng khóa
+  const TheKiemTraLai({super.key, this.khiDuocMoKhoa, this.khiTaiLai});
 
   @override
   State<TheKiemTraLai> createState() => _TheKiemTraLaiState();
@@ -92,6 +93,21 @@ class _TheKiemTraLaiState extends State<TheKiemTraLai> {
 
   String _ai(dynamic level) => level == 'manager' ? 'Ban quản lý' : 'Một kiểm duyệt viên khác';
 
+  // [PHIÊN 27] Thẻ thông tin + 1 nút duy nhất bên dưới (bỏ nút xanh trong thẻ cho đỡ trùng)
+  Widget _voiNut(Widget the, {required String nhan, required IconData icon, VoidCallback? khiBam}) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          the,
+          const SizedBox(height: 16),
+          OutlinedButton.icon(onPressed: khiBam, icon: Icon(icon), label: Text(nhan)),
+        ],
+      );
+
+  void _taiLai() {
+    _tai();
+    widget.khiTaiLai?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_dangTai) {
@@ -102,12 +118,16 @@ class _TheKiemTraLaiState extends State<TheKiemTraLai> {
     }
     final tt = _tt;
     if (tt == null) {
-      return KhungThongBao(
-        loai: LoaiThongBao.thongTin,
-        coIcon: false,
-        tieuDe: 'Muốn được xem lại?',
-        noiDung: 'Chưa tải được thông tin yêu cầu kiểm tra lại. Kiểm tra mạng rồi thử lại.',
-        hanhDong: [TextButton(onPressed: _tai, child: const Text('Thử lại'))],
+      return _voiNut(
+        const KhungThongBao(
+          loai: LoaiThongBao.thongTin,
+          coIcon: false,
+          tieuDe: 'Xem lại vi phạm',
+          noiDung: 'Chưa tải được thông tin yêu cầu kiểm tra lại. Kiểm tra mạng rồi thử lại.',
+        ),
+        nhan: 'Thử lại',
+        icon: Icons.refresh_rounded,
+        khiBam: _taiLai,
       );
     }
 
@@ -121,40 +141,48 @@ class _TheKiemTraLaiState extends State<TheKiemTraLai> {
             '${(lanTruoc['decision_note'] ?? '').toString().isEmpty ? '' : '. Kết luận: ${lanTruoc['decision_note']}'}';
 
     if (dangCho != null) {
-      return KhungThongBao(
-        loai: LoaiThongBao.canhBao,
-        coIcon: false,
-        tieuDe: 'Đang chờ xem lại (lần ${dangCho['attempt']}/$max)',
-        noiDung: '${_ai(dangCho['level'])} sẽ xem lại các vi phạm của bạn. '
-            'Bạn sẽ nhận thông báo khi có kết quả.',
-        hanhDong: [TextButton(onPressed: _tai, child: const Text('Tải lại'))],
+      return _voiNut(
+        KhungThongBao(
+          loai: LoaiThongBao.canhBao,
+          coIcon: false,
+          tieuDe: 'Đang chờ xem lại (lần ${dangCho['attempt']}/$max)',
+          noiDung: '${_ai(dangCho['level'])} sẽ xem lại các vi phạm của bạn. '
+              'Bạn sẽ nhận thông báo khi có kết quả.',
+        ),
+        nhan: 'Tải lại',
+        icon: Icons.refresh_rounded,
+        khiBam: _taiLai,
       );
     }
 
     if (tt['can_appeal'] == true) {
       final conLai = max - daDung;
-      return KhungThongBao(
-        loai: LoaiThongBao.thongTin,
-        coIcon: false,
-        tieuDe: 'Thấy bị khóa chưa đúng?',
-        noiDung: 'Bạn còn $conLai/$max lần gửi yêu cầu kiểm tra lại. '
-            'Vi phạm nào ghi sai sẽ được thu hồi và bạn được mở khóa nếu đủ điều kiện.'
-            '${ketLuanTruoc.isEmpty ? '' : '\n$ketLuanTruoc'}',
-        hanhDong: [
-          ElevatedButton(
-            onPressed: _dangGui ? null : _guiYeuCau,
-            child: Text(_dangGui ? 'Đang gửi...' : 'Yêu cầu kiểm tra lại'),
-          ),
-        ],
+      return _voiNut(
+        KhungThongBao(
+          loai: LoaiThongBao.thongTin,
+          coIcon: false,
+          tieuDe: 'Xem lại vi phạm',
+          noiDung: 'Bạn còn $conLai/$max lần gửi yêu cầu kiểm tra lại. '
+              'Vi phạm nào ghi sai sẽ được thu hồi và bạn được mở khóa nếu đủ điều kiện.'
+              '${ketLuanTruoc.isEmpty ? '' : '\n$ketLuanTruoc'}',
+        ),
+        nhan: _dangGui ? 'Đang gửi...' : 'Yêu cầu kiểm tra lại',
+        icon: Icons.rate_review_outlined,
+        khiBam: _dangGui ? null : _guiYeuCau,
       );
     }
 
-    return KhungThongBao(
-      loai: LoaiThongBao.loi,
-      coIcon: false,
-      tieuDe: 'Đã dùng hết $max lần yêu cầu kiểm tra lại',
-      noiDung: '${ketLuanTruoc.isEmpty ? '' : '$ketLuanTruoc\n'}'
-          'Lần khóa này cần Ban quản lý mở khóa trực tiếp.',
+    return _voiNut(
+      KhungThongBao(
+        loai: LoaiThongBao.loi,
+        coIcon: false,
+        tieuDe: 'Đã dùng hết $max lần yêu cầu kiểm tra lại',
+        noiDung: '${ketLuanTruoc.isEmpty ? '' : '$ketLuanTruoc\n'}'
+            'Lần khóa này cần Ban quản lý mở khóa trực tiếp.',
+      ),
+      nhan: 'Tải lại',
+      icon: Icons.refresh_rounded,
+      khiBam: _taiLai,
     );
   }
 }
