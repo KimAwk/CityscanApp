@@ -81,6 +81,8 @@ Future<void> dangNhap(WidgetTester t, String ten, String mk) async {
   await bam(t, nutDangNhap);
 }
 
+int _soLoi = 0;
+
 void kichBan(String ten, Future<void> Function(WidgetTester t) noiDung) {
   testWidgets(ten, (t) async {
     // Ảnh nền bản đồ tải không được thì không tính là lỗi giao diện
@@ -91,6 +93,9 @@ void kichBan(String ten, Future<void> Function(WidgetTester t) noiDung) {
     };
     try {
       await noiDung(t);
+    } catch (_) {
+      await chup(t, 'loi_${++_soLoi}');
+      rethrow;
     } finally {
       FlutterError.onError = goc;
     }

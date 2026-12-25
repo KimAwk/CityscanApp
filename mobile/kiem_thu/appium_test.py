@@ -36,6 +36,9 @@ class App:
             ds = self.tim(chu, loai, dung)
             if ds:
                 return ds[0]
+            # Hộp "... isn't responding" của máy ảo che app thì bấm Wait
+            for nut in self.d.find_elements(AppiumBy.ID, "android:id/aerr_wait"):
+                nut.click()
             time.sleep(0.3)
         raise AssertionError(f'Không thấy "{chu}" sau {giay} giây')
 
@@ -43,6 +46,7 @@ class App:
         self.cho(chu, giay, loai, dung).click()
 
     def nhap(self, thu_tu, chu):
+        self.cho("Chào bạn quay lại với CityScan")
         o = self.d.find_elements(AppiumBy.CLASS_NAME, "android.widget.EditText")[thu_tu]
         o.click()
         time.sleep(0.5)
@@ -89,6 +93,8 @@ def chup_man_hinh(app, request):
     yield
     os.makedirs(ANH, exist_ok=True)
     app.d.save_screenshot(os.path.join(ANH, request.node.name + ".png"))
+    with open(os.path.join(ANH, request.node.name + ".xml"), "w", encoding="utf-8") as f:
+        f.write(app.d.page_source)
 
 
 def test_01_de_trong_dang_nhap(app):

@@ -17,7 +17,7 @@ dong = []
 
 
 def doc_integration():
-    ten, bat_dau, loi = {}, {}, {}
+    ten, bat_dau, loi, xong = {}, {}, {}, set()
     with open(os.path.join(KQ, "integration_test.json"), encoding="utf-8") as f:
         for s in f:
             try:
@@ -31,10 +31,17 @@ def doc_integration():
                 bat_dau[e["test"]["id"]] = e["time"]
             elif e.get("type") == "error":
                 loi.setdefault(e["testID"], e["error"])
+            elif e.get("type") == "testDone" and e.get("hidden") and e["result"] == "success":
+                xong.add(e["testID"])
             elif e.get("type") == "testDone" and (not e.get("hidden") or e["result"] != "success"):
                 i = e["testID"]
+                xong.add(i)
                 dat = e["result"] == "success" and not e.get("skipped")
                 dong.append(("integration_test", ten[i], dat, (e["time"] - bat_dau[i]) / 1000, loi.get(i, "")))
+
+    for i in ten:
+        if i not in xong:
+            dong.append(("integration_test", ten[i], False, 0, "Bị treo, không chạy xong"))
 
 
 def doc_appium():
