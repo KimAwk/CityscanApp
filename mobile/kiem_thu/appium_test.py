@@ -18,6 +18,8 @@ class App:
         o.app_activity = ".MainActivity"
         o.no_reset = True
         o.new_command_timeout = 300
+        # Không hiện bàn phím ảo: ẩn bàn phím bằng nút Back sẽ thoát luôn khỏi app
+        o.set_capability("appium:hideKeyboard", True)
         o.set_capability("appium:uiautomator2ServerInstallTimeout", 120000)
         o.set_capability("appium:adbExecTimeout", 120000)
         self.d = webdriver.Remote("http://127.0.0.1:4723", options=o)
@@ -58,9 +60,6 @@ class App:
     def dang_nhap(self, ten, mat_khau):
         self.nhap(0, ten)
         self.nhap(1, mat_khau)
-        if self.d.is_keyboard_shown():
-            self.d.hide_keyboard()
-            time.sleep(0.5)
         self.bam("Đăng nhập", loai="android.widget.Button", dung=True)
 
     def tab(self, ten):
@@ -90,6 +89,7 @@ def app():
 
 @pytest.fixture(autouse=True)
 def chup_man_hinh(app, request):
+    app.d.activate_app("com.example.mobile")  # ca trước lỡ thoát app thì mở lại, không kéo hỏng ca sau
     yield
     os.makedirs(ANH, exist_ok=True)
     app.d.save_screenshot(os.path.join(ANH, request.node.name + ".png"))
