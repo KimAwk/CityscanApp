@@ -5,6 +5,7 @@ const Report = require('../models/Report');
 const Incident = require('../models/Incident');
 const { docKetQuaTuMay, tinhDiemTinCay } = require('../services/aiService'); // [PHIÊN 22] AI chạy trên điện thoại
 const { luuCacAnh } = require('../services/khoAnh'); // [PHIÊN 23] ảnh lưu cả trong MongoDB
+const anhCho = require('../services/anhCho'); // [PHIÊN 28] ảnh app tải lên trước khi bấm Gửi
 const { ganHoacTaoMoi, goNguoiBao, tinhLaiMucAI, tuDuyetSuCo } = require('../services/incidentService');
 const { coCauHoi, cauTraLoiHopLe, danhGiaMucDo } = require('../services/severityService');
 const { baoBiTuChoi } = require('../services/notificationService');
@@ -69,9 +70,35 @@ const xoaAnhDaUpload = (files) => {
   (files || []).forEach(file => fs.unlink(file.path, () => {}));
 };
 
+// [PHIÊN 28] NHẬN ẢNH TRƯỚC: app tải ảnh lên ngay khi người dân vừa chọn ảnh, trả về mã ảnh.
+// Lúc bấm Gửi chỉ còn gửi chữ kèm mã này nên không phải chờ tải ảnh
+exports.nhanAnhTruoc = async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ message: 'Thiếu ảnh' });
+    const image_id = anhCho.cat(req.user._id, req.file, await bamAnh(req.file.path));
+    if (!image_id) {
+      xoaAnhDaUpload([req.file]);
+      return res.status(429).json({ message: 'Bạn tải ảnh quá nhiều lần. Vui lòng thử lại sau' });
+    }
+    res.status(201).json({ image_id });
+  } catch (error) {
+    if (req.file) xoaAnhDaUpload([req.file]);
+    res.status(500).json({ message: 'Lỗi server', error: error.message });
+  }
+};
+
 // TẠO PHẢN ÁNH MỚI
 exports.createReport = async (req, res) => {
   try {
+    // [PHIÊN 28] Ảnh đã tải lên trước. Hết hạn hoặc server vừa khởi động lại thì app tự gửi lại kèm ảnh
+    let imageHash = null;
+    if (!(req.files && req.files.length) && req.body.image_id) {
+      const anh = anhCho.lay(req.body.image_id, req.user._id);
+      if (!anh) return res.status(410).json({ code: 'IMAGE_EXPIRED', message: 'Ảnh tải trước đã hết hạn' });
+      req.files = [anh.file];
+      imageHash = anh.hash;
+    }
+
     const { category_code, description, address_text } = req.body;
     // [PHIÊN 4] Câu trả lời cho câu hỏi theo loại (VD: 'giua_lan'). Rỗng thì coi như không trả lời
     const answer = req.body.answer || null;
@@ -96,11 +123,16 @@ exports.createReport = async (req, res) => {
       return res.status(400).json({ message: 'Câu trả lời không hợp lệ với loại sự cố này' });
     }
 
-        // [PHIÊN 8] Chống spam 1: gửi quá nhiều trong thời gian ngắn
-    const soBaoGanDay = await Report.countDocuments({
-      user_id,
-      created_at: { $gte: new Date(Date.now() - GIOI_HAN_PHUT * 60 * 1000) }
-    });
+    // [PHIÊN 28] Hai bước chống spam chạy cùng lúc để người gửi chờ ít hơn
+    if (!imageHash && req.files && req.files[0]) imageHash = await bamAnh(req.files[0].path);
+    const [soBaoGanDay, anhDaCo] = await Promise.all([
+      Report.countDocuments({
+        user_id,
+        created_at: { $gte: new Date(Date.now() - GIOI_HAN_PHUT * 60 * 1000) }
+      }),
+      imageHash ? Report.exists({ image_hash: imageHash }) : null
+    ]);
+    // [PHIÊN 8] Chống spam 1: gửi quá nhiều trong thời gian ngắn
     if (soBaoGanDay >= GIOI_HAN_SO_BAO) {
       xoaAnhDaUpload(req.files);
       return res.status(429).json({
@@ -109,8 +141,7 @@ exports.createReport = async (req, res) => {
     }
 
     // [PHIÊN 8] Chống spam 2: ảnh giống hệt ảnh đã từng gửi
-    const imageHash = req.files && req.files[0] ? await bamAnh(req.files[0].path) : null;
-    if (imageHash && await Report.exists({ image_hash: imageHash })) {
+    if (anhDaCo) {
       xoaAnhDaUpload(req.files);
       return res.status(409).json({
         message: 'Ảnh này đã được gửi trước đó. Vui lòng chụp ảnh mới tại hiện trường'
@@ -130,7 +161,6 @@ exports.createReport = async (req, res) => {
     const { incident, laMoi } = ketQuaGop;
 
     const imagePaths = req.files ? req.files.map(file => `/uploads/${file.filename}`) : [];
-    await luuCacAnh(req.files, imagePaths); // [PHIÊN 23] chép ảnh vào MongoDB (máy chủ online)
 
     // Tạo report với trạng thái pending_ai, gắn vào sự cố
     let report;
@@ -156,18 +186,6 @@ exports.createReport = async (req, res) => {
       throw loi;
     }
 
-    // [PHIÊN 14B] Phiên điền phản ánh lên 100% (lỗi ở đây không ảnh hưởng việc gửi)
-    try {
-      await danhDauDaGui({
-        key: req.body.session_key,
-        userId: user_id,
-        reportId: report._id,
-        categoryCode: category_code
-      });
-    } catch (loi) {
-      console.error('Lỗi cập nhật phiên gửi phản ánh:', loi.message);
-    }
-
     // Trả về ngay cho người dùng (không bắt họ chờ AI)
     res.status(201).json({
       message: laMoi
@@ -186,7 +204,23 @@ exports.createReport = async (req, res) => {
       }
     });
 
-    // ===== Sau khi đã trả lời: chấm theo kết quả AI =====
+    // ===== Sau khi đã trả lời =====
+    // [PHIÊN 23] Chép ảnh vào MongoDB. [PHIÊN 28] Ảnh đã nằm trên ổ đĩa nên người gửi không phải chờ
+    await luuCacAnh(req.files, imagePaths);
+
+    // [PHIÊN 14B] Phiên điền phản ánh lên 100% (lỗi ở đây không ảnh hưởng việc gửi)
+    try {
+      await danhDauDaGui({
+        key: req.body.session_key,
+        userId: user_id,
+        reportId: report._id,
+        categoryCode: category_code
+      });
+    } catch (loi) {
+      console.error('Lỗi cập nhật phiên gửi phản ánh:', loi.message);
+    }
+
+    // ===== Chấm theo kết quả AI =====
     // [PHIÊN 22] AI đã chạy trên điện thoại, kết quả gửi kèm trong trường ai_result (chuỗi JSON).
     // Server chỉ kiểm tra / làm sạch (services/aiService.js). Thiếu hoặc sai dạng -> null -> chờ duyệt
     const aiResult = imagePaths.length > 0 ? docKetQuaTuMay(req.body.ai_result) : null;

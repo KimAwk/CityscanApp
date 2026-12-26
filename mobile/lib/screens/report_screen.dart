@@ -124,6 +124,7 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
 
   // [PHIÊN 14B] Phiên điền phản ánh: mã ngẫu nhiên, báo tiến độ lên server
   String _maPhien = _taoMaPhien();
+  Future<String?>? _anhTaiTruoc; // [PHIÊN 28] mã ảnh đã tải lên trước, để bấm Gửi không phải chờ tải ảnh
   String _daBaoLanCuoi = '';
 
   // Để bấm tên bước trên thanh tiến độ thì cuộn tới phần đó
@@ -268,6 +269,7 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
       _message = '';
     });
     if (!giamChuyenDong(context)) _quet.repeat(reverse: true);
+    _anhTaiTruoc = ApiService.taiAnhTruoc(picked.path); // [PHIÊN 28] tải ảnh lên luôn trong lúc điền các bước sau
     _baoTienDo();
     _nhanDienAnh(_image!);
   }
@@ -681,6 +683,7 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
       answer: _traLoi,
       sessionKey: _maPhien, // [PHIÊN 14B] server đánh dấu phiên này đã gửi (100%)
       aiResult: _aiKetQua, // [PHIÊN 22] kết quả AI chạy trên điện thoại
+      imageId: await _anhTaiTruoc, // [PHIÊN 28]
     );
     if (!mounted) return;
 
@@ -692,6 +695,7 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
         _message = '';
         _buocLoi = null;
         _image = null;
+        _anhTaiTruoc = null;
         _traLoi = null;
         _selectedCategory = null;
         _loaiTuAI = false;

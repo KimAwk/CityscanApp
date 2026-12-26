@@ -200,6 +200,27 @@ class ApiService {
     }
   }
 
+  // [PHIÊN 28] Tải ảnh lên trước, ngay khi vừa chọn ảnh. Trả về mã ảnh để lúc gửi khỏi chờ tải ảnh.
+  // Lỗi thì trả null: lúc gửi app tự gửi kèm ảnh như trước
+  static Future<String?> taiAnhTruoc(String imagePath) async {
+    try {
+      final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/reports/image'));
+      request.headers.addAll(await _headers(json: false));
+      request.files.add(await http.MultipartFile.fromPath(
+        'image',
+        imagePath,
+        contentType: MediaType('image', 'jpeg'),
+      ));
+      final streamed = await request.send().timeout(const Duration(seconds: 60));
+      final response = await http.Response.fromStream(streamed);
+      if (response.statusCode != 201) return null;
+      final data = _decode(response);
+      return data is Map ? data['image_id']?.toString() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   // GỬI PHẢN ÁNH (kèm ảnh + GPS). Người gửi được backend lấy từ token
   static Future<Map<String, dynamic>> createReport({
     required String categoryCode,
@@ -211,21 +232,32 @@ class ApiService {
     String? answer, // [PHIÊN 4] câu trả lời theo loại, null nếu loại không có câu hỏi
     String? sessionKey, // [PHIÊN 14B] mã phiên điền phản ánh, để server đánh dấu đã gửi (100%)
     Map<String, dynamic>? aiResult, // [PHIÊN 22] kết quả AI chạy trên điện thoại (null: không có)
+    String? imageId, // [PHIÊN 28] mã ảnh đã tải lên trước (null: gửi kèm ảnh)
   }) async {
     try {
       final uri = Uri.parse('$baseUrl/reports');
+      final truong = <String, String>{
+        'category_code': categoryCode,
+        'description': description,
+        'latitude': latitude.toString(),
+        'longitude': longitude.toString(),
+        'address_text': addressText,
+        if (answer != null) 'answer': answer,
+        if (sessionKey != null) 'session_key': sessionKey,
+        if (aiResult != null) 'ai_result': jsonEncode(aiResult),
+      };
+
+      // [PHIÊN 28] Ảnh đã lên server từ trước: chỉ gửi chữ. Mã ảnh hết hạn (410) thì gửi kèm ảnh ở dưới
+      if (imageId != null) {
+        final r = await http
+            .post(uri, headers: await _headers(), body: jsonEncode({...truong, 'image_id': imageId}))
+            .timeout(const Duration(seconds: 60));
+        if (r.statusCode != 410) return _ketQuaGui(r);
+      }
+
       final request = http.MultipartRequest('POST', uri);
       request.headers.addAll(await _headers(json: false));
-
-      request.fields['category_code'] = categoryCode;
-      request.fields['description'] = description;
-      request.fields['latitude'] = latitude.toString();
-      request.fields['longitude'] = longitude.toString();
-      request.fields['address_text'] = addressText;
-      if (answer != null) request.fields['answer'] = answer;
-      if (sessionKey != null) request.fields['session_key'] = sessionKey;
-      if (aiResult != null) request.fields['ai_result'] = jsonEncode(aiResult);
-
+      request.fields.addAll(truong);
       request.files.add(await http.MultipartFile.fromPath(
         'images',
         imagePath,
@@ -233,21 +265,24 @@ class ApiService {
       ));
 
       final streamed = await request.send().timeout(const Duration(seconds: 60));
-      final response = await http.Response.fromStream(streamed);
-      _checkAuth(response);
-      final data = _decode(response);
-
-      if (response.statusCode == 201) {
-        return {'success': true, 'data': data};
-      }
-      return {
-        'success': false,
-        'message': _message(data, 'Gửi thất bại'),
-        'code': data is Map ? data['code'] : null, // [PHIÊN 21] REPORT_LOCKED: bị khóa quyền gửi
-      };
+      return _ketQuaGui(await http.Response.fromStream(streamed));
     } catch (_) {
       return {'success': false, 'message': _loiKetNoi};
     }
+  }
+
+  // Đọc câu trả lời của server khi gửi phản ánh
+  static Map<String, dynamic> _ketQuaGui(http.Response response) {
+    _checkAuth(response);
+    final data = _decode(response);
+    if (response.statusCode == 201) {
+      return {'success': true, 'data': data};
+    }
+    return {
+      'success': false,
+      'message': _message(data, 'Gửi thất bại'),
+      'code': data is Map ? data['code'] : null, // [PHIÊN 21] REPORT_LOCKED: bị khóa quyền gửi
+    };
   }
 
   // ===== [PHIÊN 5] ADMIN: DUYỆT THEO SỰ CỐ =====

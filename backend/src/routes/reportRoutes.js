@@ -10,6 +10,9 @@ const { verifyToken, requireAdmin, chanKhoaBaoCao, chanChuaXacMinhEmail } = requ
 // [PHIÊN 24] chanChuaXacMinhEmail: đăng ký bằng email mà chưa xác minh thì nhận lỗi 403 EMAIL_UNVERIFIED
 router.post('/', verifyToken, chanKhoaBaoCao, chanChuaXacMinhEmail, upload.array('images', 1), reportController.createReport);
 
+// [PHIÊN 28] Tải ảnh lên trước (ngay khi vừa chọn ảnh), trả về image_id. Lúc gửi chỉ gửi chữ + image_id
+router.post('/image', verifyToken, chanKhoaBaoCao, chanChuaXacMinhEmail, upload.single('image'), reportController.nhanAnhTruoc);
+
 // [PHIÊN 22] Đã bỏ POST /ai-preview: AI xem trước ảnh chạy ngay trên điện thoại.
 // Kết quả AI gửi kèm báo cáo trong trường ai_result (chuỗi JSON)
 // [PHIÊN 21] Danh sách lý do từ chối chuẩn (màn từ chối của Kiểm duyệt viên)
