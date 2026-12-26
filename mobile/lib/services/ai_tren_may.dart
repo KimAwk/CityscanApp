@@ -14,7 +14,7 @@ import '../app_constants.dart';
 
 // [PHIÊN 22] AI CHẠY NGAY TRÊN ĐIỆN THOẠI (không gửi ảnh lên server để nhận diện nữa)
 //
-// Model: assets/models/cityscan_model.tflite (YOLO26m, 4 lớp, ảnh vào 1024 x 1024, trọng số INT8)
+// Model: assets/models/cityscan_model.tflite (YOLO26l v9, 4 lớp, ảnh vào 1024 x 1024, trọng số INT8)
 //        assets/models/cityscan_model.json   (tên lớp, ngưỡng) - tạo bằng ai-service/chuyen_tflite.py
 //
 // Các bước cho 1 ảnh (chạy trong 1 isolate riêng nên giao diện không bị đứng):

@@ -1,12 +1,12 @@
 {
   "model": "cityscan_model.tflite",
-  "nguon": "cityscan_model.pt",
+  "nguon": "best_v9.pt",
   "imgsz": 1024,
   "conf": 0.25,
   "iou": 0.7,
   "max_det": 300,
   "labels_goc": [
-    "Land-Subsidence",
+    "Land_Subsidence",
     "fallen_tree",
     "pothole",
     "road_crack"
