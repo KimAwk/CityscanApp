@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { dungChung } = require('../services/boNhoTam');
 const {
   laNhanSu, coQuyenDuyet, laHienTruong, laBanQuanLy, coQuyenDieuPhoi, chuanHoaRole
 } = require('../config/roles'); // [PHIÊN 21]
@@ -16,7 +17,12 @@ exports.verifyToken = async (req, res, next) => {
     }
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.id).select('-password');
+    const layUser = () => User.findById(decoded.id).select('-password').exec();
+    // Chỉ xem (GET): dùng lại tối đa 3 giây. Có người ghi (khóa, đổi quyền...) thì bộ nhớ tạm bị xóa ngay.
+    // Gửi, duyệt, sửa: luôn lấy mới từ DB
+    const user = req.method === 'GET'
+      ? await dungChung(`nguoi-dung:${decoded.id}`, layUser, 3000)
+      : await layUser();
 
     if (!user) {
       return res.status(401).json({ message: 'Tài khoản không tồn tại' });

@@ -1,6 +1,7 @@
 const Notification = require('../models/Notification');
 const User = require('../models/User');
 const { guiDay } = require('./pushService');
+const { xoaHet } = require('./boNhoTam');
 const { SO_LAN_KHOA } = require('./strikeService'); // [PHIÊN 14B]
 
 const { TEN_LOAI_THUONG: TEN_LOAI } = require('../config/categories'); // [PHIÊN 14D]
@@ -28,6 +29,7 @@ const taoThongBao = async (userIds, { type, title, body, incident_id }) => {
     await Notification.insertMany(
       ids.map(user_id => ({ user_id, type, title, body, incident_id: incident_id || null }))
     );
+    xoaHet(); // người nhận mở danh sách là thấy ngay
 
     // [PHIÊN 7B] Đẩy ra màn hình khóa cho những người có đăng ký thiết bị
     const users = await User.find({ _id: { $in: ids } }).select('fcm_tokens').lean();

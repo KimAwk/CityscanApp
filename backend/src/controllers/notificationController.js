@@ -1,23 +1,26 @@
 const Notification = require('../models/Notification');
 const User = require('../models/User');
+const { guiChung } = require('../services/boNhoTam');
 
 // DANH SÁCH THÔNG BÁO CỦA TÔI (50 cái mới nhất)
 exports.getMyNotifications = async (req, res) => {
   try {
-    const ds = await Notification.find({ user_id: req.user._id })
-      .sort({ created_at: -1 })
-      .limit(50)
-      .lean();
+    await guiChung(res, `thong-bao:${req.user._id}`, async () => {
+      const ds = await Notification.find({ user_id: req.user._id })
+        .sort({ created_at: -1 })
+        .limit(50)
+        .lean();
 
-    res.json(ds.map(n => ({
-      id: n._id,
-      type: n.type,
-      title: n.title,
-      body: n.body,
-      incident_id: n.incident_id,
-      read: n.read,
-      created_at: n.created_at
-    })));
+      return ds.map(n => ({
+        id: n._id,
+        type: n.type,
+        title: n.title,
+        body: n.body,
+        incident_id: n.incident_id,
+        read: n.read,
+        created_at: n.created_at
+      }));
+    });
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }

@@ -1,4 +1,4 @@
-const { dungChung } = require('../services/boNhoTam');
+const { guiChung } = require('../services/boNhoTam');
 const fs = require('fs');
 const crypto = require('crypto');
 const Report = require('../models/Report');
@@ -338,7 +338,7 @@ const layBanDo = async () => {
 
 exports.getMapReports = async (req, res) => {
   try {
-    res.json(await dungChung('ban-do', layBanDo)); // nhiều người cùng xem thì chỉ tính 1 lần
+    await guiChung(res, 'ban-do', layBanDo); // nhiều người cùng xem thì chỉ tính 1 lần
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }

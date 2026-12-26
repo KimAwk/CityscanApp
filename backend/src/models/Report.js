@@ -114,7 +114,6 @@ reportSchema.index({ location: '2dsphere' });
 // [PHIÊN 3] Tìm nhanh các report của 1 sự cố
 reportSchema.index({ incident_id: 1 });
 // [PHIÊN 28] Hai bước chống spam lúc gửi: ảnh đã gửi chưa, người này gửi bao nhiêu báo cáo gần đây
-reportSchema.index({ image_hash: 1 });
 reportSchema.index({ user_id: 1, created_at: -1 });
 
 module.exports = mongoose.model('Report', reportSchema);
