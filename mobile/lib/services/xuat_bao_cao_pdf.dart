@@ -65,7 +65,7 @@ class XuatBaoCaoPdf {
     'fake_image': 'Ảnh giả / không phải hiện trường',
     'spam': 'Spam',
     'false_location': 'Sai vị trí',
-    'wrong_type_warned': 'Sai loại dù AI đã cảnh báo',
+    'wrong_type_warned': 'Sai loại sự cố',
   };
 
   static const _mauChinh = PdfColor.fromInt(0xFF1F2A37);

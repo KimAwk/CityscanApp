@@ -54,7 +54,7 @@ const khoiDongLamMoiThang = () => {
 
 // Khóa quyền gửi báo cáo (hệ thống tự khóa khi đủ số vi phạm)
 const khoaQuyenGui = async (user, so) => {
-  const lyDo = `Có ${so} vi phạm trong tháng (ảnh giả, spam, sai vị trí hoặc cố chọn sai loại dù AI đã cảnh báo)`;
+  const lyDo = `Có ${so} vi phạm trong tháng (ảnh giả, spam, sai vị trí hoặc sai loại sự cố)`;
   await User.updateOne({ _id: user._id }, {
     report_locked: true,
     report_locked_at: new Date(),

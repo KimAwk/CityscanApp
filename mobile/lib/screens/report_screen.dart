@@ -326,7 +326,7 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
     // [PHIÊN 25] Vi phạm tính theo tháng
     tieuDe: 'Đủ $_gioiHanViPham vi phạm trong 1 tháng sẽ bị khóa quyền gửi báo cáo',
     noiDung:
-        'Ảnh giả, spam, sai vị trí hoặc cố chọn sai loại khi AI đã cảnh báo sẽ tính 1 vi phạm. '
+        'Ảnh giả, spam, sai vị trí hoặc chọn sai loại sự cố sẽ tính 1 vi phạm. '
         'Chưa đủ $_gioiHanViPham thì sang tháng mới được đếm lại từ 0.'
         '${_soLanViPham == null ? '' : ' Tháng này bạn có $_soLanViPham/$_gioiHanViPham vi phạm.'}',
   );
@@ -408,7 +408,7 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
           'AI nhận ra ảnh là "${_ten(_aiLoai)}"$tinCay nhưng bạn chọn "${_ten(loaiChon)}". '
           'Báo cáo sẽ chờ kiểm duyệt viên duyệt và bạn cần mô tả rõ sự cố. '
           // [PHIÊN 25] Sửa đúng loại rồi duyệt vẫn tính vi phạm
-          'Nếu kiểm duyệt viên xác nhận đúng là "${_ten(_aiLoai)}", bạn bị tính 1 vi phạm '
+          'Nếu kiểm duyệt viên sửa sang loại khác, bạn bị tính 1 vi phạm '
           'kể cả khi sự cố vẫn được duyệt.',
       nutDongY: 'Vẫn chọn ${_ten(loaiChon)}',
       nutKhac: 'Dùng ${_ten(_aiLoai)}',
@@ -1990,7 +1990,7 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
       const SizedBox(height: 6),
       Text(
         'Tài khoản có $_gioiHanViPham vi phạm trong 1 tháng vì lỗi cố ý '
-        '(ảnh giả, spam, sai vị trí hoặc cố chọn sai loại dù AI đã cảnh báo).',
+        '(ảnh giả, spam, sai vị trí hoặc sai loại sự cố).',
         textAlign: TextAlign.center,
         style: const TextStyle(color: AppColors.chu2, fontSize: 14),
       ),

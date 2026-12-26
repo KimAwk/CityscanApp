@@ -381,7 +381,7 @@ const List<(String, String, String, IconData)> kLyDoTuChoi = [
   ),
   ('spam', 'Gửi rác, spam', 'always', Icons.block_rounded),
   ('false_location', 'Sai vị trí sự cố', 'always', Icons.wrong_location_rounded),
-  ('wrong_type', 'Sai loại sự cố', 'if_ai_warned', Icons.category_rounded),
+  ('wrong_type', 'Sai loại sự cố', 'always', Icons.category_rounded), // [PHIÊN 27] luôn tính vi phạm
   ('duplicate', 'Trùng sự cố đã có', 'never', Icons.copy_all_rounded),
   ('already_resolved', 'Sự cố đã được xử lý', 'never', Icons.task_alt_rounded),
   ('insufficient_info', 'Thiếu thông tin, ảnh không rõ', 'never', Icons.blur_on_rounded),

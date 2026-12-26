@@ -1,9 +1,8 @@
 // [PHIÊN 21] LÝ DO TỪ CHỐI BÁO CÁO VÀ LUẬT TÍNH VI PHẠM
 // Kiểm duyệt viên chọn 1 lý do có sẵn (kèm ghi chú nếu muốn). Chỉ lỗi CỐ Ý mới tính vi phạm:
-//   Tính vi phạm   : ảnh giả / không phải hiện trường, spam, sai vị trí,
-//                    sai loại SAU KHI AI đã cảnh báo (người gửi vẫn cố chọn loại khác loại AI thấy)
-//   Không tính     : trùng sự cố đã có, sự cố đã được xử lý, thiếu thông tin,
-//                    sai loại mà AI không cảnh báo (người dân nhầm, không cố ý)
+//   Tính vi phạm   : ảnh giả / không phải hiện trường, spam, sai vị trí, sai loại sự cố
+//                    ([PHIÊN 27] sai loại luôn tính, kể cả khi Kiểm duyệt viên sửa loại rồi duyệt)
+//   Không tính     : trùng sự cố đã có, sự cố đã được xử lý, thiếu thông tin
 // AI KHÔNG BAO GIỜ tự ghi vi phạm: chỉ Kiểm duyệt viên (có ghi lại ai từ chối) mới ghi.
 // [PHIÊN 25] Vi phạm tính theo tháng: đủ SO_LAN_KHOA lần trong 1 tháng thì bị khóa QUYỀN GỬI BÁO CÁO
 // (vẫn đăng nhập, xem bản đồ, nhận cảnh báo nguy hiểm). Chưa đủ thì sang tháng mới đếm lại từ 0.
@@ -15,7 +14,7 @@ const LY_DO_TU_CHOI = {
   fake_image: { ten: 'Ảnh không phải hiện trường / ảnh giả', tinh: true },
   spam: { ten: 'Gửi rác, spam', tinh: true },
   false_location: { ten: 'Sai vị trí sự cố', tinh: true },
-  wrong_type: { ten: 'Sai loại sự cố', tinh: 'khi_ai_canh_bao' },
+  wrong_type: { ten: 'Sai loại sự cố', tinh: true }, // [PHIÊN 27] trước: chỉ tính khi AI đã cảnh báo
   duplicate: { ten: 'Trùng sự cố đã có', tinh: false },
   already_resolved: { ten: 'Sự cố đã được xử lý', tinh: false },
   insufficient_info: { ten: 'Thiếu thông tin, ảnh không rõ', tinh: false }
@@ -23,12 +22,12 @@ const LY_DO_TU_CHOI = {
 
 const MA_LY_DO = Object.keys(LY_DO_TU_CHOI);
 
-// Mã ghi trong bảng vi phạm (sai loại có tính thì ghi rõ là "đã được AI cảnh báo")
+// Mã ghi trong bảng vi phạm. Sai loại giữ mã cũ wrong_type_warned để số liệu cũ và mới cộng chung
 const TEN_VI_PHAM = {
   fake_image: LY_DO_TU_CHOI.fake_image.ten,
   spam: LY_DO_TU_CHOI.spam.ten,
   false_location: LY_DO_TU_CHOI.false_location.ten,
-  wrong_type_warned: 'Sai loại sự cố dù AI đã cảnh báo',
+  wrong_type_warned: 'Sai loại sự cố',
   legacy: 'Bị từ chối (trước khi có lý do chuẩn)'
 };
 
@@ -37,9 +36,8 @@ const TEN_VI_PHAM = {
 const maViPham = (maLyDo, report) => {
   const lyDo = LY_DO_TU_CHOI[maLyDo];
   if (!lyDo || !report || report.auto_approved) return null;
-  if (lyDo.tinh === true) return maLyDo;
-  if (lyDo.tinh === 'khi_ai_canh_bao' && report.auto_decision === 'category_mismatch') return 'wrong_type_warned';
-  return null;
+  if (lyDo.tinh !== true) return null;
+  return maLyDo === 'wrong_type' ? 'wrong_type_warned' : maLyDo;
 };
 
 // Câu lý do lưu vào báo cáo và gửi cho người dân: "Sai vị trí sự cố: ghi chú..."

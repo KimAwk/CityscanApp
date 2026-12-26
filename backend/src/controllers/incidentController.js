@@ -325,16 +325,13 @@ exports.approveIncident = async (req, res) => {
       { status: 'confirmed', reviewed_by: req.user._id, reviewed_at: new Date() }
     );
 
-    // [PHIÊN 25] CỐ TÌNH CHỌN SAI LOẠI NHƯNG SỰ CỐ CÓ THẬT: Kiểm duyệt viên sửa đúng loại rồi duyệt
+    // [PHIÊN 25] CHỌN SAI LOẠI NHƯNG SỰ CỐ CÓ THẬT: Kiểm duyệt viên sửa đúng loại rồi duyệt
     // (giữ sự cố để xử lý) mà người gửi VẪN bị tính 1 vi phạm, giống khi từ chối vì "Sai loại".
-    // Chỉ tính khi chắc là cố ý: AI đã cảnh báo khác loại (category_mismatch), người gửi vẫn chọn loại khác,
-    // và loại Kiểm duyệt viên chốt TRÙNG loại AI đã nhận ra (AI đúng, người gửi sai).
-    // AI cũng sai (chốt loại thứ 3) hoặc AI không cảnh báo thì coi là nhầm, không tính
+    // [PHIÊN 27] Luôn tính khi loại người gửi chọn khác loại Kiểm duyệt viên chốt (không còn điều kiện
+    // "AI đã cảnh báo"). Báo cáo AI đã tự duyệt thì không tính (người gửi làm đúng theo AI)
     const chonSai = reportSapDuyet.filter(r =>
       !r.auto_approved &&
-      r.auto_decision === 'category_mismatch' &&
-      r.category_code !== suCo.category_code &&
-      r.ai_predicted_category === suCo.category_code);
+      r.category_code !== suCo.category_code);
     let viPham = new Map();
     if (chonSai.length) {
       await Report.updateMany({ _id: { $in: chonSai.map(r => r._id) } }, { violation_counted: true });

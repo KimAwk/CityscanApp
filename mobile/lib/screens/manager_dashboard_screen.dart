@@ -2073,7 +2073,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       title: 'Vi phạm và khóa quyền gửi báo cáo',
       subtitle: 'Vi phạm ghi trong $_tenKy · tài khoản bị khóa tính hiện tại',
       info:
-          '• Chỉ lỗi cố ý mới tính vi phạm: ảnh giả, spam, sai vị trí, sai loại dù AI đã cảnh báo. '
+          '• Lỗi tính vi phạm: ảnh giả, spam, sai vị trí, sai loại sự cố. '
           'Trùng, đã xử lý, thiếu thông tin không tính.\n'
           '• AI không bao giờ tự ghi vi phạm; chỉ Kiểm duyệt viên ghi (có lưu người ghi).\n'
           '• Đủ ${Fmt.so(md['strike_limit'])} vi phạm trong 1 tháng: khóa QUYỀN GỬI BÁO CÁO (vẫn đăng nhập, '

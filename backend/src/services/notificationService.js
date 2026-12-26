@@ -95,14 +95,13 @@ exports.baoBiTuChoi = async (userIds, category_code, lyDo, incident_id, viPham =
   }
 };
 
-// [PHIÊN 25] Báo cáo được DUYỆT (sự cố có thật) nhưng người gửi cố tình chọn sai loại dù AI đã cảnh báo,
+// [PHIÊN 25] Báo cáo được DUYỆT (sự cố có thật) nhưng người gửi chọn sai loại,
 // Kiểm duyệt viên sửa lại đúng loại khi duyệt -> vẫn tính 1 vi phạm. v: { strikes, just_locked }
 exports.baoDuyetNhungViPham = (userId, loaiDaChon, suCo, v) => {
   const loaiDung = TEN_LOAI[suCo.category_code] || 'loại khác';
   const loaiSai = TEN_LOAI[loaiDaChon] || 'loại khác';
-  const dau = `Kiểm duyệt viên đã duyệt báo cáo của bạn nhưng sửa loại sự cố từ ${loaiSai} thành ${loaiDung}, ` +
-    `vì bạn đã chọn ${loaiSai} dù AI đã cảnh báo ảnh là ${loaiDung}. ` +
-    `Lần này bị tính 1 vi phạm (${v.strikes}/${SO_LAN_KHOA} trong tháng này).`;
+  const dau = `Kiểm duyệt viên đã duyệt báo cáo của bạn nhưng sửa loại sự cố từ ${loaiSai} thành ${loaiDung}. ` +
+    `Chọn sai loại sự cố bị tính 1 vi phạm (${v.strikes}/${SO_LAN_KHOA} trong tháng này).`;
   const sau = v.just_locked
     ? ' Đủ số vi phạm trong tháng nên bạn bị khóa QUYỀN GỬI BÁO CÁO. Bạn vẫn đăng nhập, xem bản đồ và nhận cảnh báo nguy hiểm bình thường.'
     : ` Đủ ${SO_LAN_KHOA} vi phạm trong 1 tháng sẽ bị khóa quyền gửi báo cáo; chưa đủ thì sang tháng mới được đếm lại từ 0.`;

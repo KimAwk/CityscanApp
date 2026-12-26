@@ -84,7 +84,7 @@ const Map<String, HuongDanManHinh> kHuongDanManHinh = {
         'AI nhận ra đúng loại bạn chọn thì báo cáo được duyệt ngay. '
         'Nếu không, báo cáo chờ kiểm duyệt viên và bạn cần mô tả rõ sự cố.'),
     MucHuongDan(Icons.gpp_maybe, 'Gửi sai cố ý',
-        'Ảnh giả, spam, sai vị trí hoặc cố chọn sai loại tính 1 vi phạm. '
+        'Ảnh giả, spam, sai vị trí hoặc chọn sai loại sự cố tính 1 vi phạm. '
         'Đủ 3 vi phạm trong tháng sẽ bị tạm khóa quyền gửi báo cáo.'),
   ]),
   'thong_bao': HuongDanManHinh('Thông báo', [
