@@ -69,9 +69,18 @@ class App:
         max(ds, key=lambda x: x[0])[1].click()
         time.sleep(1)
 
+    def lam_moi(self):
+        """Đôi khi nút đã hiện trên máy ảo nhưng Appium vẫn đọc danh sách phần tử cũ:
+        đưa app ra nền rồi mở lại để Android gửi danh sách mới."""
+        self.d.background_app(1)
+        self.d.activate_app("com.example.mobile")
+        time.sleep(1.5)
+
     def cuon_toi(self, chu, lan=10):
         kt = self.d.get_window_size()
-        for _ in range(lan):
+        for i in range(lan):
+            if i == lan // 2:
+                self.lam_moi()
             ds = self.tim(chu)
             if ds and ds[0].rect["y"] + ds[0].rect["height"] < kt["height"] * 0.9:
                 return ds[0]
