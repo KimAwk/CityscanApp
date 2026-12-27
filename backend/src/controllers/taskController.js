@@ -23,10 +23,11 @@ const mucCua = (i) => i.severity || i.ai_severity;
 const NGUONG_CON_SU_CO = 0.5; // AI vẫn thấy đúng loại sự cố với độ tin cậy này -> gắn cờ cho người nghiệm thu
 const SO_NGAY_DA_XONG = 30;
 
-// Xếp việc: quá hạn trước -> nặng trước -> hạn gần trước
+// Xếp việc: nặng trước -> cùng mức thì quá hạn trước -> hạn gần trước
+// [DF_08] Sự cố Nguy hiểm luôn đứng trước sự cố mức thấp hơn, kể cả khi sự cố kia đã quá hạn
 const sapXepViec = (now) => (a, b) =>
-  Number(daQuaHan(b, now)) - Number(daQuaHan(a, now)) ||
   (DIEM_MUC[mucCua(b)] || 0) - (DIEM_MUC[mucCua(a)] || 0) ||
+  Number(daQuaHan(b, now)) - Number(daQuaHan(a, now)) ||
   (hanXuLy(a) ?? Infinity) - (hanXuLy(b) ?? Infinity);
 
 // 1 dòng việc cho app

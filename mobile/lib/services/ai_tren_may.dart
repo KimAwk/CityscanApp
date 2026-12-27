@@ -142,8 +142,10 @@ class AiTrenMay {
     'too_small': 'Ảnh quá nhỏ (độ phân giải thấp): hãy chụp trực tiếp bằng camera',
   };
 
+  static const double _doNetMoRo = 60; // [DF_06] mờ rõ rệt: mức dùng khi AI vẫn nhận ra sự cố
+
   /// Kết quả nhận diện -> trạng thái và lời báo cho màn gửi báo cáo.
-  /// { status: 'detected' | 'no_detection' | 'error', label, confidence, count, reasons, message }
+  /// { status: 'detected' | 'no_detection' | 'error', label, confidence, count, blurry, reasons, message }
   static Map<String, dynamic> xemTruoc(Map<String, dynamic>? kq) {
     if (kq == null || kq['detections'] is! List) {
       return {
@@ -156,12 +158,16 @@ class AiTrenMay {
         .whereType<Map>()
         .where((d) => kAiCategories.contains('${d['label']}'))
         .toList();
+    final chatLuong = kq['quality'] as Map?;
+    final vanDe = [...((chatLuong?['issues'] as List?) ?? const [])];
+    // [DF_06] AI đã nhận ra sự cố thì chỉ báo mờ khi ảnh mờ rõ rệt, để ảnh chỉ hơi mềm nét không bị nhắc
+    final doNet = (chatLuong?['sharpness'] as num?) ?? 0;
+    if (hopLe.isNotEmpty && doNet >= _doNetMoRo) vanDe.remove('blurry');
+    final loiAnh = [
+      for (final v in vanDe)
+        if (_lyDoAnh.containsKey('$v')) _lyDoAnh['$v']!,
+    ];
     if (hopLe.isEmpty) {
-      final vanDe = ((kq['quality'] as Map?)?['issues'] as List?) ?? const [];
-      final loiAnh = [
-        for (final v in vanDe)
-          if (_lyDoAnh.containsKey('$v')) _lyDoAnh['$v']!,
-      ];
       final tenAI = [for (final l in kAiCategories) kCategoryNames[l]!.toLowerCase()];
       final chuaHoc = kCategoryNames.keys.where((l) => !kAiCategories.contains(l));
       final dsTen = tenAI.length > 1
@@ -192,6 +198,9 @@ class AiTrenMay {
       'label': loai,
       'confidence': tinCay,
       'count': soVatThe,
+      // [DF_06] Vẫn báo chất lượng ảnh khi AI nhận ra sự cố (trước đây chỉ báo khi AI không thấy gì)
+      'blurry': vanDe.contains('blurry'),
+      'reasons': loiAnh,
       'message': 'AI nhận diện: ${kCategoryNames[loai]} (độ tin cậy ${(tinCay * 100).round()}%'
           '${soVatThe > 1 ? ', $soVatThe vị trí' : ''})',
     };

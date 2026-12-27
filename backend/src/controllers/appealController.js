@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 const Appeal = require('../models/Appeal');
 const User = require('../models/User');
 const Violation = require('../models/Violation');
-const { SO_LAN_KHOA, thuHoiViPham, dauThangVN, tenViPham } = require('../services/strikeService');
+const { SO_LAN_KHOA, thuHoiViPham, moKhoaSauKiemTraLai, dauThangVN, tenViPham } = require('../services/strikeService');
 const { taoThongBao } = require('../services/notificationService');
 const { laBanQuanLy } = require('../config/roles');
 const { TEN_LOAI_THUONG: TEN_LOAI } = require('../config/categories');
@@ -38,7 +38,8 @@ exports.getMine = async (req, res) => {
       used: ds.length,
       can_appeal: user.report_locked === true && !dangCho && ds.length < SO_LAN_TOI_DA,
       pending: gonYeuCau(dangCho) || null,
-      last: gonYeuCau([...ds].reverse().find(a => a.status !== 'pending')) || null
+      last: gonYeuCau([...ds].reverse().find(a => a.status !== 'pending')) || null,
+      results: ds.filter(a => a.status !== 'pending').map(gonYeuCau) // [DF_10] kết quả mọi lần đã gửi
     });
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
@@ -180,7 +181,7 @@ exports.list = async (req, res) => {
 };
 
 // Xét yêu cầu. Body: { revoke_ids: [id vi phạm ghi sai], note: 'kết luận' }
-// Thu hồi ít nhất 1 vi phạm = chấp nhận; không thu hồi = giữ nguyên khóa
+// Thu hồi ít nhất 1 vi phạm = chấp nhận và mở khóa; không thu hồi = giữ nguyên khóa
 exports.decide = async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -212,6 +213,8 @@ exports.decide = async (req, res) => {
     yc.decision_note = note;
     yc.revoked_ids = daThuHoi;
     await yc.save();
+    // [DF_11] Yêu cầu được chấp nhận thì mở khóa, kể cả khi người dân có trên 3 vi phạm
+    if (daThuHoi.length) await moKhoaSauKiemTraLai(yc.user_id, req.user._id, note);
 
     const nguoi = await User.findById(yc.user_id).select('report_locked reject_strikes').lean();
     const moKhoa = nguoi && !nguoi.report_locked;

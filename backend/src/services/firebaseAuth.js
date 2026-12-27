@@ -90,6 +90,30 @@ exports.kiemTraMatKhau = async (email, matKhau) => {
   }
 };
 
+// [DF_18] Mật khẩu này còn hiệu lực bên Firebase không, sau khi người dùng đã xin link đặt lại mật khẩu
+//   'con'       : Firebase vẫn nhận (chưa đặt mật khẩu mới)
+//   'da_doi'    : Firebase không nhận nữa (đã đặt mật khẩu mới)
+//   'khong_ro'  : mất kết nối, bị giới hạn lượt thử... chưa kết luận được
+const MA_SAI_MAT_KHAU = ['INVALID_LOGIN_CREDENTIALS', 'INVALID_PASSWORD'];
+exports.tinhTrangMatKhau = async (user, matKhau) => {
+  try {
+    const kq = await goi('accounts:signInWithPassword', {
+      email: user.email, password: matKhau, returnSecureToken: true
+    });
+    return kq.localId === user.firebase_uid ? 'con' : 'da_doi';
+  } catch (e) {
+    if (!MA_SAI_MAT_KHAU.includes(e.ma)) return 'khong_ro';
+  }
+  // Firebase báo sai: tài khoản chỉ có Google, chưa từng đặt mật khẩu bên Firebase, thì chưa phải là
+  // đã đổi mật khẩu
+  try {
+    const u = await layAdmin().getUser(user.firebase_uid);
+    return (u.providerData || []).some(p => p.providerId === 'password') ? 'da_doi' : 'con';
+  } catch {
+    return 'khong_ro';
+  }
+};
+
 // GỬI LINK ĐẶT LẠI MẬT KHẨU (Firebase tự gửi email, trang đổi mật khẩu cũng do Firebase lo)
 exports.guiDatLaiMatKhau = (email) =>
   goi('accounts:sendOobCode', { requestType: 'PASSWORD_RESET', email }, { ngonNgu: true });

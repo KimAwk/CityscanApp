@@ -47,6 +47,7 @@ class _MapScreenState extends State<MapScreen> {
   // viên tóm tắt khu vực: hiện 6 giây rồi tự ẩn, ẩn luôn khi thanh cảnh báo đang hiện.
   Timer? _henAnTomTat;
   bool _hienTomTat = false;
+  bool _daDenSuCo = false; // [DF_09] đã mở 1 sự cố được yêu cầu xem
 
   // Bộ lọc: mặc định hiện tất cả
   final Set<String> _loaiHien = kCategoryNames.keys.toSet();
@@ -58,10 +59,14 @@ class _MapScreenState extends State<MapScreen> {
     _taiSuCo();
     // [PHIÊN 19] Chọn 1 sự cố trong danh sách "quanh bạn" (mở từ thanh cảnh báo)
     suCoCanXemTrenBanDo.addListener(_khiCoYeuCauXem);
+    // [DF_09] Tab Bản đồ được tạo SAU khi có yêu cầu (mở lần đầu từ màn chi tiết việc) thì chưa kịp
+    // nghe, nên phải xem lại yêu cầu đang chờ. Lúc đó cũng không đưa bản đồ về vị trí của người dùng
+    final coYeuCau = suCoCanXemTrenBanDo.value != null;
+    if (coYeuCau) WidgetsBinding.instance.addPostFrameCallback((_) => _khiCoYeuCauXem());
     // Đã cấp quyền từ trước thì hiện luôn chấm vị trí, chưa thì không hỏi
     // [PHIÊN 23] Mở bản đồ là đưa tới chỗ người dùng đang đứng (có quyền vị trí sẵn), không đứng yên ở
     // trung tâm TP.HCM
-    _layViTriCuaToi(diChuyenToi: true, hoiQuyen: false);
+    _layViTriCuaToi(diChuyenToi: !coYeuCau, hoiQuyen: false);
   }
 
   @override
@@ -76,6 +81,7 @@ class _MapScreenState extends State<MapScreen> {
     final s = suCoCanXemTrenBanDo.value;
     if (s == null || !mounted) return;
     suCoCanXemTrenBanDo.value = null;
+    _daDenSuCo = true; // [DF_09] GPS lấy xong sau đó cũng không kéo bản đồ đi chỗ khác
     _denSuCo(s);
   }
 
@@ -155,7 +161,7 @@ class _MapScreenState extends State<MapScreen> {
       final diem = LatLng(pos.latitude, pos.longitude);
       setState(() => _viTriCuaToi = diem);
       ApiService.updateMyLocation(diem.latitude, diem.longitude); // [PHIÊN 7]
-      if (diChuyenToi) _mapController.move(diem, 15);
+      if (diChuyenToi && (hoiQuyen || !_daDenSuCo)) _mapController.move(diem, 15);
       _kiemTraQuanhToi(); // [PHIÊN 17]
     } catch (e) {
       if (hoiQuyen) _bao('Không lấy được vị trí');
@@ -892,4 +898,4 @@ class _MapScreenState extends State<MapScreen> {
       ),
     );
   }
-}
+}

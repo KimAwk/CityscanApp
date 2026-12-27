@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart'; // [PHIÊN 15]
 import '../theme/app_motion.dart'; // [PHIÊN 16]
+import '../widgets/mo_thong_bao.dart'; // [DF_19]
 
 // Danh sách thông báo của người dùng
 class NotificationsScreen extends StatefulWidget {
@@ -15,6 +16,7 @@ class NotificationsScreen extends StatefulWidget {
 class _NotificationsScreenState extends State<NotificationsScreen> {
   List<dynamic>? _ds; // null = đang tải
   bool _loi = false;
+  bool _dangMo = false; // [DF_19] đang mở 1 thông báo, chặn bấm 2 lần
 
   // Icon + màu theo loại thông báo
   static const Map<String, IconData> _icon = {
@@ -100,11 +102,22 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     return 'Trước đó';
   }
 
+  // [DF_19] [DF_22] [DF_23] Bấm thông báo: mở sự cố, việc hoặc báo cáo liên quan
+  Future<void> _mo(dynamic n) async {
+    if (_dangMo) return;
+    _dangMo = true;
+    try {
+      await moThongBao(context, n);
+    } finally {
+      _dangMo = false;
+    }
+  }
+
   Widget _theThongBao(dynamic n) {
     final chuaDoc = n['read'] == false;
     final mau = _mau[n['type']] ?? AppColors.chu2;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
+    final moDuoc = moDuocThongBao(n);
+    final the = Container(
       decoration: BoxDecoration(
         color: chuaDoc ? AppColors.xanhNhat : Colors.white,
         borderRadius: BorderRadius.circular(AppTheme.boThe),
@@ -157,8 +170,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               ],
             ),
           ),
+          if (moDuoc)
+            const Padding(
+              padding: EdgeInsets.only(left: 4, top: 10),
+              child: Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.chu3),
+            ),
         ],
       ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: moDuoc ? NhanNhun(child: GestureDetector(onTap: () => _mo(n), child: the)) : the,
     );
   }
 
@@ -243,4 +265,4 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             ),
     );
   }
-}
+}

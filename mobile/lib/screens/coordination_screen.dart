@@ -248,7 +248,7 @@ class _CoordinationScreenState extends State<CoordinationScreen> {
     // Chữ tính theo cỡ chữ máy đang đặt, để máy để chữ to vẫn không bị tràn đáy thẻ
     final caoChu = MediaQuery.textScalerOf(context).scale(12 + 11.5) * 1.6;
     return SizedBox(
-      height: 92 + caoChu,
+      height: 100 + caoChu,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
@@ -260,7 +260,7 @@ class _CoordinationScreenState extends State<CoordinationScreen> {
           final tiLe = n['first_pass_rate'] as num?;
           final anh = (n['avatar_url'] ?? '').toString();
           return Container(
-            width: 190,
+            width: 236, // [DF_07] đủ chỗ cho họ tên đầy đủ
             margin: const EdgeInsets.only(right: 8),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -289,10 +289,16 @@ class _CoordinationScreenState extends State<CoordinationScreen> {
                     ),
                     const SizedBox(width: 8),
                     Expanded(
+                      // [DF_07] Tên dài thì xuống dòng thứ 2 thay vì bị cắt "..."
                       child: Text(
                         '${n['name']}',
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13.5,
+                          height: 1.25,
+                        ),
                       ),
                     ),
                   ],

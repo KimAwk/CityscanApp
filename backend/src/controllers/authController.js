@@ -191,8 +191,19 @@ exports.login = async (req, res) => {
       if (uid && uid === user.firebase_uid) {
         dungMatKhau = true;
         user.password = await maHoa(password);
+        user.password_reset_at = null; // [DF_18] mật khẩu mới đã được nhận
         await user.save();
       }
+    } else if (dungMatKhau && user.password_reset_at && user.email && user.firebase_uid) {
+      // [DF_18] Đã xin link đặt lại mật khẩu: mật khẩu cũ chỉ dùng được khi CHƯA đặt mật khẩu mới.
+      // Trước đây không hỏi Firebase nên mật khẩu cũ vẫn đăng nhập được
+      const tt = await fb.tinhTrangMatKhau(user, password);
+      if (tt === 'khong_ro') {
+        return res.status(503).json({
+          message: 'Chưa kiểm tra được mật khẩu bạn vừa đặt lại. Vui lòng thử lại sau ít phút'
+        });
+      }
+      if (tt === 'da_doi') dungMatKhau = false;
     }
     if (!dungMatKhau) {
       return res.status(400).json({ message: 'Sai tên đăng nhập hoặc mật khẩu' });
@@ -293,6 +304,7 @@ exports.forgotPassword = async (req, res) => {
     } catch (e) {
       return res.status(400).json({ message: e.message });
     }
+    await User.updateOne({ _id: user._id }, { password_reset_at: new Date() }); // [DF_18]
     res.json({
       message: `Đã gửi link đặt lại mật khẩu tới ${cheEmail(user.email)}. ` +
         'Mở thư, bấm link để đặt mật khẩu mới rồi đăng nhập lại. Không thấy thư thì xem mục Spam.'

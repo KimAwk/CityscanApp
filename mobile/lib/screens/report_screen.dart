@@ -314,6 +314,8 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
     // [PHIÊN 14B] AI không nhận ra sự cố: hiện thông báo kèm lý do, gợi ý chụp lại
     // [PHIÊN 14D] Đã chọn loại AI chưa học (nứt đường) thì không nhắc chụp lại: AI vốn không nhận ra
     if (trangThai == 'no_detection' && _loaiAIHoTro) _hoiChupLai();
+    // [DF_06] AI vẫn thấy sự cố nhưng ảnh bị mờ: báo để người dân chụp lại ảnh rõ hơn
+    if (trangThai == 'detected' && kq['blurry'] == true) _baoAnhMo();
   }
 
   // ================= CẢNH BÁO =================
@@ -354,6 +356,25 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
         NutHopThoai(nutDongY, true),
       ],
     );
+  }
+
+  // [DF_06] Ảnh mờ nhưng AI vẫn nhận ra sự cố: nhắc chụp lại, vẫn cho dùng ảnh này
+  Future<void> _baoAnhMo() async {
+    final chon = await hienHopThoai<String>(
+      context,
+      loai: LoaiThongBao.canhBao,
+      icon: Icons.blur_on_rounded,
+      tieuDe: 'Ảnh bị mờ',
+      noiDung: 'AI vẫn nhận ra ${_ten(_aiLoai).toLowerCase()} nhưng ảnh chưa rõ. '
+          'Hãy chụp lại để kiểm duyệt viên dễ xem.',
+      tieuDeChiTiet: 'Cách chụp rõ hơn',
+      chiTiet: _aiLyDo,
+      nut: const [
+        NutHopThoai('Chụp lại', 'chup', chinh: true, icon: Icons.photo_camera_rounded),
+        NutHopThoai('Vẫn dùng ảnh này', 'giu'),
+      ],
+    );
+    if (mounted && chon == 'chup') _showImageSourceMenu();
   }
 
   // [PHIÊN 14B] AI không nhận ra sự cố: báo lý do, mời chụp lại; bấm "Vẫn gửi" thì hỏi chắc chắn
@@ -1301,6 +1322,14 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
               children: [
                 if (_aiThongBao.isNotEmpty) Text(_aiThongBao),
                 if (_aiTinCay != null) ...[const SizedBox(height: 8), _thanhTinCay(_aiTinCay!)],
+                // [DF_06] Nhắc lại vấn đề của ảnh ngay trong thẻ (ảnh mờ, tối, lóa...)
+                for (final lyDo in _aiLyDo) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    lyDo,
+                    style: const TextStyle(color: AppColors.nguy, fontWeight: FontWeight.w600),
+                  ),
+                ],
                 if (_loaiTuAI && _selectedCategory == _aiLoai) ...[
                   const SizedBox(height: 6),
                   const Text('Đã điền sẵn loại sự cố ở bước 3, bạn đổi được nếu chưa đúng.'),
@@ -1464,19 +1493,38 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
           ),
           child: Row(
             children: [
-              AnimatedContainer(
-                duration: Nhip.vua,
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: chon ? AppColors.xanh : AppColors.nen,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  kCategoryIcons[ma] ?? Icons.report,
-                  size: 21,
-                  color: chon ? Colors.white : AppColors.nhua,
-                ),
+              // [DF_03] Dấu tích nằm trên góc biểu tượng, chừa hết bề ngang còn lại cho tên loại
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AnimatedContainer(
+                    duration: Nhip.vua,
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: chon ? AppColors.xanh : AppColors.nen,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      kCategoryIcons[ma] ?? Icons.report,
+                      size: 21,
+                      color: chon ? Colors.white : AppColors.nhua,
+                    ),
+                  ),
+                  Positioned(
+                    right: -5,
+                    top: -5,
+                    child: AnimatedScale(
+                      scale: chon ? 1 : 0,
+                      duration: Nhip.vua,
+                      curve: Nhip.nay,
+                      child: const DecoratedBox(
+                        decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                        child: Icon(Icons.check_circle_rounded, size: 18, color: AppColors.xanh),
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(width: 9),
               Expanded(
@@ -1484,14 +1532,17 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      ten,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14.5,
-                        color: chon ? AppColors.xanhDam : AppColors.chu,
+                    // [DF_03] Máy hẹp hoặc để chữ to thì thu nhỏ vừa ô, không cắt chữ
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        ten,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14.5,
+                          color: chon ? AppColors.xanhDam : AppColors.chu,
+                        ),
                       ),
                     ),
                     if (aiGoiY)
@@ -1505,12 +1556,6 @@ class _ReportScreenState extends State<ReportScreen> with SingleTickerProviderSt
                       ),
                   ],
                 ),
-              ),
-              AnimatedScale(
-                scale: chon ? 1 : 0,
-                duration: Nhip.vua,
-                curve: Nhip.nay,
-                child: const Icon(Icons.check_circle_rounded, size: 20, color: AppColors.xanh),
               ),
             ],
           ),

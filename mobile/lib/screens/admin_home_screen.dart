@@ -42,7 +42,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   late final Set<_Tab> _daMo = {_cacTab.first}; // tab chưa mở thì chưa tạo
   // Tăng số -> tab tạo lại -> tải dữ liệu mới
   final Map<_Tab, int> _lanMo = {for (final t in _Tab.values) t: 0};
-  int _choDuyet = 0; // chờ duyệt + chờ nghiệm thu: số đỏ trên tab Duyệt
+  int _choDuyet = 0; // [DF_04] số đỏ trên tab Duyệt = số dòng ở danh sách "Chờ duyệt"
   int _quaHan = 0; // [PHIÊN 21] số đỏ trên tab Điều phối
   Timer? _hoiDinhKy;
 
@@ -80,8 +80,9 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     final sc = tk['incidents'] ?? {};
     int so(dynamic x) => (x as num?)?.toInt() ?? 0;
     setState(() {
-      // [PHIÊN 25] + yêu cầu kiểm tra lại đang chờ mình xem
-      _choDuyet = so(sc['pending_review']) + so(sc['pending_verification']) + so(tk['appeals_pending']);
+      // [DF_04] Chỉ đếm sự cố chờ duyệt để khớp với danh sách. Việc chờ nghiệm thu và yêu cầu kiểm tra
+      // lại có số riêng ngay trên từng tab con, và có thông báo ở chuông
+      _choDuyet = so(sc['review_list'] ?? sc['pending_review']);
       _quaHan = so(sc['overdue']);
     });
   }

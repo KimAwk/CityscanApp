@@ -14,7 +14,7 @@ import '../widgets/xu_ly_widgets.dart';
 import 'field_task_detail_screen.dart';
 
 // [PHIÊN 21] DANH SÁCH VIỆC CỦA NHÂN VIÊN HIỆN TRƯỜNG
-// cuaToi = false: "Việc cần làm" - sự cố đã duyệt chưa ai nhận, quá hạn và nguy hiểm lên đầu
+// cuaToi = false: "Việc cần làm" - sự cố đã duyệt chưa ai nhận, mức nguy hiểm hơn lên đầu
 // cuaToi = true : "Việc của tôi" - đang làm / chờ nghiệm thu / đã xong; việc bị trả lại lên đầu
 class FieldTasksScreen extends StatefulWidget {
   final bool cuaToi;

@@ -431,7 +431,13 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
           children: [
             Icon(icon, size: 13, color: mau),
             const SizedBox(width: 3),
-            Text(chu, style: TextStyle(fontSize: 11.5, color: mau, fontWeight: FontWeight.w700)),
+            // [DF_02] Hết chỗ thì xuống dòng trong nhãn, không tràn đè lên cột bên cạnh
+            Flexible(
+              child: Text(
+                chu,
+                style: TextStyle(fontSize: 11.5, color: mau, fontWeight: FontWeight.w700),
+              ),
+            ),
           ],
         ),
       );
@@ -443,7 +449,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
       borderRadius: BorderRadius.circular(14),
       onTap: () => setState(() => _boLoc = dangChon ? 'tat_ca' : boLoc),
       child: Container(
-        width: 168,
+        width: 196, // [DF_02] đủ chỗ cho chữ "Nhân viên hiện trường"
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         decoration: BoxDecoration(
           color: dangChon ? mau.withAlpha(30) : Colors.white,
@@ -618,7 +624,9 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   }
 
   // ---------- [PHIÊN 27] Màn hình rộng (web): dạng bảng ----------
-  static const _cotBang = [2.5, 2.4, 1.5, 1.6, 1.6, 0.8, 1.0, 0.4]; // [PHIÊN 27] thêm cột Liên hệ
+  // [PHIÊN 27] thêm cột Liên hệ. [DF_02] Chia lại bề ngang theo chữ dài nhất của từng cột, để ở màn
+  // 1280 px tên, email, nhãn vai trò hiện đủ chữ, không tràn cột, ngày gửi gần nhất nằm trên 1 dòng
+  static const _cotBang = [21.0, 22.7, 15.6, 13.6, 11.0, 6.2, 9.6, 2.8];
 
   Widget _hangBang(List<Widget> o, {bool dau = false, VoidCallback? onTap, Color? nen}) {
     final hang = Container(
@@ -648,7 +656,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
             Flexible(
               child: Text(
                 chu,
-                maxLines: 1,
+                maxLines: 2, // [DF_02] email dài thì xuống dòng, không bị cắt
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 12.5, color: co ? AppColors.chu : AppColors.chu3),
               ),
@@ -710,6 +718,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(laChinhMinh ? '$ten (bạn)' : ten,
+                      maxLines: 2, // [DF_02] tên dài thì xuống dòng, không bị cắt
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
                   Text('@${u['username']}',
@@ -754,6 +763,8 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
           ),
         ),
         Text(u['last_report_at'] != null ? _ngay(u['last_report_at']) : '—',
+            maxLines: 1, // [DF_02]
+            softWrap: false,
             style: const TextStyle(fontSize: 13, color: AppColors.chu2)),
         const Align(
           alignment: Alignment.centerRight,
@@ -769,7 +780,8 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     final role = _role(u); // [PHIÊN 14]
     final mauQuyen = kRoleColors[role] ?? AppColors.chu2;
     final laChinhMinh = u['_id'].toString() == _myId;
-    final biKhoa = u['is_locked'] == true || u['report_locked'] == true;
+    final biKhoa = u['is_locked'] == true; // [DF_01] khóa quyền gửi là trạng thái khác, có nhãn riêng
+    final khoaGui = u['report_locked'] == true;
     final nghiSpam = _nghiSpam(u);
     final ten = _ten(u);
     final avatar = (u['avatar_url'] ?? '').toString();
@@ -778,7 +790,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-      color: biKhoa ? AppColors.nen : null,
+      color: biKhoa || khoaGui ? AppColors.nen : null,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _moMenu(u),
@@ -825,7 +837,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                         _nhan(kRoleNames[role] ?? role, mauQuyen,
                             kRoleIcons[role] ?? Icons.person),
                         if (biKhoa) _nhan('Khóa tài khoản', AppColors.nguy, Icons.lock),
-                        if (u['report_locked'] == true)
+                        if (khoaGui)
                           _nhan('Khóa gửi báo cáo', AppColors.nguy, Icons.lock_person_rounded),
                         if (nghiSpam && !biKhoa)
                           _nhan('Nghi spam', AppColors.cam, Icons.report),

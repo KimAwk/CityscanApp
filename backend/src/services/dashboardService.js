@@ -388,7 +388,7 @@ exports.tinhDashboard = ({
     by_severity: tonTheoMuc
   };
 
-  // ----- 4. Xu hướng theo tháng trong năm: báo cáo nhận và báo cáo đã xử lý (2 đường) -----
+  // ----- 4. Xu hướng theo tháng trong năm: báo cáo nhận và sự cố đã xử lý (2 đường) -----
   const homNay = gioVN(now);
   const thangCuoi = ky.year === homNay.getUTCFullYear() ? homNay.getUTCMonth() + 1 : 12;
   const cacThang = [];
@@ -400,7 +400,7 @@ exports.tinhDashboard = ({
       key: `${ky.year}-${hai(t)}`,
       label: `T${t}`,
       received: cs.reports,
-      resolved: cs.reports_resolved,
+      resolved: cs.incidents_resolved, // [DF_14] số SỰ CỐ đã xử lý (nhiều báo cáo có thể chung 1 sự cố)
       incidents: cs.incidents,
       approval_rate: cs.approval_rate,
       ai_accuracy: cs.ai_accuracy,
@@ -733,7 +733,8 @@ exports.tinhDashboard = ({
   const nhanSuDuyet = users.filter(u => ['moderator', 'manager'].includes(u.role));
   const moderators = nhanSuDuyet.map(u => {
     const id = String(u._id);
-    const bcXet = bcKy.filter(r => String(r.reviewed_by) === id);
+    // [DF_13] Tính theo NGÀY KIỂM DUYỆT trong kỳ (không phải ngày gửi báo cáo), khớp với nhật ký kiểm duyệt
+    const bcXet = reports.filter(r => String(r.reviewed_by) === id && trong(r.reviewed_at, tu, den));
     const vpCua = vpKy.filter(v => String(v.moderator_id) === id);
     return {
       id,

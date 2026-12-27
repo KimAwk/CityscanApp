@@ -115,6 +115,16 @@ exports.baoDuyetNhungViPham = (userId, loaiDaChon, suCo, v) => {
   });
 };
 
+// [DF_05] Kiểm duyệt viên sửa loại sự cố nhưng người gửi KHÔNG bị tính vi phạm
+exports.baoSuaLoai = (userId, loaiDaChon, suCo) =>
+  taoThongBao([userId], {
+    type: 'report_approved',
+    title: 'Đã sửa loại sự cố',
+    body: `Kiểm duyệt viên đã sửa loại sự cố trong báo cáo của bạn từ ${TEN_LOAI[loaiDaChon] || 'loại khác'} ` +
+      `thành ${TEN_LOAI[suCo.category_code] || 'loại khác'}. Bạn không bị tính vi phạm.`,
+    incident_id: suCo._id
+  });
+
 // Sự cố đã xử lý: báo cho tất cả người đã báo
 // [PHIÊN 21] Đóng qua nghiệm thu thì nói rõ đã được nhân viên sửa và kiểm tra ảnh sau sửa
 exports.baoDaXuLy = (suCo) =>
@@ -227,21 +237,18 @@ exports.baoThuHoiViPham = (userId, strikes, moKhoa) =>
   });
 
 // [PHIÊN 9] CẢNH BÁO SỰ CỐ GẦN NHÀ + GẦN CHỖ ĐANG ĐI
-// - Gần nhà: sự cố mức Cao hoặc Nguy hiểm, trong bán kính người dùng tự chọn (1/2/5 km)
+// - Gần nhà: chỉ mức Nguy hiểm, trong bán kính người dùng tự chọn (1/2/5 km)
+//   [DF_20] trước đây báo cả mức Cao, không đúng tiêu chí chấp nhận
 // - Đang di chuyển: chỉ mức Nguy hiểm, trong 2 km quanh vị trí cập nhật trong 24 giờ
 // Mỗi người chỉ nhận 1 thông báo cho 1 sự cố (ở gần cả nhà lẫn chỗ đang đứng thì ưu tiên báo "gần nhà")
-const HANG_MUC = { low: 1, medium: 2, high: 3, danger: 4 };
 const BAN_KINH_NHA_TOI_DA = 5000; // mét, bằng lựa chọn lớn nhất người dùng được chọn
 
 exports.canhBaoSuCoGanDay = async (suCo, mucCu) => {
   try {
-    const hangMoi = HANG_MUC[suCo.severity] || 0;
-    const hangCu = HANG_MUC[mucCu] || 0;
-    // Gần nhà: vừa lên tới mức Cao/Nguy hiểm (hoặc từ Cao lên Nguy hiểm)
-    const baoNha = hangMoi >= HANG_MUC.high && hangMoi > hangCu;
-    // Đang đi đường: chỉ khi vừa thành Nguy hiểm
-    const baoDuong = suCo.severity === 'danger' && mucCu !== 'danger';
-    if (!baoNha && !baoDuong) return 0;
+    // Chỉ cảnh báo khi sự cố VỪA thành mức Nguy hiểm (áp dụng cho cả gần nhà và đang đi đường)
+    const baoNha = suCo.severity === 'danger' && mucCu !== 'danger';
+    const baoDuong = baoNha;
+    if (!baoNha) return 0;
 
     const tam = suCo.location.coordinates; // [kinh độ, vĩ độ]
     const daBao = (suCo.reporter_ids || []).map(String);
@@ -301,4 +308,4 @@ exports.canhBaoSuCoGanDay = async (suCo, mucCu) => {
 };
 
 exports.khoangCach = khoangCach;
-exports.taoThongBao = taoThongBao; // [PHIÊN 7B] dùng cho script gửi thử
+exports.taoThongBao = taoThongBao; // [PHIÊN 7B] dùng cho script gửi thử

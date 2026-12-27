@@ -107,7 +107,7 @@ const Map<String, HuongDanManHinh> kHuongDanManHinh = {
         'Bấm cây bút để sửa họ tên, tên đăng nhập, ngày sinh, số điện thoại, email, mật khẩu. '
         'Bấm ảnh đại diện để đổi ảnh.'),
     MucHuongDan(Icons.home, 'Địa chỉ nhà',
-        'Nhận cảnh báo khi có sự cố mức Cao hoặc Nguy hiểm trong bán kính bạn chọn.'),
+        'Nhận cảnh báo khi có sự cố mức Nguy hiểm trong bán kính bạn chọn.'),
     MucHuongDan(Icons.two_wheeler, 'Cảnh báo khi di chuyển',
         'Khi bật, app báo nếu bạn tới gần sự cố Nguy hiểm.'),
   ]),

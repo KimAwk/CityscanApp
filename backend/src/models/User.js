@@ -23,6 +23,9 @@ const userSchema = new mongoose.Schema({
   // [PHIÊN 27] Số điện thoại (dạng 0xxxxxxxxx). Đăng ký không qua Google dùng số điện thoại thay email;
   // tài khoản cũ tự thêm ở Cá nhân. Không có thì KHÔNG tạo trường (sparse index bỏ qua)
   phone: { type: String, trim: true, unique: true, sparse: true },
+  // [DF_18] Lúc người dùng yêu cầu link đặt lại mật khẩu. Còn giá trị này thì mật khẩu CityScan đang lưu
+  // chỉ được chấp nhận khi Firebase cũng còn nhận nó (chưa đặt mật khẩu mới)
+  password_reset_at: { type: Date, default: null },
   auth_provider: { type: String, enum: ['password', 'google'], default: 'password' },
   // [PHIÊN 25] Ban quản lý cảnh cáo Kiểm duyệt viên (từ chối / ghi vi phạm sai), lưu lại để theo dõi
   moderator_warnings: [{

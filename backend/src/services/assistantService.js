@@ -122,7 +122,7 @@ const diaChiTheoSuCo = (reports) => {
   return m;
 };
 
-// ĐIỂM NÓNG: tuyến đường có từ 2 sự cố CHƯA XỬ LÝ trở lên, xếp theo điểm rủi ro
+// ĐIỂM NÓNG: tuyến đường có từ 2 sự cố của kỳ đang xem mà CHƯA XỬ LÝ trở lên, xếp theo điểm rủi ro
 // Điểm = Σ trọng số mức độ × (1 + log2(số người báo)) + 2 nếu sự cố đã quá hạn
 const tinhDiemNong = (incidents, diaChi, now) => {
   const nhom = new Map();
@@ -346,7 +346,14 @@ const taoDeXuat = ({ d, diemNong, uuTien, loaiHaiKy, incidents, now }) => {
 exports.taoNguCanh = ({ reports, incidents, users, sessions, now = Date.now(), ky = {} }) => {
   const d = tinhDashboard({ reports, incidents, users, sessions, now, ...ky });
   const diaChi = diaChiTheoSuCo(reports);
-  const diemNong = tinhDiemNong(incidents, diaChi, now);
+  // [DF_16] Điểm nóng theo KỲ ĐANG XEM: chỉ tính sự cố phát sinh trong kỳ (và còn chưa xử lý)
+  const tuKy = msCua(d.period.from);
+  const denKy = msCua(d.period.to);
+  const trongKy = incidents.filter(i => {
+    const t = msCua(i.created_at);
+    return t !== null && t >= tuKy && t <= denKy;
+  });
+  const diemNong = tinhDiemNong(trongKy, diaChi, now);
   const uuTien = tinhUuTien(incidents, diaChi, now);
   const loaiHaiKy = theoLoaiHaiKy(reports, d.period);
   const deXuat = taoDeXuat({ d, diemNong, uuTien, loaiHaiKy, incidents, now });
@@ -401,8 +408,8 @@ exports.vanBanSoLieu = (nc) => {
   dong.push(`- Quá hạn xử lý: ${b.overdue} (Nguy hiểm quá ${HAN_XU_LY_GIO.danger} giờ: ${b.overdue_danger}; ` +
     `hạn mức Cao ${HAN_XU_LY_GIO.high} giờ, Trung bình ${HAN_XU_LY_GIO.medium} giờ, Thấp ${HAN_XU_LY_GIO.low} giờ)`);
   dong.push('');
-  dong.push('ĐIỂM NÓNG - TUYẾN ĐƯỜNG CÓ TỪ 2 SỰ CỐ CHƯA XỬ LÝ (xếp theo mức rủi ro):');
-  if (!diemNong.length) dong.push('- Chưa có tuyến đường nào có từ 2 sự cố chưa xử lý');
+  dong.push(`ĐIỂM NÓNG ${p.label} - TUYẾN ĐƯỜNG CÓ TỪ 2 SỰ CỐ PHÁT SINH TRONG KỲ MÀ CHƯA XỬ LÝ (xếp theo mức rủi ro):`);
+  if (!diemNong.length) dong.push('- Trong kỳ chưa có tuyến đường nào có từ 2 sự cố chưa xử lý');
   diemNong.forEach((g, i) => {
     const loai = Object.entries(g.by_category).map(([l, n]) => `${n} ${TEN_LOAI_THUONG[l] || l}`).join(', ');
     dong.push(`${i + 1}. Đường ${g.street} (${g.area}): ${g.open} sự cố (${loai}); nguy hiểm ${g.danger}, cao ${g.high}; ` +
@@ -515,8 +522,8 @@ const goiGemini = async ({ heThong, lichSu, cauHoi }) => {
 const boDau = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 
 const vanBanDiemNong = (nc) => {
-  if (!nc.diemNong.length) return '• Hiện chưa có tuyến đường nào có từ 2 sự cố chưa xử lý.';
-  return ['**Tuyến đường có nhiều sự cố chưa xử lý:**', ...nc.diemNong.slice(0, 5).map((g, i) => {
+  if (!nc.diemNong.length) return `• Trong ${nc.d.period.label} chưa có tuyến đường nào có từ 2 sự cố chưa xử lý.`;
+  return [`**Tuyến đường có nhiều sự cố chưa xử lý (${nc.d.period.label}):**`, ...nc.diemNong.slice(0, 5).map((g, i) => {
     const loai = Object.entries(g.by_category).map(([l, n]) => `${n} ${TEN_LOAI_THUONG[l]}`).join(', ');
     return `• **${i + 1}. Đường ${g.street}** (${g.area}): ${g.open} sự cố (${loai})` +
       `${g.danger ? `, ${g.danger} nguy hiểm` : ''}${g.overdue ? `, ${g.overdue} quá hạn` : ''}; ` +

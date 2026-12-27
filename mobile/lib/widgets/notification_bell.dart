@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../screens/notifications_screen.dart';
 import '../services/api_service.dart';
+import '../app_navigator.dart'; // [DF_21]
+import 'mo_thong_bao.dart'; // [DF_21]
 import 'thong_bao_app.dart'; // [PHIÊN 16]
 
 bool _daNgheDoiToken = false;
@@ -55,12 +57,18 @@ class _NotificationBellState extends State<NotificationBell> {
   @override
   void initState() {
     super.initState();
-    _kiemTra();
-    _henGio = Timer.periodic(const Duration(seconds: 30), (_) => _kiemTra());
-    if (_chuongNghe == null) {
-      _chuongNghe = this;
-      _ngheThongBaoDay();
-    }
+    // [DF_21] Web không có thông báo đẩy nên hỏi dày hơn, để thanh nổi hiện trong vòng 30 giây
+    _henGio = Timer.periodic(const Duration(seconds: kIsWeb ? 15 : 30), (_) => _kiemTra());
+    _soChuong++;
+    _nhanViecNghe();
+    _kiemTra(); // sau khi biết chuông nào phụ trách [DF_21]
+  }
+
+  // [DF_21] Chưa có chuông nào phụ trách (chuông cũ bị hủy khi mở lại tab) thì chuông này nhận
+  void _nhanViecNghe() {
+    if (_chuongNghe != null) return;
+    _chuongNghe = this;
+    _ngheThongBaoDay();
   }
 
   @override
@@ -70,13 +78,53 @@ class _NotificationBellState extends State<NotificationBell> {
       l.cancel();
     }
     if (_chuongNghe == this) _chuongNghe = null;
+    if (--_soChuong == 0) _mocWeb = null; // đã đăng xuất: tài khoản sau tính mốc lại
     super.dispose();
   }
 
   Future<void> _kiemTra() async {
     final so = await ApiService.getUnreadCount();
     if (!mounted || so == null) return;
+    _nhanViecNghe();
     setState(() => _chuaDoc = so);
+    if (kIsWeb && _chuongNghe == this) await _baoMoiTrenWeb(so);
+  }
+
+  // [DF_21] [DF_24] BẢN WEB: có thông báo mới từ lúc mở trang thì hiện thanh nổi như trên điện thoại.
+  // Chỉ 1 chuông làm việc này (các tab khác cũng có chuông). Lần hỏi đầu tiên chỉ ghi mốc, không hiện
+  static DateTime? _mocWeb;
+  static int _soChuong = 0;
+
+  Future<void> _baoMoiTrenWeb(int chuaDoc) async {
+    if (_mocWeb != null && chuaDoc == 0) return;
+    final ds = await ApiService.getNotifications();
+    if (!mounted || ds == null) return;
+    DateTime gio(dynamic n) =>
+        DateTime.tryParse('${n['created_at']}') ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+    final moc = _mocWeb;
+    // Server trả mới nhất trước
+    _mocWeb = ds.isEmpty ? (moc ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true)) : gio(ds.first);
+    if (moc == null) return;
+    final moi = ds.where((n) => n['read'] == false && gio(n).isAfter(moc)).toList();
+    if (moi.isEmpty) return;
+    final n = moi.first;
+    hienThongBaoNhanh(
+      context,
+      moi.length == 1 ? '${n['body'] ?? ''}' : '${n['body'] ?? ''}\nVà ${moi.length - 1} thông báo khác',
+      tieuDe: '${n['title'] ?? 'Thông báo mới'}',
+      thoiGian: const Duration(seconds: 8),
+      nutHanhDong: 'Xem',
+      khiBam: () {
+        // Tab chứa chuông này có thể đã được tạo lại, nên lấy context của cả app
+        final ctx = AppNavigator.navigatorKey.currentContext;
+        if (ctx == null) return;
+        if (moi.length == 1 && moDuocThongBao(n)) {
+          moThongBao(ctx, n);
+        } else {
+          Navigator.push<void>(ctx, MaterialPageRoute(builder: (_) => const NotificationsScreen()));
+        }
+      },
+    );
   }
 
   Future<void> _mo() async {

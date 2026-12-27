@@ -134,11 +134,13 @@ class _TheKiemTraLaiState extends State<TheKiemTraLai> {
     final max = (tt['max'] as num?)?.toInt() ?? 2;
     final daDung = (tt['used'] as num?)?.toInt() ?? 0;
     final dangCho = tt['pending'] as Map?;
-    final lanTruoc = tt['last'] as Map?;
-    final ketLuanTruoc = lanTruoc == null
-        ? ''
-        : 'Lần ${lanTruoc['attempt']}: ${lanTruoc['status'] == 'accepted' ? 'đã thu hồi một số vi phạm' : 'giữ nguyên vi phạm'}'
-            '${(lanTruoc['decision_note'] ?? '').toString().isEmpty ? '' : '. Kết luận: ${lanTruoc['decision_note']}'}';
+    // [DF_10] Kết quả của MỌI lần đã gửi, mỗi lần 1 dòng (trước đây chỉ hiện lần gần nhất)
+    final daXet = (tt['results'] as List?) ?? [if (tt['last'] != null) tt['last']];
+    final ketLuanTruoc = [
+      for (final k in daXet.whereType<Map>())
+        'Lần ${k['attempt']}: ${k['status'] == 'accepted' ? 'đã thu hồi một số vi phạm' : 'giữ nguyên vi phạm'}'
+            '${(k['decision_note'] ?? '').toString().isEmpty ? '' : '. Kết luận: ${k['decision_note']}'}',
+    ].join('\n');
 
     if (dangCho != null) {
       return _voiNut(
@@ -147,7 +149,8 @@ class _TheKiemTraLaiState extends State<TheKiemTraLai> {
           coIcon: false,
           tieuDe: 'Đang chờ xem lại (lần ${dangCho['attempt']}/$max)',
           noiDung: '${_ai(dangCho['level'])} sẽ xem lại các vi phạm của bạn. '
-              'Bạn sẽ nhận thông báo khi có kết quả.',
+              'Bạn sẽ nhận thông báo khi có kết quả.'
+              '${ketLuanTruoc.isEmpty ? '' : '\n$ketLuanTruoc'}',
         ),
         nhan: 'Tải lại',
         icon: Icons.refresh_rounded,

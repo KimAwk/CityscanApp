@@ -269,6 +269,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  // [DF_17] Xóa địa chỉ nhà: hỏi lại rồi xóa, tải lại hồ sơ để hiện nút "Đặt địa chỉ nhà"
+  Future<void> _xoaNha() async {
+    final dongY = await hienHopThoai<bool>(
+      context,
+      loai: LoaiThongBao.canhBao,
+      icon: Icons.delete_outline_rounded,
+      tieuDe: 'Xóa địa chỉ nhà?',
+      noiDung: 'Bạn sẽ không nhận cảnh báo sự cố nguy hiểm quanh nhà nữa. Đặt lại lúc nào cũng được.',
+      nut: const [
+        NutHopThoai('Xóa địa chỉ', true, chinh: true, icon: Icons.delete_outline_rounded),
+        NutHopThoai('Giữ lại', false),
+      ],
+    );
+    if (dongY != true || !mounted) return;
+    setState(() => _dangLuu = true);
+    final kq = await ApiService.deleteHome();
+    if (!mounted) return;
+    setState(() => _dangLuu = false);
+    final ok = kq['success'] == true;
+    _bao(ok ? 'Đã xóa địa chỉ nhà' : '${kq['message']}', ok: ok);
+    if (ok) _tai();
+  }
+
   // ---------- [PHIÊN 12] Bật / tắt cảnh báo khi di chuyển ----------
   Future<void> _doiCanhBaoDiDuong(bool bat) async {
     setState(() => _dangDoiCanhBao = true);
@@ -571,7 +594,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       const SizedBox(height: 2),
                       Text(
                         nha == null
-                            ? 'Đặt địa chỉ để nhận cảnh báo khi có sự cố mức Cao hoặc '
+                            ? 'Đặt địa chỉ để nhận cảnh báo khi có sự cố mức '
                                 'Nguy hiểm gần nhà bạn.'
                             : (diaChi.isEmpty ? 'Vị trí đã chọn trên bản đồ' : diaChi),
                         style: TextStyle(
@@ -622,13 +645,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
               const SizedBox(height: 10),
-              // [PHIÊN 12] Bỏ nút Xóa, chỉ giữ Đổi địa chỉ (rộng hết khung)
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
                   onPressed: _dangLuu ? null : _chonNha,
                   icon: const Icon(Icons.edit_location_alt_rounded),
                   label: const Text('Đổi địa chỉ'),
+                ),
+              ),
+              // [DF_17] Xóa địa chỉ nhà (có hỏi lại)
+              SizedBox(
+                width: double.infinity,
+                child: TextButton.icon(
+                  onPressed: _dangLuu ? null : _xoaNha,
+                  style: TextButton.styleFrom(foregroundColor: AppColors.nguy),
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  label: const Text('Xóa địa chỉ nhà'),
                 ),
               ),
             ],

@@ -342,7 +342,7 @@ class _BangTroLyState extends State<_BangTroLy> {
         ...deXuat.map(_theDeXuat),
         if (diemNong.isNotEmpty) ...[
           _tieuDe(
-            'Điểm nóng · tuyến đường nhiều sự cố chưa xử lý',
+            'Điểm nóng ${widget.tenKy} · tuyến đường nhiều sự cố chưa xử lý',
             Icons.local_fire_department_outlined,
           ),
           SizedBox(

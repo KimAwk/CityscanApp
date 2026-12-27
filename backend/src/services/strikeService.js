@@ -174,6 +174,18 @@ const thuHoiViPham = async (violation, managerId, lyDo) => {
   return { strikes: so, unlocked: moKhoa };
 };
 
+// [DF_11] Yêu cầu kiểm tra lại được chấp nhận (thu hồi từ 1 vi phạm): mở khóa quyền gửi.
+// Các vi phạm còn lại vẫn giữ hiệu lực, nên vi phạm thêm trong tháng thì bị khóa lại
+const moKhoaSauKiemTraLai = async (userId, byId, lyDo) => {
+  const kq = await User.updateOne({ _id: userId, report_locked: true }, {
+    report_locked: false,
+    report_locked_at: null,
+    report_locked_reason: '',
+    $push: { lock_events: { kind: 'unlocked', at: new Date(), by: byId, reason: `Kiểm tra lại: ${lyDo}` } }
+  });
+  return kq.modifiedCount > 0;
+};
+
 // Ban quản lý mở khóa quyền gửi báo cáo: thu hồi mọi vi phạm còn hiệu lực (đếm về 0), giữ lịch sử
 const moKhoaQuyenGui = async (userId, managerId, lyDo) => {
   const kq = await Violation.updateMany(
@@ -194,6 +206,6 @@ const moKhoaQuyenGui = async (userId, managerId, lyDo) => {
 const tenViPham = (code) => TEN_VI_PHAM[code] || code;
 
 module.exports = {
-  SO_LAN_KHOA, ghiViPham, tomTatViPham, thuHoiViPham, moKhoaQuyenGui, demLai, tenViPham,
+  SO_LAN_KHOA, ghiViPham, tomTatViPham, thuHoiViPham, moKhoaSauKiemTraLai, moKhoaQuyenGui, demLai, tenViPham,
   dauThangVN, lamMoiViPhamThang, khoiDongLamMoiThang // [PHIÊN 25]
 };

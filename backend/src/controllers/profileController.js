@@ -16,7 +16,11 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 // mới đặt qua email bên Firebase)
 const dungMatKhauHienTai = async (u, matKhau) => {
   if (!matKhau) return false;
-  if (await bcrypt.compare(matKhau, u.password)) return true;
+  if (await bcrypt.compare(matKhau, u.password)) {
+    // [DF_18] Đã đặt mật khẩu mới qua email thì mật khẩu cũ không dùng được nữa
+    if (!u.password_reset_at || !u.email || !u.firebase_uid) return true;
+    return (await fb.tinhTrangMatKhau(u, matKhau)) === 'con';
+  }
   if (u.email && u.firebase_uid) {
     const uid = await fb.kiemTraMatKhau(u.email, matKhau).catch(() => null);
     return Boolean(uid && uid === u.firebase_uid);
@@ -229,6 +233,7 @@ exports.changePassword = async (req, res) => {
     }
 
     u.password = await bcrypt.hash(moi, await bcrypt.genSalt(10));
+    u.password_reset_at = null; // [DF_18] vừa đặt mật khẩu mới ngay trong app
     await u.save();
     // Đổi luôn bên Firebase để mật khẩu cũ không còn đăng nhập được
     if (!laGoogle && u.firebase_uid) await fb.doiMatKhau(u.firebase_uid, moi);
@@ -413,4 +418,4 @@ exports.deleteAvatar = async (req, res) => {
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }
-};
+};

@@ -112,11 +112,12 @@ class XuatBaoCaoPdf {
 
     final tenFile = 'CityScan_bao_cao_${_m(d['period'])['key'] ?? 'ky'}.pdf'.replaceAll(':', '-');
     try {
+      hienThongBaoNhanh(context, 'Đang tạo báo cáo PDF...');
+      // [DF_15] Dựng xong file rồi mới mở hộp thoại in / chia sẻ: lỗi khi dựng thì báo được ngay
+      final bytes = await taoPdf(d);
       if (chon == 'in') {
-        await Printing.layoutPdf(name: tenFile, onLayout: (_) => taoPdf(d));
+        await Printing.layoutPdf(name: tenFile, onLayout: (_) => bytes);
       } else {
-        hienThongBaoNhanh(context, 'Đang tạo báo cáo PDF...');
-        final bytes = await taoPdf(d);
         await Printing.sharePdf(bytes: bytes, filename: tenFile);
       }
     } catch (e) {
@@ -158,6 +159,11 @@ class XuatBaoCaoPdf {
     final thuong = await PdfGoogleFonts.robotoRegular();
     final dam = await PdfGoogleFonts.robotoBold();
     final nghieng = await PdfGoogleFonts.robotoItalic();
+    // [DF_15] Mất mạng thì thư viện lặng lẽ thay bằng Helvetica (không có dấu tiếng Việt).
+    // Gặp trường hợp đó thì dừng, không xuất file lỗi chữ
+    if ([thuong, dam, nghieng].any((f) => f is! pw.TtfFont)) {
+      throw Exception('Không tải được phông chữ tiếng Việt');
+    }
 
     final ky = _m(d['period']);
     final tenKy = '${ky['label'] ?? ''}';

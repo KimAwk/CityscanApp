@@ -11,7 +11,8 @@ const {
   baoTraLaiViec,
   baoThuHoiViec,
   baoGiaoViec,
-  baoDuyetNhungViPham // [PHIÊN 25]
+  baoDuyetNhungViPham, // [PHIÊN 25]
+  baoSuaLoai // [DF_05]
 } = require('../services/notificationService');
 const { ghiViPham, tomTatViPham } = require('../services/strikeService'); // [PHIÊN 14B]
 const { lamMoiTapMau } = require('../services/severityService'); // [PHIÊN 14B]
@@ -299,6 +300,7 @@ exports.approveIncident = async (req, res) => {
       return res.status(400).json({ message: 'Sự cố đang được nhân viên xử lý, không đổi loại được nữa' });
     }
 
+    const loaiCu = suCo.category_code; // [DF_05] để báo người gửi khi Kiểm duyệt viên sửa loại
     const mucCu = suCo.severity; // [PHIÊN 7] nhớ mức cũ để biết có vừa thành Nguy hiểm không
     if (category_code) suCo.category_code = category_code;
     suCo.severity = severity;
@@ -352,7 +354,20 @@ exports.approveIncident = async (req, res) => {
       const v = viPham.get(String(r.user_id));
       if (v) await baoDuyetNhungViPham(r.user_id, r.category_code, suCo, v);
     }
-    // [PHIÊN 9] Hàm tự quyết định báo gần nhà (Cao/Nguy hiểm) và/hoặc đang đi (Nguy hiểm)
+    // [DF_05] Sửa loại mà người gửi KHÔNG bị tính vi phạm (vd báo cáo AI đã tự duyệt trước đó):
+    // vẫn báo cho họ biết loại sự cố đã đổi từ gì thành gì
+    if (suCo.category_code !== loaiCu) {
+      const khacLoai = await Report.find({
+        incident_id: suCo._id, status: 'confirmed', category_code: { $ne: suCo.category_code }
+      }).select('user_id category_code').lean();
+      const daBao = new Set(biTinh);
+      for (const r of khacLoai) {
+        if (daBao.has(String(r.user_id))) continue;
+        daBao.add(String(r.user_id));
+        await baoSuaLoai(r.user_id, r.category_code, suCo);
+      }
+    }
+    // [PHIÊN 9] Hàm tự quyết định báo gần nhà và/hoặc đang đi (chỉ mức Nguy hiểm)
     await canhBaoSuCoGanDay(suCo, mucCu);
 
     res.json({
@@ -698,7 +713,7 @@ exports.getAdminStats = async (req, res) => {
     dauHomNay.setHours(0, 0, 0, 0);
     const tuNgay = new Date(dauHomNay.getTime() - (SO_NGAY - 1) * MOT_NGAY);
 
-    const [suCo, baoCaoCoAI, baoCao7Ngay, soNguoiDung, tongBaoCao, soDuyet, soTuChoi] =
+    const [suCo, baoCaoCoAI, baoCao7Ngay, soNguoiDung, tongBaoCao, soDuyet, soTuChoi, coBaoCaoCho] =
       await Promise.all([
         Incident.find({ category_code: { $in: LOAI_HOP_LE } }) // [PHIÊN 16]
           .select('status category_code severity ai_severity created_at reviewed_at reviewed_by auto_approved ' +
@@ -710,9 +725,11 @@ exports.getAdminStats = async (req, res) => {
         User.countDocuments(),
         Report.countDocuments(),
         Report.countDocuments({ status: 'confirmed' }),
-        Report.countDocuments({ status: 'rejected' })
+        Report.countDocuments({ status: 'rejected' }),
+        Report.distinct('incident_id', { status: { $in: REPORT_CHO_DUYET }, incident_id: { $ne: null } })
       ]);
 
+    const idCoBaoCaoCho = new Set(coBaoCaoCho.map(String));
     // 1. Đếm sự cố theo trạng thái
     const dem = {
       pending_review: 0, approved: 0, in_progress: 0, pending_verification: 0, resolved: 0, rejected: 0, expired: 0
@@ -773,6 +790,9 @@ exports.getAdminStats = async (req, res) => {
       incidents: {
         ...dem,
         danger_open: dangMo.filter(s => s.severity === 'danger').length,
+        // [DF_04] Đúng bằng số dòng ở danh sách "Chờ duyệt" (cùng điều kiện với getAdminIncidents)
+        review_list: suCo.filter(s => s.status === 'pending_review' ||
+          (TRANG_THAI_BAN_DO.includes(s.status) && idCoBaoCaoCho.has(String(s._id)))).length,
         overdue: suCo.filter(s => daQuaHan(s)).length // [PHIÊN 21] quá hạn xử lý theo mức độ
       },
       // [PHIÊN 25] yêu cầu kiểm tra lại đang chờ người này xem (số đỏ trên tab Duyệt)
@@ -798,4 +818,4 @@ exports.getAdminStats = async (req, res) => {
   } catch (error) {
     res.status(500).json({ message: 'Lỗi server', error: error.message });
   }
-};
+};

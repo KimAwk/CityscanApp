@@ -704,6 +704,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
   String _infoKpi() =>
       '• Mỗi ô có so sánh với $_soVoi: xanh là tốt lên, đỏ là xấu đi.\n'
       '• Báo cáo đã xử lý: báo cáo thuộc sự cố được khắc phục xong trong kỳ.\n'
+      '• Sự cố nguy hiểm: số sự cố mức Nguy hiểm người dân báo trong kỳ.\n'
       '• Thời gian xử lý trung bình: từ lúc có báo cáo đầu tiên đến lúc sự cố được khắc phục.\n'
       '• Xử lý đúng hạn: trong các sự cố đóng qua nghiệm thu trong kỳ, phần đóng trước hạn theo '
       'mức độ (hạn tính từ lúc duyệt).\n'
@@ -769,6 +770,15 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
             caption:
                 'Thuộc ${_soNguyen(kpi('incidents_resolved')['value'])} sự cố · '
                 'kỳ trước ${_soNguyen(kpi('reports_resolved')['previous'])}',
+          ),
+          // [DF_12] Số sự cố Nguy hiểm phát sinh trong kỳ đang xem
+          KpiTile(
+            icon: Icons.warning_amber_rounded,
+            iconColor: DashColors.critical,
+            label: 'Sự cố nguy hiểm',
+            value: _soNguyen(kpi('danger')['value']),
+            delta: DeltaText(kpi: kpi('danger'), better: -1, compact: true),
+            caption: 'Trong ${_soNguyen(kpi('incidents')['value'])} sự cố mới của kỳ',
           ),
           KpiTile(
             icon: Icons.timer_outlined,
@@ -918,7 +928,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
     );
   }
 
-  // Biểu đồ đường: 2 đường theo tháng trong năm (báo cáo nhận · báo cáo đã xử lý)
+  // Biểu đồ đường: 2 đường theo tháng trong năm (báo cáo nhận · sự cố đã xử lý [DF_14])
   Widget _theXuHuongThang() {
     final y = _m(_d!['yearly']);
     final thang = _l(y['months']).map(_m).toList();
@@ -944,10 +954,11 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
       subtitle: 'Năm ${y['year']} · chạm vào biểu đồ để xem số từng tháng',
       info:
           '• Báo cáo nhận: số báo cáo người dân gửi trong tháng.\n'
-          '• Đã xử lý: số báo cáo hợp lệ có sự cố được đóng "Đã xử lý" trong tháng đó.\n'
+          '• Đã xử lý: số sự cố được đóng "Đã xử lý" trong tháng đó. Nhiều người báo cùng một chỗ '
+          'chỉ tính là 1 sự cố.\n'
           '• Tháng hiện tại tính đến hôm nay nên thường thấp hơn.\n'
           '• Hiện các tháng của năm đang xem.\n'
-          '• Khoảng cách giữa 2 đường cho thấy lượng việc tồn lại mỗi tháng.',
+          '• Một sự cố có thể gồm nhiều báo cáo nên 2 đường không so trực tiếp với nhau được.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -956,8 +967,7 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
           DashLegend(series.map((s) => LegendItem(s.color, s.name)).toList()),
           const SizedBox(height: 6),
           Text(
-            'Cả năm: $tongNhan báo cáo nhận · $tongXuLy đã xử lý'
-            '${tongNhan > 0 ? ' (${(tongXuLy * 100 / tongNhan).round()}%)' : ''}',
+            'Cả năm: $tongNhan báo cáo nhận · $tongXuLy đã xử lý',
             style: const TextStyle(fontSize: 12, color: DashColors.ink2),
           ),
           Align(
