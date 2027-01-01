@@ -198,6 +198,40 @@ exports.xacThucGoogle = async (googleIdToken) => {
   };
 };
 
+// TÀI KHOẢN NÀO PHẢI XÁC MINH EMAIL MỚI ĐƯỢC GỬI BÁO CÁO
+// - Tạo bằng Google: luôn phải bấm link xác minh trong Gmail (kể cả khi đã thêm số điện thoại)
+// - Tạo bằng email: phải xác minh nếu chưa có số điện thoại
+// - Tạo bằng số điện thoại, tài khoản cũ không có email: không phải xác minh
+exports.phaiXacMinh = (user) => Boolean(
+  user?.email && !user.email_verified && (user.auth_provider === 'google' || !user.phone)
+);
+
+// Đọc email trong mã Google KHÔNG kiểm tra chữ ký: chỉ dùng để tìm trước tài khoản cần hỏi lại Firebase,
+// không dùng để cho đăng nhập (đăng nhập vẫn do xacThucGoogle kiểm tra mã là thật)
+exports.emailTrongMaGoogle = (googleIdToken) => {
+  try {
+    const phan = JSON.parse(Buffer.from(String(googleIdToken).split('.')[1], 'base64url').toString());
+    return String(phan.email || '').trim().toLowerCase();
+  } catch {
+    return '';
+  }
+};
+
+// Đăng nhập Google xong Firebase tự đánh dấu email "đã xác minh". CityScan vẫn cần người dùng bấm link
+// trong Gmail, nên đặt lại thành "chưa xác minh"; bấm link xong Firebase sẽ tự đổi lại thành đã xác minh
+// Trả về false nếu không đặt được (máy chủ chưa có khóa dịch vụ, Firebase lỗi)
+exports.batXacMinhLai = async (uid) => {
+  try {
+    const admin = layAdmin();
+    if (!admin || !uid) return false;
+    await admin.updateUser(uid, { emailVerified: false });
+    return true;
+  } catch (e) {
+    console.warn('Không đặt lại được trạng thái xác minh email:', e.message);
+    return false;
+  }
+};
+
 // Cập nhật cờ email_verified của 1 tài khoản CityScan theo Firebase (chỉ hỏi khi đang chưa xác minh)
 // Trả về true nếu đã xác minh
 exports.capNhatXacMinh = async (user) => {

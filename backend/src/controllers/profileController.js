@@ -102,7 +102,7 @@ exports.getMe = async (req, res) => {
       avatar_url: u.avatar_url || '', // [PHIÊN 12]
       // [PHIÊN 24] email + đã xác minh chưa (tài khoản cũ không có email coi như đã xác minh)
       email: u.email || '',
-      email_verified: !u.email || u.email_verified === true || Boolean(u.phone),
+      email_verified: !require('../services/firebaseAuth').phaiXacMinh(u),
       email_confirmed: u.email_verified === true, // [PHIÊN 27] email đã bấm link xác minh thật chưa
       phone: u.phone || '', // [PHIÊN 27]
       auth_provider: u.auth_provider || 'password',

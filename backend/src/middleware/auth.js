@@ -81,13 +81,14 @@ exports.chanKhoaBaoCao = (req, res, next) => {
   next();
 };
 
-// [PHIÊN 24] Đăng ký bằng email mà chưa bấm link xác minh: chưa cho gửi báo cáo.
+// [PHIÊN 24] Đăng ký bằng email hoặc Google mà chưa bấm link xác minh: chưa cho gửi báo cáo.
 // Hỏi lại Firebase ngay lúc gửi, để người vừa bấm link không phải đăng nhập lại
 // Tài khoản cũ không có email thì bỏ qua
 exports.chanChuaXacMinhEmail = async (req, res, next) => {
   try {
-    if (req.user.phone) return next(); // [PHIÊN 27] tài khoản có số điện thoại: không bắt xác minh email
-    if (await require('../services/firebaseAuth').capNhatXacMinh(req.user)) return next();
+    const fb = require('../services/firebaseAuth');
+    if (!fb.phaiXacMinh(req.user)) return next(); // đã xác minh, hoặc đăng ký bằng số điện thoại
+    if (await fb.capNhatXacMinh(req.user)) return next();
   } catch (e) {
     console.warn('Không kiểm tra được xác minh email:', e.message);
   }

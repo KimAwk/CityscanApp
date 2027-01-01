@@ -27,9 +27,9 @@ const thongTinUser = (user) => ({
   strikes: user.reject_strikes || 0,
   strike_limit: SO_LAN_KHOA,
   // [PHIÊN 24] email_verified: tài khoản cũ không có email coi như đã xác minh (không bị chặn gửi báo cáo)
-  // [PHIÊN 27] có số điện thoại cũng không bị chặn; email_confirmed = email đã bấm link xác minh thật chưa
+  // Tạo bằng Google thì phải bấm link xác minh; đăng ký bằng số điện thoại thì không bị chặn; email_confirmed = email đã bấm link xác minh thật chưa
   email: user.email || '',
-  email_verified: !user.email || user.email_verified === true || Boolean(user.phone),
+  email_verified: !fb.phaiXacMinh(user),
   email_confirmed: user.email_verified === true,
   phone: user.phone || '',
   auth_provider: user.auth_provider || 'password'
@@ -241,6 +241,12 @@ exports.loginGoogle = async (req, res) => {
     const idToken = req.body.id_token;
     if (!idToken) return res.status(400).json({ message: 'Thiếu thông tin đăng nhập Google' });
 
+    // Người dùng vừa bấm link trong Gmail rồi đăng nhập lại: ghi nhận đã xác minh TRƯỚC khi đăng nhập Google,
+    // vì đăng nhập Google sẽ làm đổi trạng thái xác minh bên Firebase
+    const emailMa = fb.emailTrongMaGoogle(idToken);
+    const daCo = emailMa ? await User.findOne({ email: emailMa }) : null;
+    if (daCo && fb.phaiXacMinh(daCo)) await fb.capNhatXacMinh(daCo);
+
     let g;
     try {
       g = await fb.xacThucGoogle(idToken);
@@ -252,13 +258,18 @@ exports.loginGoogle = async (req, res) => {
     let user = await User.findOne({ firebase_uid: g.uid }) || await User.findOne({ email: g.email });
     if (user) {
       if (user.is_locked) return traLoiBiKhoa(res, user);
-      // Tài khoản đăng ký bằng email trước đó: gắn thêm Google. Google đã xác minh email
+      // Tài khoản đăng ký bằng email trước đó: gắn thêm Google
       let doi = false;
       if (!user.firebase_uid) { user.firebase_uid = g.uid; doi = true; }
       if (!user.email) { user.email = g.email; doi = true; }
-      if (g.emailVerified && !user.email_verified) { user.email_verified = true; doi = true; }
+      // Chưa bấm link xác minh thì vẫn phải xác minh, không vì đăng nhập Google mà được bỏ qua.
+      // Không đặt lại được bên Firebase thì coi như đã xác minh, để người dùng không bị kẹt
+      const conPhaiXacMinh = fb.phaiXacMinh(user) && await fb.batXacMinhLai(g.uid);
+      if (!conPhaiXacMinh && g.emailVerified && !user.email_verified) { user.email_verified = true; doi = true; }
       if (doi) await user.save();
     } else {
+      // Lần đầu đăng nhập Google: đăng nhập được ngay, nhưng phải bấm link xác minh trong Gmail mới gửi báo cáo được
+      const phaiBamLink = await fb.batXacMinhLai(g.uid);
       user = await User.create({
         username: await taoTenDangNhap(g.email),
         // Mật khẩu ngẫu nhiên: tài khoản Google không dùng mật khẩu CityScan.
@@ -266,11 +277,15 @@ exports.loginGoogle = async (req, res) => {
         password: await maHoa(crypto.randomBytes(24).toString('hex')),
         full_name: g.ten || g.email.split('@')[0],
         email: g.email,
-        email_verified: g.emailVerified,
+        email_verified: phaiBamLink ? false : g.emailVerified,
         firebase_uid: g.uid,
         auth_provider: 'google',
         role: 'citizen'
       });
+      // Gửi thư xác minh, không bắt người dùng chờ. Gửi lỗi thì bấm "Gửi lại email" trong ứng dụng
+      if (phaiBamLink) {
+        fb.guiLaiXacMinh(g.uid).catch((e) => console.warn('Chưa gửi được email xác minh:', e.message));
+      }
     }
 
     res.json({ token: taoToken(user._id), user: thongTinUser(user) });

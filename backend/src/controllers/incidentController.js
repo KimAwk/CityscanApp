@@ -26,7 +26,7 @@ const { laHienTruong } = require('../config/roles');
 // 4 mức độ, và thứ tự để sắp xếp (nặng nhất = số lớn nhất)
 const MUC = ['low', 'medium', 'high', 'danger'];
 const DIEM_MUC = { low: 1, medium: 2, high: 3, danger: 4 };
-const { LOAI: LOAI_HOP_LE, LOAI_AI } = require('../config/categories'); // [PHIÊN 14D] 4 loại
+const { LOAI: LOAI_HOP_LE, LOAI_AI } = require('../config/categories'); //4 loại
 const REPORT_CHO_DUYET = ['pending_ai', 'pending_review'];
 
 // Mức dùng để sắp xếp: admin đã chốt thì lấy mức chốt, chưa thì lấy mức AI gợi ý
